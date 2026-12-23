@@ -97,6 +97,19 @@ class Grenzen(unittest.TestCase):
                 self.assertLess(np.abs(a - b).max(), 0.011)
         self.assertGreater(min(q.max(1).mean() for q in o), 0.1)
 
+    def test_valse_top(self):
+        """Ook als de show zich inhoudt voor de echte drop, of een aanloop hoort, blijft Focus rustig en gaan de lampen niet uit."""
+        sh, o = Show(5), []
+        for i in range(1500):
+            c = Cue(t=100 + i / 50, **self.song.cue(30 + i / 50))
+            c.heat, k = 1.0, i // 150 % 3
+            c.held, c.run, c.dark, c.flash = i % 150 / 25 if k == 1 else None, i % 150 / 150 if k == 0 else 0.0, k == 2, True
+            c.section = "drop" if k == 2 and i % 150 > 50 else "build"
+            o.append(sh.render(c, 6, {**self.S, "intensity": 1.3, "strobe": True, "lasers": True}, None))
+            self.assertIsNone(sh.beam)
+        self.binnen(np.array(o), 1.3)
+        self.assertGreater(helder(np.array(o))[250:].min(), 0.12)
+
     def test_rem(self):
         """Ook met de ergst denkbare vraag: alle lampen elke tel van zwart naar wit."""
         for n in (1, 7):

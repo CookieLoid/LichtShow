@@ -444,7 +444,7 @@ class Show:
         if was is not self.mild or len(was) != n:       # Focus gaat net aan, of er doet een lamp meer of minder mee: ga verder vanaf het licht van nu
             self.mild = np.array(was)[np.round(np.linspace(0, len(was) - 1, n)).astype(int)]
             self.brake.last = self.mild.copy()
-        cue = replace(cue, dark=False, held=None, hit=None, boom=None, drum=None, to_drop=None)
+        cue = replace(cue, dark=False, held=None, hit=None, boom=None, drum=None, to_drop=None, run=0.0, climb=None, flash=False)
         out = self.render(cue, n, {**s, "focus": False, "strobe": False, "lasers": False, "white": 0.0, "bright": [0.0, 1.0],
                                    "intensity": float(np.interp(s["intensity"], (0, 0.1, 0.4, 1.0, 1.3), (0, 0.1, 0.2, 0.32, 0.4)))}, art)
         if not s["panic"]:
