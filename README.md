@@ -76,6 +76,12 @@ Repeat step 2 after every update of the code. Dockge's Update button only fetche
 - **Look:** the intensity, which colours (you can save up to twelve sets of your own), how bright, and moods to save. Small pictures show what each setting does; the four intensity buttons show the real algorithm with the music of that moment.
 - **Settings:** sound, music folder, lights, Spotify, automatic start and stop, and a backup: **Export** leaves out all keys, and the arrow next to it makes a full copy with your Hue and Spotify connection, encrypted in your browser with a PIN you choose (AES-256). Learned songs are not part of it.
 
+Under **Stage** on the Look page you choose what stands on the stage in the picture: the crowd, the performers, lasers, LED wall, smoke, speakers and moving spots, and how much it all moves (*Still*, *Gentle* or *Full*).
+This changes only the picture; your lights always stay in it.
+
+**Focus mode**, at the top of Settings, is for whoever finds all of this too much. Nothing flashes, the colours turn pastel, every change is slow, the stage is quiet and the page shows less. It starts at Calm; you may raise
+the intensity, which moves more but still never flashes. Flashes, lasers and the stage are locked as long as it is on, for every device and hotkey. Switch it off and everything is back as it was.
+
 Look and Settings each have a **Simple** and an **Advanced** view. Under **This app** in Settings you choose the language (English, Dutch, French or German), clear saved analyses and
 make a backup. **Technical**, in the Advanced view, has the access code for your phone, the addresses and version of the app, and **Debug**: it shows everything the algorithm measures and decides, as it happens.
 
@@ -167,7 +173,7 @@ Every new version of the algorithm is applied to all stored songs, automatically
 ## Flashing light
 
 A single light never flashes more than about 4 times per second, but that is not a medical guarantee: from about 3 flashes per second, light can
-trigger a seizure in people who are sensitive to it. Turn *Flashing lights* off under Look and nothing flashes any more. *Stop show* on the Show page ends every effect at once.
+trigger a seizure in people who are sensitive to it. Turn *Flashing lights* off under Look, or switch on *Focus mode* in Settings, and nothing flashes any more. *Stop show* on the Show page ends every effect at once.
 
 ## Your data
 

@@ -96,7 +96,7 @@ dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin: 0; }
 .tog { color: #b9bfcc; } .tog[aria-pressed=true] { color: var(--acc); } .tog[aria-pressed=true]::after { content: ""; position: absolute; bottom: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--acc); } .tog.one::after { content: "1" !important; background: none !important; width: auto !important; height: auto !important; font-size: .7rem; font-weight: 700; bottom: 0 !important; }
 
 /* Look page */
-#preview { position: sticky; top: 0; z-index: 5; margin: 0 -14px; padding: 8px 14px 10px; background: var(--bg); } #mini { display: block; width: 100%; height: 112px; border-radius: 14px; } #preview .row { justify-content: space-between; margin-top: 6px; flex-wrap: nowrap; }
+#preview { position: sticky; top: 0; z-index: 5; margin: 0 -14px; padding: 8px 14px 10px; background: var(--bg); } #mini { display: block; width: 100%; max-width: 760px; margin: 0 auto; height: 168px; border-radius: 14px; } #preview .row { justify-content: space-between; margin: 6px auto 0; max-width: 760px; flex-wrap: nowrap; }
 .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .modes .mode { text-align: left; padding: 10px 14px 12px; display: flex; flex-direction: column; justify-content: flex-start; } .modes canvas { height: 40px; margin-bottom: 6px; } .modes b { font-size: 1.04rem; } .modes span { display: block; color: var(--mut); font-size: .88rem; line-height: 1.35; }
 .cards { display: grid; gap: 12px; } .ctl { background: var(--card); border-radius: var(--r); padding: 14px 16px; } .ctl.plain { padding: 0; background: none; } .adv > .ctl.plain { padding: 14px 16px; background: var(--card); margin-top: 12px; } .ctl .mut { margin: 2px 0; } .ctl .ctl + .ctl { margin-top: 10px; }
 .viz { display: block; width: 100%; height: 58px; margin-bottom: 10px; } .reset { padding: 0 9px; min-height: 26px; font-size: .8rem; border-radius: 8px; color: var(--mut); }
@@ -135,7 +135,7 @@ ol.dots { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6p
   #brand { display: block; font-size: 1.15rem; padding: 0 14px 14px; } main { max-width: 1240px; margin-left: 190px; padding: 26px 30px 40px; } #msg { bottom: 26px; }
   #grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); gap: 20px; align-items: start; } #stage { height: clamp(300px, 46vh, 480px); } #spectrum { height: 120px; } #side .big { margin-top: 0; } #side h2 { margin: 18px 0 8px; }
   #player { grid-template-columns: auto minmax(150px, 230px) auto minmax(0, 1fr); gap: 20px; padding: 18px 22px; } #now, #keys, #track { grid-column: auto !important; order: 0; } #art[hidden] + #now { grid-column: 1 / 3 !important; } #art { width: 78px; height: 78px; } #keys { gap: 4px; }
-  .tech { grid-template-columns: 1fr 1fr; } .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; align-items: start; } .columns > div > h2:first-child { margin-top: 10px; } .cards { grid-template-columns: repeat(3, 1fr); } #preview { margin: 0; padding: 0 0 10px; } #mini { height: 150px; } #pals { max-width: 720px; } #satitem, .adv > .ctl.plain { max-width: 720px; } #lists { grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); }
+  .tech { grid-template-columns: 1fr 1fr; } .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; align-items: start; } .columns > div > h2:first-child { margin-top: 10px; } .cards { grid-template-columns: repeat(3, 1fr); } #preview { margin: 0; padding: 0 0 10px; } #mini { height: 230px; } #pals { max-width: 720px; } #satitem, .adv > .ctl.plain { max-width: 720px; } #lists { grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); }
 }
 @media (min-width: 1500px) {      /* brede schermen: het podium en de lijsten krijgen de ruimte, tekst en regelaars blijven leesbaar breed */
   main { max-width: 1640px; margin-left: calc(190px + max(0px, (100vw - 1830px) / 2)); } #stage { height: clamp(300px, 46vh, 580px); } #grid { gap: 26px; }
@@ -152,3 +152,11 @@ dialog { width: min(440px, calc(100vw - 28px)); background: var(--card); color: 
 
 .pin { font-size: 1.2rem; letter-spacing: .25em; }
 #laserbox { margin-top: 12px; }
+
+/* the switches of the stage, and Focus mode */
+.stagegrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 6px 34px; margin: 10px 0; } .stagegrid label { min-height: 40px; cursor: pointer; } #staging .lab { margin: 16px 0 8px; } #staging .lab span { text-align: right; } #motion { max-width: 460px; }
+.locknote, .onlyfocus { display: none; } .focus .nofocus, .focus .modes .mode span { display: none; } .focus p.onlyfocus { display: block; } .focus .locknote { display: flex; align-items: center; gap: 7px; margin: 10px 0 0; color: var(--acc); font-size: .9rem; }
+.focus .lockable label, .focus .lockable .lab, .focus .lockable canvas, .focus .lockable input, .focus .lockable .seg, .focus .lockable .ends { opacity: .5; } .focus .lockable label *, .focus .lockable .lab * { opacity: 1; } .switch:disabled { cursor: default; }
+#focuscard { margin-bottom: 4px; border: 1px solid var(--line); } .focus #focuscard { border-color: var(--acc); } #focuscard .onlyfocus { margin: 0 0 14px; }
+#focuschip { gap: 7px; margin: 0 0 12px; border-radius: 19px; background: #2a2415; color: var(--acc); font-weight: 600; }
+.focus #spectrum, .focus #bands { display: none; } .focus #blur { filter: blur(38px) saturate(.6) brightness(.3); } .focus * { transition: none !important; animation: none !important; }

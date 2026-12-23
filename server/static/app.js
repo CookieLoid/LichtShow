@@ -1,6 +1,6 @@
 // Start of the page: signing in, the live connection, the Show page and the player.
-import {$, $$, el, icon, api, live, send, msg, cap, mmss, word, t, raw, say, follow, LEVELS, MODES, drawWave, armed} from "./core.js";
-import {Stage, Spectrum, BANDS, fit} from "./stage.js";
+import {$, $$, el, icon, api, live, send, msg, cap, mmss, word, t, raw, say, fresh, follow, LEVELS, MODES, drawWave, armed} from "./core.js";
+import {Stage, Spectrum, BANDS, dress, fit} from "./stage.js";
 import {tick} from "./viz.js";
 import * as look from "./look.js";
 import * as songs from "./songs.js";
@@ -84,6 +84,8 @@ function draw(st) {
   if (song !== songNow) { songNow = song; songAt = Date.now(); for (const k of ["genre", "word", "level", "bpm"]) delete slow[k]; }      // a new song: what the card said about the old one is no longer true
   S = live.S = st; const s = st.settings, g = st.genre, silent = st.section === "stil", debug = s.debug;
   follow(s.lang); setup.state(st); watch();
+  if (fresh("stage") && fresh("focus")) dress(s);
+  document.body.classList.toggle("focus", !!s.focus); $("#focuschip").hidden = !s.focus; $("#info").hidden = !!s.focus && !debug && s.running;
   name("#title", st.track ? st.track.name : st.known || t(steady("title", st.source ? "Unknown song" : "No music yet", 4000)));
   name("#sub", st.track ? [st.track.artist, st.video && st.known ? t("now:") + " " + st.known : ""].filter(Boolean).join(", ") : t(steady("sub", st.source ? "Play it through Spotify to see the title" : "Play something to begin", 4000)));
   const art = st.track && st.track.art || ""; $("#art").hidden = !art;
@@ -92,7 +94,7 @@ function draw(st) {
   const busy = st.agent && steady("busy", !!(st.playing && !st.video && st.agent.state === "bezet"), 6000); $("#busy").hidden = !busy;
   if (busy) { $("#nosound").hidden = true; name("#busytxt", t(`Spotify keeps ${st.agent.dev.split(" (")[0]} to itself. In Spotify, go to Settings > Playback, turn off exclusive mode and restart Spotify.`) + " " + t(st.known ? "I already know this song, so the show follows Spotify's clock." : "Until then the light stays calm for this song.")); }
   $("#run").setAttribute("aria-pressed", s.running); put("#run", s.running ? "Stop show" : "Start show"); $("#off").hidden = s.running;
-  name("#modetxt", t((MODES.find(m => Math.abs(m[1] - s.intensity) < .02) || [0, 0, 0, `Your own setting: ${Math.round(s.intensity * 100)}%`])[3]) + (s.strobe ? "" : ". " + t("Flashing is switched off.")));
+  name("#modetxt", s.focus ? t("Focus mode keeps every step soft: a higher one only moves more, and nothing ever flashes.") : t((MODES.find(m => Math.abs(m[1] - s.intensity) < .02) || [0, 0, 0, `Your own setting: ${Math.round(s.intensity * 100)}%`])[3]) + (s.strobe || s.focus ? "" : ". " + t("Flashing is switched off.")));
   // Normally this card only tells what stays the same for a while. With Debug on it shows everything, as it happens.
   const calm = (k, v, ms) => debug ? v : steady(k, v, Date.now() - songAt < 8000 ? 0 : v === "-" || v === "" || v < 0 ? 9000 : ms);
   put("#doing", !s.running ? "Press Start show and play some music" : debug ? st.doing : ""); $("#doing").hidden = !debug && s.running;
@@ -113,6 +115,7 @@ function details(st) {                    // Debug: what the algorithm measures 
     ["Song level", g.level], ["Sound from", st.source], ["Known from", st.origin], ["Match", st.sync], ["Learned", st.learning], ["Position", st.pos], ["PC program", st.agent && st.agent.state]];
   $("#debug").replaceChildren(...L.map(([k, x]) => el("div", {}, el("dt", {}, k), el("dd", {}, raw(v(x))))));
 }
+$("#focuschip").prepend(icon("lock")); $("#focuschip").onclick = () => open("set");
 $("#run").onclick = () => send({cmd: "toggle"});
 $("#allon").onclick = () => { lampK = ""; send({cmd: "lamp", id: "all", on: true}); };
 $("#pairok").onclick = () => api("/api/pair", {ok: true}); $("#pairno").onclick = () => api("/api/pair", {ok: false});
@@ -182,7 +185,7 @@ function loop(now) {
   if (now - shown < 14) return;          // 60 pictures a second are enough, also on a screen that can show 120
   shown = now;
   if (document.hidden) return;
-  if (page === "show" && $("#setup").hidden) { stage.draw(now, kick, !!S && !S.settings.running); glow(); spectrum.draw(now); wave(); $("#pulse").style.setProperty("--k", (spectrum.kick || 0).toFixed(2)); }
+  if (page === "show" && $("#setup").hidden) { stage.draw(now, kick, !!S && !S.settings.running); glow(); wave(); if (!S || !S.settings.focus) { spectrum.draw(now); $("#pulse").style.setProperty("--k", (spectrum.kick || 0).toFixed(2)); } }
   if (page === "look") look.draw(now);
   setup.draw(now); tick(now);
 }

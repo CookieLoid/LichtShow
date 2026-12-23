@@ -5,6 +5,16 @@ import {Lasers} from "./laser.js";
 const luck = i => { const x = Math.sin(i * 53.7 + 8.3) * 43758.5453; return x - Math.floor(x); };
 
 const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
+// What stands on the stage: the switches under Look. They only change the picture; the light itself is always drawn. Focus mode has its own
+// quiet stage. A device that asks for less motion never gets more than Gentle, unless somebody chooses Full on that very device.
+const EMPTY = {crowd: false, performers: false, lasers: false, wall: false, smoke: false, decor: false, moving: false}, own = () => { try { return localStorage.getItem("motion") === "full"; } catch { return false; } };
+export let view = {crowd: true, performers: true, lasers: true, wall: true, smoke: true, decor: true, moving: true, motion: "full"};
+let dressed = JSON.stringify(view);
+export function dress(s) {
+  view = s.focus ? {...EMPTY, wall: true, motion: "still", focus: true} : {...view, focus: false, ...s.stage};
+  if (calmMotion.matches && view.motion === "full" && !own()) view.motion = "gentle";
+  dressed = JSON.stringify(view);
+}
 
 export function fit(c) {                  // sharp on every screen; returns [context, width, height]
   const k = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight, W = Math.round(w * k), H = Math.round(h * k);
@@ -28,18 +38,29 @@ export class Stage {
     if (this.q.length > 8) this.q.splice(0, this.q.length - 5);
     this.set.hear(fx, bars);
   }
-  draw(now, kick = 0, off = false) {
-    const dt = Math.min(200, now - this.last), still = calmMotion.matches;
+  draw(now, kick = 0, off = false) {        // something came on or went off the stage: the old picture fades into the new one
+    if (this.look !== dressed) {
+      const {width, height} = this.c;
+      this.ghost = this.look && now - this.last < 500 && width && height ? make(width, height) : null; this.look = dressed; this.ghostT = now;
+      if (this.ghost) this.ghost.getContext("2d").drawImage(this.c, 0, 0);
+    }
+    this.render(now, kick, off);
+    const k = this.ghost ? 1 - (now - this.ghostT) / 400 : 0; if (k <= 0) { this.ghost = null; return; }
+    const g = this.c.getContext("2d"); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = k * k * (3 - 2 * k); g.drawImage(this.ghost, 0, 0, this.c.width, this.c.height); g.restore();
+  }
+  render(now, kick, off) {                 // without a wall or a crowd the light itself takes the room: wider beams, a brighter curtain, a lower floor
+    const V = view, still = V.motion === "still", easy = V.motion === "gentle", move = still ? 0 : easy ? .4 : 1, hang = off || still || !V.moving, laser = V.lasers && !still;
+    const dt = Math.min(200, now - this.last);
     this.last = now; this.acc += dt;
     while (this.acc >= 20) { this.acc -= 20; if (this.q.length) { this.cur = this.q.shift(); this.lasers.next(); } }
     const n = this.cur.length;
     if (!n || !this.c.clientWidth) return;
-    if (still) {                          // whoever asks for less motion sees the same light without flashes
-      const f = 1 - Math.exp(-dt / 300);
+    if (still || easy) {                  // whoever asks for less motion sees the same light without flashes
+      const f = 1 - Math.exp(-dt / (still || calmMotion.matches ? 300 : 90));
       this.soft = this.cur.map((p, i) => p.map((v, j) => { const o = (this.soft[i] || p)[j]; return o + (v - o) * f; }));
     } else this.soft = this.cur;
-    const e = this.set; e.step(dt, this.soft, kick, still);
-    const [g, w, h] = fit(this.c), small = this.small, top = small ? 15 : Math.max(26, h * .1), back = h * (small ? .7 : .63), floor = h * (small ? .86 : .76), edge = small ? 0 : Math.max(w * .1, 80 * Math.min(1.35, h / 400, w / 560)), gap = (w - 2 * edge) / SPOTS, rx = Math.min(gap * .56, small ? 60 : 110), s = Math.min(1.35, h / 400, w / 560);
+    const e = this.set; e.view = V; e.step(dt, this.soft, kick * move, still, move);
+    const [g, w, h] = fit(this.c), small = this.small, top = small ? 15 : Math.max(26, h * .1), back = h * (small ? .7 : V.crowd ? .63 : .74), floor = h * (small ? .86 : V.crowd ? .76 : .89), edge = small ? 0 : V.decor ? Math.max(w * .1, 80 * Math.min(1.35, h / 400, w / 560)) : w * .03, gap = (w - 2 * edge) / SPOTS, rx = Math.min(gap * .56, small ? 60 : 110) * (V.wall ? 1 : 1.3), s = Math.min(1.35, h / 400, w / 560);
 
     const hall = g.createLinearGradient(0, 0, 0, back); hall.addColorStop(0, "#07080d"); hall.addColorStop(1, "#10131d");
     g.fillStyle = hall; g.fillRect(0, 0, w, back);
@@ -47,9 +68,9 @@ export class Stage {
     g.fillStyle = ground; g.fillRect(0, back, w, h - back);
     // the beams: they lean to the DJ during a build-up, fan out at the drop and wander along with the bars
     const L = Array.from({length: SPOTS}, (_, k) => { const i = Math.round(k * (n - 1) / (SPOTS - 1)), p = this.soft[i], v = Math.max(...p) / 255; return {v: Math.pow(v, .72), rgb: v > .003 ? p.map(x => Math.round(x / v)).join() : "0,0,0", dark: this.on[i] === false}; });
-    const t = e.sway, want = off || still ? 0 : e.part === 1 ? .62 * e.q : e.part === 3 ? -.3 * Math.exp(-e.since / 6) - .06 : 0;
+    const t = e.sway, want = hang ? 0 : e.part === 1 ? .62 * e.q : e.part === 3 ? -.3 * Math.exp(-e.since / 6) - .06 : 0;
     this.aim += (want - this.aim) * (1 - Math.exp(-dt / (e.part === 3 ? 160 : 900)));
-    this.spread += ((still ? 0 : .12 + .4 * e.heat) - this.spread) * (1 - Math.exp(-dt / 800));
+    this.spread += ((hang ? 0 : .12 + .4 * e.heat) - this.spread) * (1 - Math.exp(-dt / 800));
     const X = i => edge + gap * (i + .5), hr = small ? 4.4 : Math.min(13.5 * s, gap * .22), py = top + hr * 1.42, H = floor - py, cx = w / 2, eye = floor - .4 * H;
     // Every head hangs in its yoke and turns round two axes, each with its own motor: slow to start, a top speed, and braking before it arrives.
     // a leans to the left or right, b tilts towards you: from straight down on the stage to far over the crowd.
@@ -57,8 +78,8 @@ export class Stage {
     for (let i = 0; i < SPOTS; i++) {
       const o = this.heads[i] || (this.heads[i] = {a: 0, v: 0, b: 0, u: 0, p: 0, z: 1}), u = (i + .5) / SPOTS * 2 - 1, odd = i % 2 ? 1 : -1;
       let a = u * .1 + Math.sin(t * Math.PI / 8 + i * 1.7) * odd * this.spread * .5, b = 0;
-      if (off || still) a = u * .06;
-      else if (e.part === 0 || e.part === 4) b = .34 + .26 * Math.sin(t * Math.PI / 16 + i * .7);                                  // calm: a slow wave over stage and crowd
+      if (hang) a = u * .06;
+      else if (easy || e.part === 0 || e.part === 4) b = .34 + .26 * Math.sin(t * Math.PI / 16 + i * .7);                                  // calm: a slow wave over stage and crowd
       else if (e.part === 1) b = .5 * (1 - e.q) * (.5 + .5 * Math.sin(t * Math.PI / 8 + i * .8));                                 // a build-up: everything comes together at the DJ
       else {                                                                                                                 // every four beats another position, for all heads together
         const k = luck(set4 * 7 + e.part) * 5 | 0, c = t * Math.PI / 4 + i * .785;
@@ -71,23 +92,24 @@ export class Stage {
       }
       a = mix(a, Math.atan2(cx - X(i), H), Math.max(0, this.aim)); if (this.aim < 0) a -= u * this.aim * 1.2;
       const motor = (at, to, v, k, top) => Math.min(top, Math.max(-top, v + Math.min(30, Math.max(-30, (to - at) * k - v * 2 * Math.sqrt(k) * .9)) * step));
-      o.v = motor(o.a, a, o.v, 80, 3); o.a += o.v * step; o.u = motor(o.b, b, o.u, 70, 2.6); o.b += o.u * step;
+      const fast = easy ? .35 : 1; o.v = motor(o.a, a, o.v, 80 * fast, 3 * fast); o.a += o.v * step; o.u = motor(o.b, b, o.u, 70 * fast, 2.6 * fast); o.b += o.u * step;
       const x = Math.sin(o.a) * Math.cos(o.b), z = Math.sin(o.b);
       if (Math.hypot(x, z) > .1) { let d = Math.atan2(x, z) - o.p; d -= Math.PI * Math.round(d / Math.PI); o.p += Math.min(4 * step, Math.max(-4 * step, d * (1 - Math.exp(-step * 7)))); }      // the yoke turns along, the short way round
-      o.z += ((e.part === 1 ? 1 - .5 * e.q : e.part === 3 ? 1.12 : 1) - o.z) * (1 - Math.exp(-step * (e.part === 3 ? 9 : 2)));      // and the zoom narrows towards a drop
+      o.z += ((hang ? 1 : e.part === 1 ? 1 - .5 * e.q : e.part === 3 ? 1.12 : 1) - o.z) * (1 - Math.exp(-step * (e.part === 3 ? 9 : 2)));      // and the zoom narrows towards a drop
       // where the light goes, seen from the crowd: from the lens to the spot where it lands
       const y = Math.cos(o.a) * Math.cos(o.b), far = Math.min((1 + .14 * Math.min(1, z * 3)) / Math.max(y, .05), z > .02 ? 1.95 / z : 9), k = 2.4 / (2.4 - z * far), X0 = (X(i) - cx) / H;
       Object.assign(o, {dx: x, dy: y, dz: z, lx: X(i) + x * hr, ly: py + y * hr, ex: cx + (X0 + x * far) * k * H, ey: eye - (1 - y * far - .4) * k * H, k, out: Math.min(1, Math.max(0, z * far - .12) / .4)});
     }
     const F = i => this.heads[i].ex;
-    const la = this.lasers; la.step(dt, still); la.place(w, top, floor, edge, gap, s, small);
-    e.decor(g, w, top - (small ? 10 : 16), back, L.map((q, i) => ({...q, v: q.v * (1 - .75 * this.heads[i].out)})), F, gap, !small);
-    e.wall(g, w, top + (small ? 5 : 15 * s), back - (small ? 2 : 4 * s), s, small);
+    const la = this.lasers; la.step(dt, !laser); la.place(w, top, floor, edge, gap, s, small);
+    e.decor(g, w, top - (small ? 10 : 16), back, L.map((q, i) => ({...q, v: Math.min(1, q.v * (1 - .75 * this.heads[i].out) * (V.wall ? 1 : 1.7))})), F, gap * (V.wall ? 1 : 1.6), !small && V.decor);
+    if (V.wall) e.wall(g, w, top + (small ? 5 : 15 * s), back - (small ? 2 : 4 * s), s, small);
+    if (V.focus) { g.fillStyle = "rgba(5,6,10,.42)"; g.fillRect(0, 0, w, back); }
     if (la.lead > .02) { g.fillStyle = `rgba(4,5,9,${.72 * la.lead})`; g.fillRect(0, 0, w, back); }       // the lasers lead: the rest of the stage goes dark
     g.save(); g.globalAlpha = .3; g.beginPath(); g.rect(0, back, w, floor - back); g.clip();         // mirrored in the shiny floor
     g.translate(0, back * 2); g.scale(1, -1); g.drawImage(e.wash, 0, back - (floor - back) * 1.6, w, (floor - back) * 1.6);
-    g.globalAlpha = .22; g.drawImage(e.led, e.wx, back - (floor - back) * 1.9, e.ww, (floor - back) * 1.9); g.restore();
-    if (!small) e.speakers(g, w, floor, s, top);
+    if (V.wall) g.globalAlpha = V.focus ? .12 : .22, g.drawImage(e.led, e.wx, back - (floor - back) * 1.9, e.ww, (floor - back) * 1.9); g.restore();
+    if (!small && V.decor) e.speakers(g, w, floor, s, top);
     const bw = Math.ceil(w / 2), bh = Math.ceil(h / 2);
     if (!this.layer || this.layer.width !== bw || this.layer.height !== bh) this.layer = make(bw, bh);
     const b = this.layer.getContext("2d"); b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = "source-over"; b.clearRect(0, 0, bw, bh); b.setTransform(.5, 0, 0, .5, 0, 0);
@@ -99,7 +121,7 @@ export class Stage {
       b.fillStyle = beam;
       for (let j = 1; j < 9; j++) { const half = rx * .95 * z * k * j / 8, m = hr * .5 * j / 8, hx = half * (ux * out + (ux < 0 ? -1 : 1) * flat), hy = half * uy * out; b.beginPath(); b.moveTo(lx - ux * m, ly - uy * m); b.lineTo(lx + ux * m, ly + uy * m); b.lineTo(ex + hx, ey + hy); b.lineTo(ex - hx, ey - hy); b.fill(); }
     });
-    e.smoke(b, w, h);
+    if (V.smoke) e.smoke(b, w, h);
     g.globalCompositeOperation = "lighter";
     L.forEach(({v, rgb}, i) => {                                                                     // the pools of light on the floor
       const {ex, ey, k, z, out} = this.heads[i], a = v * (1 - .8 * out); if (v < .01 || ey > h + 20) return;
@@ -109,7 +131,7 @@ export class Stage {
       g.fillStyle = pool; g.beginPath(); g.arc(0, 0, rx * 1.4, 0, 7); g.fill(); g.restore();
     });
     g.globalCompositeOperation = "source-over";
-    if (!small) e.booth(g, w / 2, floor - 6 * s, s * 1.42, off);
+    if (!small && V.performers) e.performers(g, {x: w / 2, y: floor - 6 * s, w: 136 * s, h: 148 * s}, off);      // x: the middle, y: the floor they stand on
     const low = small ? h : floor + 6 * s, half = Math.round(low / 2);      // the beams behind the edge of the stage; what goes over the crowd comes later
     g.globalCompositeOperation = "lighter"; g.drawImage(this.layer, 0, 0, bw, half, 0, 0, bw * 2, half * 2); g.globalCompositeOperation = "source-over";
 
@@ -125,16 +147,18 @@ export class Stage {
     for (let x = 0; x < w; x += q * 2) { g.moveTo(x, y); g.lineTo(x + q, y - q); g.lineTo(x + q * 2, y); }
     g.stroke();
     L.forEach(({v, rgb, dark}, i) => this.head(g, X(i), y, py, hr, this.heads[i], v, rgb, dark, small));
-    la.housings(g, s, small);
-    const beams = la.beams(w, h, s, small, Math.min(1, this.acc / 20), small ? null : q => { q.globalAlpha = 1; e.smoke(q, w, h, 137, .55); });
+    if (V.lasers) la.housings(g, s, small);
+    const beams = laser && la.beams(w, h, s, small, Math.min(1, this.acc / 20), small || !V.smoke ? null : q => { q.globalAlpha = 1; e.smoke(q, w, h, 137, .55); });
     if (beams) {
       g.globalCompositeOperation = "lighter"; g.fillStyle = `rgba(${la.c},${.05 * la.level})`; g.fillRect(0, 0, w, h);                       // the haze takes on their colour
       const c = beams.height * low / h; g.drawImage(beams, 0, 0, beams.width, c, 0, 0, w, low); g.globalCompositeOperation = "source-over"; la.sparks(g, s, small);
     }
     if (small) return;
-    const white = still ? 0 : this.soft.reduce((m, p) => m + (Math.min(...p) > 90 ? Math.min(...p) / 255 : 0), 0) / n;       // a white flash lights up the whole hall
+    const white = move < 1 ? 0 : this.soft.reduce((m, p) => m + (Math.min(...p) > 90 ? Math.min(...p) / 255 : 0), 0) / n;       // a white flash lights up the whole hall
     if (white > .02) { g.fillStyle = `rgba(225,232,255,${Math.min(.2, white * .32)})`; g.fillRect(0, 0, w, h); }
-    e.jets(g, w, floor + 6 * s, s); e.confetti(g, w, h, s); e.crowd(g, w, h, s);
+    if (V.smoke) e.jets(g, w, floor + 6 * s, s);
+    if (V.decor) e.confetti(g, w, h, s);
+    if (V.crowd) e.crowd(g, w, h, s);
     g.globalCompositeOperation = "lighter"; g.globalAlpha = .85; g.drawImage(this.layer, 0, half, bw, bh - half, 0, half * 2, bw * 2, (bh - half) * 2); g.globalAlpha = 1;
     if (beams) { const c = beams.height * low / h; g.drawImage(beams, 0, c, beams.width, beams.height - c, 0, low, w, h - low); }       // laser light over the heads of the crowd
     g.globalCompositeOperation = "source-over";
