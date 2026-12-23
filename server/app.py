@@ -251,6 +251,26 @@ class Core:
         self.tasks.add(t)
         t.add_done_callback(self.tasks.discard)
 
+    def tell(self, where, e):
+        """Reports a fault in the log, each kind once."""
+        if (where, repr(e)) not in self.told:
+            self.told.add((where, repr(e)))
+            traceback.print_exception(e)
+            print("Fault in", where, "| song:", self.known, flush=True)
+
+    async def keep(self, loop):
+        """A background loop never stays down: after a fault it starts again a second later."""
+        while True:
+            try:
+                return await loop()
+            except asyncio.CancelledError as e:     # a page that drops out can cancel what it shares; only stopping the app may end the loop
+                if asyncio.current_task().cancelling():
+                    raise
+                self.tell(loop.__name__, e)
+            except Exception as e:
+                self.tell(loop.__name__, e)
+            await asyncio.sleep(1)
+
     def source(self, now):
         """Naam van de actieve audiobron, of None. De gekozen bron gaat voor, de andere springt in."""
         order = ("gsm", "pc") if self.s["source"] == "gsm" else ("pc", "gsm")
@@ -315,17 +335,20 @@ class Core:
                 self.part = e
 
     def clock(self):
-        """(entry, tijdstip van 0:00, 'klok') volgens Spotify; de mediaan dempt de schommelingen."""
+        """(entry, tijdstip van 0:00, 'klok') volgens Spotify; de mediaan dempt de schommelingen.
+        None als er van dit nummer nog geen analyse is, bijvoorbeeld omdat Spotify net naar een ander nummer ging."""
+        ent = self.entry()
+        if ent is None:
+            return None
         o = self.learn.offs[-7:] if self.learn.track and self.sp.track and self.learn.track["id"] == self.sp.track["id"] else []
         nul = self.sp.pos_t - self.sp.pos
         mid = -float(np.median(o)) if o else nul
-        return self.entry(), (nul if abs(mid - nul) > 1.5 else mid), "klok"      # net gespoeld: de oude metingen tellen niet meer
+        return ent, (nul if abs(mid - nul) > 1.5 else mid), "klok"      # net gespoeld: de oude metingen tellen niet meer
 
     def jumped(self, now):
         """Er is gespoeld: volg meteen de nieuwe plek. Het geluid van daarvoor zegt niets meer over waar we nu zijn."""
         self.jump_t = now
-        at = self.clock()
-        self.lock = at if at[0] else None
+        self.lock = self.clock()
         self.learn.jumped(now)
         for lv in self.live.values():
             if self.sp.position(now) < 10:      # van voor af aan: ook het verhaal begint opnieuw
@@ -851,6 +874,30 @@ class Core:
         a = e.a
         return dict(id=e.meta["id"], full=True, bins=e.wave, dur=a["dur"], drops=a["drops"], builds=Entry(e.meta, e.path).ready().flow[1], breaks=a["breaks"])
 
+    def message(self, i):
+        bars, kick = self.meters()
+        late = time.monotonic() - (self.s["delay_ms"] / 1000 if self.queue else 0)
+        then = [q for q in list(self.scenes)[-60:] if q[0] <= late][-2:]
+        m = {"lamps": self.frames, "sp": bars, "k": kick, "fx": then[-1][1] if then else None}      # de laatste twee beelden: zo toont de pagina elke flits
+        if any(q[2] for q in then):         # twee laserbeelden, zoals van de lampen
+            m["lz"] = [q[2] for q in then]
+        if self.viewers:
+            m["modes"] = self.examples.at(late)
+        if self.demos:
+            m["demo"], m["demo_txt"], m["demo_fx"], m["demo_lz"] = self.demo.frames(self.s)
+            if self.viewers:                    # de vier standen op hetzelfde moment van het demonummer
+                d = self.demo
+                q = Cue(t=d.t, **d.song.cue(d.t % d.dur))
+                q.heat = 0.95
+                self.trial.step(q, 6, dict(self.s, running=True), None, d.t, d.show)
+                m["demo_modes"] = self.trial.out[-1][1]
+        if i % 8 == 0:
+            try:
+                m["state"] = self.state()
+            except Exception as e:          # the stage and the meters go on without it
+                self.tell("state", e)
+        return m
+
     async def broadcast(self):
         i = 0
         while True:
@@ -858,30 +905,18 @@ class Core:
             i += 1
             if not self.clients:
                 continue
-            bars, kick = self.meters()
-            late = time.monotonic() - (self.s["delay_ms"] / 1000 if self.queue else 0)
-            then = [q for q in list(self.scenes)[-60:] if q[0] <= late][-2:]
-            m = {"lamps": self.frames, "sp": bars, "k": kick, "fx": then[-1][1] if then else None}      # de laatste twee beelden: zo toont de pagina elke flits
-            if any(q[2] for q in then):         # twee laserbeelden, zoals van de lampen
-                m["lz"] = [q[2] for q in then]
-            if self.viewers:
-                m["modes"] = self.examples.at(late)
-            if self.demos:
-                m["demo"], m["demo_txt"], m["demo_fx"], m["demo_lz"] = self.demo.frames(self.s)
-                if self.viewers:                    # de vier standen op hetzelfde moment van het demonummer
-                    d = self.demo
-                    q = Cue(t=d.t, **d.song.cue(d.t % d.dur))
-                    q.heat = 0.95
-                    self.trial.step(q, 6, dict(self.s, running=True), None, d.t, d.show)
-                    m["demo_modes"] = self.trial.out[-1][1]
-            if i % 8 == 0:
-                m["state"] = self.state()
-            txt = json.dumps(m)
+            try:
+                txt = json.dumps(self.message(i))
+            except Exception as e:          # one bad moment costs one message, not the whole page
+                self.tell("broadcast", e)
+                continue
             for ws in list(self.clients):
                 try:
                     await asyncio.wait_for(ws.send_str(txt), 0.5)
-                except Exception:
+                except (Exception, asyncio.CancelledError):
                     self.clients.discard(ws)
+                    if asyncio.current_task().cancelling():
+                        raise
 
     # --- opdrachten van de pagina en het pc-programma ---------------------
     def command(self, m, who):
@@ -1434,8 +1469,8 @@ async def local(app):
 
 
 async def on_start(app):
-    for c in (core.lights(), core.genre_loop(), core.names_loop(), core.calib_loop(), core.hue_loop(), core.matcher(), core.broadcast(), core.sp.run()):
-        core.spawn(c)
+    for loop in (core.lights, core.genre_loop, core.names_loop, core.calib_loop, core.hue_loop, core.matcher, core.broadcast, core.sp.run):
+        core.spawn(core.keep(loop))
     core.spawn(asyncio.to_thread(core.lib.scan))
     core.spawn(asyncio.to_thread(Demo.load))
     if core.cfg["hue"].get("user") and not SIM:

@@ -415,6 +415,65 @@ class Pagina(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.web.post("/api/clear", json=dict(what="alles"), headers=self.ik)).status, 400)
 
 
+class Blijft(unittest.IsolatedAsyncioTestCase):
+    """The page must keep getting its data, whatever goes wrong in between."""
+
+    async def run_with(self, client=None, broken=None):
+        with tempfile.TemporaryDirectory() as d:
+            c, got = core(d), []
+
+            class Good:
+                async def send_str(self, txt):
+                    got.append(json.loads(txt))
+            if broken:
+                old, n = getattr(c, broken), [0]
+
+                def once(*a):
+                    n[0] += 1
+                    if n[0] < 3:
+                        raise ValueError("test fault")
+                    return old(*a)
+                setattr(c, broken, once)
+            if client:
+                c.clients.add(client)
+            c.clients.add(Good())
+            t = asyncio.create_task(c.keep(c.broadcast))
+            await asyncio.sleep(1.6)
+            alive = not t.done()
+            t.cancel()
+            await asyncio.gather(t, return_exceptions=True)
+            self.assertTrue(alive)
+            self.assertTrue(t.done(), "stopping the app must still end the loop")
+            return got
+
+    async def test_a_page_that_drops_out(self):
+        class Gone:
+            async def send_str(self, txt):
+                raise asyncio.CancelledError
+        self.assertGreater(len(await self.run_with(Gone())), 10)
+
+    async def test_spotify_moves_on_to_an_unknown_song(self):
+        """While the app was still working on the previous song. This once left the page empty."""
+        with tempfile.TemporaryDirectory() as d:
+            c = core(d)
+            c.sp.track = dict(id="x" * 22, name="Unknown", artist="Nobody", dur=200.0, art=None)
+            c.sp.playing, c.sp.pos, c.sp.pos_t = True, 5.0, asyncio.get_running_loop().time()
+            c.lock = c.clock()
+            self.assertIsNone(c.lock)
+            c.jumped(c.sp.pos_t)
+            self.assertIsNone(c.lock)
+            c.make_cue(c.sp.pos_t)
+            self.assertFalse(c.state()["plan"])
+
+    async def test_a_fault_in_the_status(self):
+        got = await self.run_with(broken="state")
+        self.assertGreater(len(got), 10)
+        self.assertTrue(any("state" in m for m in got))
+
+    async def test_a_fault_in_the_meters(self):
+        self.assertGreater(len(await self.run_with(broken="meters")), 10)
+
+
 class Zachtheid(unittest.TestCase):
     def test_eigen_schuif(self):
         """In het midden kiest het algoritme alleen; links worden flitsen scherper, rechts zachter, ook in een drop."""
