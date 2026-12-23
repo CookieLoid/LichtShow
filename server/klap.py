@@ -1,7 +1,6 @@
 """Is dit echt de drop? Beoordeelt de klap meteen, en nog eens na 0,3 en 0,6 seconde.
 
-Weegt hoe hard het inslaat af tegen hoe sterk een drop te verwachten viel (brain.py). Geleerd uit 5021 mogelijke klappen, waarvan 932 echte
-drops, telkens gemeten op nummers die niet meededen."""
+Weegt hoe hard het inslaat af tegen hoe sterk een drop te verwachten viel (brain.py). Geleerd uit 7579 mogelijke klappen, waarvan 1169 echte drops, telkens gemeten op nummers die niet meededen."""
 import json
 import os
 

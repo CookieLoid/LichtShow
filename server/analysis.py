@@ -1354,7 +1354,7 @@ class Live:
             dur = t - self.low_since
             if self.soft and self.hard_t and self.drive > 0.6:
                 # rustige intro voorbij: een drop als het volume duidelijk opspringt, anders gewoon de groove
-                hit = self._jump(k, 1.35) or dur > 12 and self.tension > 0.5
+                hit = self._jump(k, 1.1) or dur > 6 and self.tension > 0.3        # ruim genomen: klap.py oordeelt of het echt de drop is
                 if t - self.fail_t < 4 and (t - self.hard_t < 1.2 or t - self.last_kick > 0.7):
                     return  # net een losse klap gehoord: eerst zien of het hard blijft
                 if hit and not 0 < t - self.fail_t < 4:  # net afgekeurd en toch hard: dan is het gewoon de groove
@@ -1362,6 +1362,8 @@ class Live:
                 self.section, self.low_since, self.calm_t, self.big = "groove", None, t, self.tension > 0.4
             elif self.soft and dur <= 60:
                 self._swap(t)
+            elif self.hard_t and t - self.hard_t > 0.6 and dur > 3 and t - self.fail_t >= 4 and t - self.last_kick < 0.7:
+                return self._hit(k, t, self.hard_t, dur > 3 and self.tension > 0.25, dur, False)      # hard, maar zonder duidelijke basklap
             elif self.hard_t and t - self.hard_t > (1.2 if t - self.fail_t < 4 else 2) and t - self.last_kick < 0.7:
                 self.section, self.low_since = "groove", None  # geen duidelijke drop, maar het is wel echt hard
             elif b[-10:].mean() > 0.6 * ref and t - self.last_kick < 0.25:
@@ -1377,7 +1379,7 @@ class Live:
             else:
                 self._swap(t)
                 self.high0 = min(self.high0, hi)
-        elif self.section == "groove" and self.hard_t and t - self.hard_t < 0.8 and self.rest > 8 * self.period / FPS and self._jump(k, 1.25):
+        elif self.section == "groove" and self.hard_t and t - self.hard_t < 0.8 and self.rest > 4 * self.period / FPS and self._jump(k, 1.12):
             # de kick liep zacht door, dus het heette geen rust, maar nu slaat het plots en veel harder in
             dur, self.rest = self.rest, 0.0
             self.low_since, self.tension, self.calm0 = None, max(self.brain.omen()[5], 0.3), None
