@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from laser import Lasers
+from motion import Motion, of
 
 LAMP_HZ = 4.0  # vaste veiligheidsgrens: zo vaak mag een en dezelfde lamp hoogstens flitsen, wat de muziek ook doet
 
@@ -242,8 +243,9 @@ class Scene:
 
 
 class Show:
-    def __init__(self, seed=None):
+    def __init__(self, seed=None, rig=True):
         self.rng = random.Random(seed)
+        self.rig, self.motion = rig, Motion(seed=seed or 0)        # de bewegende spots; zonder `rig` enkel als de lampen ermee meedoen
         self.lim = FlashLimiter()
         self.pal_step, self.pal_key = 0, None
         self.song, self.pals, self.looks, self.pal0 = None, {}, {}, self.rng.randrange(1000)
@@ -262,6 +264,7 @@ class Show:
         self.st_t = self.st_calm = self.st_k = self.st_p = 0.0
         self.pw = 0.7                                                          # hoe krachtig het moment is binnen het nummer
         self.duo = None                                                       # met twee lampen: wie er even wacht
+        self.mv_t, self.mv_a, self.mv_c, self.mv_of, self.mv_n = np.full(n, -99.0), np.zeros(n), np.zeros((n, 3)), of(n), []        # pulsen op de beweging van de spots
         self.le = 0.0                                                          # waar het naartoe gaat, traag gevolgd
         self.st_part, self.st_dir, self.st_wide, self.st_v, self.st_w = None, 1, 0.8, 1.0, 0.8
         self.n = n
@@ -371,6 +374,8 @@ class Show:
         strobe, black, fast = s["strobe"], False, True
         if self.scene is None:
             self.new_scene(cue, pal)
+        if self.rig or wild:
+            self.motion.step(cue, self.first)
 
         if hold:
             sub = beat_sub(cue.bpm / 60, 4, 3 + 3 * s["energy"])  # op de beat, lamp per lamp
@@ -421,6 +426,8 @@ class Show:
                 if lead > 0.02:             # de lasers leiden: hetzelfde beeld rolt door de kamer, en de rest wijkt
                     keep = 0.35 if sec == "build" else 0.5 if n > 3 else 0.85       # de versnellende flitsen van een opbouw en de zware slagen blijven staan
                     out, black = brightest(out * (1 - keep * lead), self.laser.light(n) * min(1.0, 1.15 * lead)), True
+            if wild and strobe and cue.held is None and not cue.dark and not (sec == "build" and cue.to_drop is not None and cue.to_drop * cue.bpm < 66):
+                out = self.moved(cue, n, pal, out, gentle, max_hz)
         out = np.clip(out, 0, 1)
         if black:
             out = out * hi if not hold else out
@@ -443,6 +450,39 @@ class Show:
             out = self.apart(out, cue.t)
         self.prev = out
         return out
+
+    def moved(self, cue, n, pal, out, gentle, room):
+        """De stand High: de lampen voelen de spots bewegen. Zwaait een spot traag, dan golft zijn lamp zacht mee; draait hij naar de zaal toe, dan
+        zwelt ze aan; en zoeft hij op de tel voorbij of bereikt hij daar zijn keerpunt, dan geeft zijn lamp een puls. Het komt er enkel bij als er
+        nog plaats is naast de flitsen van de muziek, nooit bij alle lampen samen, en rustige muziek krijgt alleen de golf."""
+        m, h, t, k = self.motion, self.mv_of, cue.t, self.wild * (1 - 0.7 * self.laser.lead)
+        slow = np.clip(1 - m.speed / 45, 0, 1) * np.clip(m.speed / 4, 0, 1)
+        wave = np.clip((m.p[1] - 36) / 14, -1, 1) * slow
+        rise = np.clip(m.v[1] / 70, 0, 1)
+        now = out.max(1)
+        out = out * (1 + k * (0.28 * wave + 0.3 * rise))[h][:, None]
+        if gentle:
+            return out
+        beat = cue.phase * 2 % 1                    # enkel op de tel of de halve tel, en nooit in een opbouw: die heeft zijn eigen flitsen
+        hit = m.hits[h] * (cue.pulse and cue.section in ("groove", "drop") and min(beat, 1 - beat) < 0.36)
+        self.mv_n = [q for q in self.mv_n if 0 <= t - q < 1]
+        if hit.any():
+            free = [i for i in np.flatnonzero(hit) if t - self.mv_t[i] > 0.45 and t - self.ft[i] > 0.3 and now[i] < 0.6]
+            same = t - self.last_t < 0.09 or self.mv_n and t - self.mv_n[-1] < 0.09          # samen met een flits die er al is
+            recent = int((t - self.mv_t < 0.2).sum())
+            free = sorted(free, key=lambda i: (-hit[i], (i * 5 + cue.beat) % n))[:max(0, max(1, n // 2) - recent)]
+            if free and (same or len(self.mv_n) + sum(t - q < 1 for q in self.times) < room and t - self.last_t > 0.14 and (not self.mv_n or t - self.mv_n[-1] > 0.14)):
+                for i in free:
+                    c = out[i] if now[i] > 0.2 else pal[h[i] % min(2, len(pal))]
+                    self.mv_t[i], self.mv_a[i], self.mv_c[i] = t, 0.6 + 0.4 * hit[i], c / max(float(c.max()), 1e-6)
+                if not same:
+                    self.mv_n.append(t)
+        x, fall = t - self.mv_t, 0.55 * 60 / cue.bpm
+        env = np.clip(x / 0.05, 0, 1) * np.exp(-np.maximum(x - 0.08, 0) / fall * 2) * (x < 3 * fall) * self.mv_a * k
+        # samen met de flitsen nooit meer dan de helft van de kamer: de oudste puls maakt plaats
+        over = [i for i in np.argsort(-self.mv_t, kind="stable") if env[i] > 0.4 and now[i] <= 0.5][max(0, max(1, (n + 1) // 2) - int((now > 0.5).sum())):]
+        env[over] = 0.4
+        return brightest(out, self.mv_c * env[:, None])
 
     def apart(self, out, t):
         """Twee lampen: in een opbouw springen ze nooit samen op. Wie het minst opspringt, wacht even op zijn beurt."""

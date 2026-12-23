@@ -115,7 +115,7 @@ export function frame(m) {
   if (m.sp) kick = m.k;
   stage.set.cast = demo ? DJ : live.act || DJ;
   if (demo && m.demo) { live.trial = m.demo[m.demo.length - 1]; if (m.demo_modes) live.modes = m.demo_modes; }       // the four pictures follow the demo song too
-  if (demo ? m.demo : m.lamps) stage.push(demo ? m.demo : m.lamps, demo ? m.demo_fx : m.fx, m.sp, demo ? m.demo_lz : m.lz); if (demo && m.demo_txt) $("#premsg").textContent = t("Demo song:") + " " + t(m.demo_txt);
+  if (demo ? m.demo : m.lamps) stage.push(demo ? m.demo : m.lamps, demo ? m.demo_fx : m.fx, m.sp, demo ? m.demo_lz : m.lz, (demo ? m.demo_mv : m.mv) || null); if (demo && m.demo_txt) $("#premsg").textContent = t("Demo song:") + " " + t(m.demo_txt);
 }
 export const draw = now => { if (stage) stage.draw(now, demo ? 0 : kick); pick.draw(); };
 

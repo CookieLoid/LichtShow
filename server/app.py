@@ -166,6 +166,7 @@ class Demo:
             cue.heat = 0.95
             out.append((np.clip(self.show.render(cue, 6, dict(s, panic=False), None), 0, 1) * 255).astype(int).tolist())
             lasers.append(self.show.beam)
+        self.aim = self.show.motion.aim
         return out, self.show.doing(cue), scene(cue), lasers if any(lasers) else None
 
 
@@ -174,7 +175,7 @@ class Examples:
     Speelt er niets, dan gebruiken ze het demonummer."""
 
     def __init__(self):
-        self.shows, self.t, self.out = [Show(7) for _ in MODES], 0.0, collections.deque(maxlen=60)
+        self.shows, self.t, self.out = [Show(7, rig=False) for _ in MODES], 0.0, collections.deque(maxlen=60)
 
     def step(self, cue, n, s, art, now, like):
         self.t += 0.04
@@ -753,7 +754,8 @@ class Core:
                         self.brake.last = self.colours
             except Exception as e:
                 self.rescue(e, now, n)
-            self.scenes.append((now, scene(self.cue, self.picture(now)), self.show.beam if self.s["running"] and not self.s["panic"] else None))
+            on = self.s["running"] and not self.s["panic"]
+            self.scenes.append((now, scene(self.cue, self.picture(now)), self.show.beam if on else None, self.show.motion.aim if on and self.moving() else None))
             self.odd = not self.odd
             if self.viewers and self.odd:
                 try:
@@ -790,6 +792,10 @@ class Core:
         full = np.zeros((n, 3))         # een lamp die uit staat, blijft donker; de show verdeelt zich over de andere
         full[on] = out
         return full
+
+    def moving(self):
+        """Draaien de spots op het podium? Niet in Focus, niet als Motion op stil staat, en niet als de spots vast hangen."""
+        return not self.s["focus"] and self.s["stage"]["moving"] and self.s["stage"]["motion"] != "still"
 
     def braked(self, out, now):
         """In Focus kan niets de echte lampen laten schrikken: ook geen lamp die erbij komt, een fout, een start of een andere vertraging.
@@ -964,10 +970,13 @@ class Core:
         m = {"lamps": self.frames, "sp": bars, "k": kick, "fx": then[-1][1] if then else None}      # de laatste twee beelden: zo toont de pagina elke flits
         if any(q[2] for q in then):         # twee laserbeelden, zoals van de lampen
             m["lz"] = [q[2] for q in then]
+        if then and then[-1][3]:                # waar elke spot nu naartoe wijst; zonder dit hangen ze stil
+            m["mv"] = then[-1][3]
         if self.viewers:
             m["modes"] = self.examples.at(late)
         if self.demos:
             m["demo"], m["demo_txt"], m["demo_fx"], m["demo_lz"] = self.demo.frames(self.s)
+            m["demo_mv"] = self.demo.aim
             if self.viewers:                    # de vier standen op hetzelfde moment van het demonummer
                 d = self.demo
                 q = Cue(t=d.t, **d.song.cue(d.t % d.dur))
