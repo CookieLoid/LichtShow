@@ -18,6 +18,7 @@ import aiohttp
 from aiohttp import WSMsgType, web
 
 import analysis as A
+import band
 import genre
 import meters
 import moments
@@ -227,6 +228,7 @@ class Core:
         self.watch = {}
         self.ears = {k: genre.Ear() for k in self.live}     # genre van muziek die nog niemand kent
         self.names = Names(os.path.join(DATA, "genres.json"))
+        self.band, self.shown = band.Band(), None          # wie er op het podium staat, en wat de pagina daarvan al weet
         self.lyrics = Lyrics(os.path.join(DATA, "lyrics.json"))
         self.spot = None     # (nummer, positie, moment, speelt) van de vorige keer, om spoelen te merken
         self.part, self.part_t = None, -99.0  # wat er al gehoord is van een nummer dat nog niet helemaal gekend is
@@ -576,8 +578,17 @@ class Core:
                 elif src:
                     await asyncio.to_thread(self.ears[src].step, self.live[src])
                     self.live[src].heavy = self.ears[src].now
+                if src or e:
+                    await asyncio.to_thread(self.perform, time.monotonic(), src, e)
             except Exception as e:
                 print("Genre:", type(e).__name__, e)
+
+    def perform(self, now, src, e):
+        """Beslist wie er op het podium staat. Een bekend nummer is in een keer beoordeeld, de rest terwijl het speelt."""
+        md, t, lv = self.media.shown(now, self.sp.playing), self.sp.track if self.sp.playing else None, self.live.get(src)
+        if e and not hasattr(e, "played"):
+            e.played = band.whole(e.F)
+        self.band.step(now, t["id"] if t else self.media.cur["id"] if md else (src, lv and lv.born), self.feel()[1], e and e.energy, e and e.played, (lv.F, lv.count, lv.born) if lv else None)
 
     def sounding(self):
         """Het bekende nummer dat nu speelt, als de klank daarvan echt gehoord of gelezen is."""
@@ -897,6 +908,8 @@ class Core:
                 m["state"] = self.state()
             except Exception as e:          # the stage and the meters go on without it
                 self.tell("state", e)
+        if self.band.act != self.shown:         # klein, en enkel als er iets verandert of er een pagina bij komt
+            m["act"] = self.shown = self.band.act
         return m
 
     async def broadcast(self):
@@ -1088,6 +1101,7 @@ async def ws_ui(req):
     who = id(ws)
     if req.query.get("stil") != "1":
         core.clients.add(ws)
+        core.shown = None
     try:
         async for m in ws:
             if m.type == WSMsgType.BINARY and len(m.data) % 2 == 0:

@@ -33,6 +33,7 @@ async function connect() {
     if (m.modes) live.modes = m.modes;
     if (m.lamps) { live.now = m.lamps[m.lamps.length - 1]; stage.push(m.lamps, m.fx, m.sp, m.lz); spectrum.set(m.sp, m.k); kick = m.k; }
     look.frame(m); setup.frame(m);
+    if (m.act) stage.set.cast = m.act;
     if (m.state) draw(m.state);
   };
   ws.onopen = () => watch(true);

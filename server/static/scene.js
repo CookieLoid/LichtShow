@@ -3,6 +3,7 @@
 // their timing, and every lamp that flashes sends a ripple over it.
 import {PICS} from "./pics.js";
 import {FX} from "./fx.js";
+import {Act} from "./act.js";
 const rnd = i => { const x = Math.sin(i * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 const LOT = Float32Array.from({length: 4096}, (_, i) => rnd(i + 1)), luck = i => LOT[i & 4095];      // ready-made chance: much faster on a phone
 const lim = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -58,6 +59,7 @@ export class Scene {
     Object.assign(this, {part: SILENT, q: 0, beat: 0, at: 0, since: 99, heat: .3, bpm: 120, big: 0, kick: 0, light: 0, calm: 0, bars: Array(48).fill(0), col: [[255, 120, 60], [70, 110, 255]], bits: [], shot: false, was: [], rip: [], fade: 1, last: 0, len: 1000, sway: 0, tempo: 120, seen: SILENT, seenT: 0, quiet: 1, pace: .05, jolt: 0});
     this.pic = this.picture("silk"); this.old = null;
     this.haze = clouds(256, 128); this.dot = dot();
+    this.act = new Act((g, box, off, k) => { const l = this.light; this.light *= k; this.booth(g, box.x, box.y, box.h / 91.5, off); this.light = l; }); this.cast = null;         // who plays: the server tells
     this.out = make(64, 32); this.og = this.out.getContext("2d"); this.edge = keep(64, 32);             // the glow of the wall, soft at the edges
     const g = this.edge.getContext("2d"); g.scale(1, .5); const q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, "#000"); q.addColorStop(.45, "#000b"); q.addColorStop(1, "#0000"); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
   }
@@ -250,6 +252,10 @@ export class Scene {
       }
       g.restore();
     }
+  }
+  perform(g, box, off) {                  // whoever plays, in the box {x: middle, y: floor, w, h}
+    this.act.draw(g, box, {a: this.col[0], b: this.col[1], lit: off ? .15 : .35 + .65 * this.light, off},
+      {act: this.cast, levels: this.bars, kick: this.kick, beat: this.sway, bpm: this.tempo, section: this.part, q: this.q, heat: this.heat, move: !this.still, t: this.t});
   }
   booth(g, x, floor, s, off) {
     const t = this.sway, W = 96 * s, H = 34 * s, y = floor - H, lit = off ? .15 : .35 + .65 * this.light, [a, b] = this.col;
