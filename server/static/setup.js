@@ -13,7 +13,7 @@ const STEPS = [
     el("p", {}, "This app listens to your music, works out where it is heading, and plays your Philips Hue lights to it. Setting it up takes about five minutes."),
     el("ul.need", {}, el("li", {}, icon("check"), "A Philips Hue Bridge with a few colour lights"), el("li", {}, icon("check"), "Music: on your PC, on Spotify, or simply in the room"), el("li", {}, icon("check"), "Your phone with the Hue app, for one step")),
     el("div.note", {}, el("b", {}, "Is anyone sensitive to flashing light?"), el("p", {}, "Quick flashes can trigger a seizure in people with photosensitive epilepsy. You can switch all flashing off, now or later."),
-      el("label.between", {}, "Allow flashing lights", el("input.switch", {type: "checkbox", id: "wstrobe", checked: live.S ? live.S.settings.strobe : true, onchange: e => set({strobe: e.target.checked})})))]],
+      el("label.between", {}, "Allow flashing lights", el("input.switch", {type: "checkbox", id: "wstrobe", checked: live.S ? live.S.settings.strobe : true, disabled: !!(live.S && live.S.settings.focus), onchange: e => set({strobe: e.target.checked})})))]],
   ["Lights", () => {
     const b = bridge(), pic = el("div", {id: "wpic"}); pic.innerHTML = PIC; theArea = area(); if (!live.S.hue.paired) b.search();
     return [el("h1", {}, "Connect your Hue Bridge"), el("p", {}, "Make sure the bridge is switched on and on the same network as this server. You will need its round button in a moment."), pic, b, el("p", {id: "whue", role: "status"}), el("div", {id: "warea"}, el("h2", {}, "Which lights join in?"), theArea)];

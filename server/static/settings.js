@@ -6,7 +6,9 @@ import {picklist, pickrow} from "./pick.js";
 import * as sound from "./sound.js";
 
 const seg = (k, opts, label) => el("div.seg", {role: "group", "aria-label": label}, ...opts.map(([v, name]) => { const b = el("button", {type: "button", onclick: e => { set({[k]: v}); [...e.target.parentNode.children].forEach(q => q.setAttribute("aria-pressed", q === e.target)); }}, name); b.dataset.k = k; b.v = v; return b; }));
-const toggle = (k, title, text) => el("label.item.between", {}, el("span", {}, title, text ? el("span.mut.block", {}, text) : null), Object.assign(el("input.switch", {type: "checkbox", onchange: e => set({[k]: e.target.checked})}), {sw: k}));
+const toggle = (k, title, text) => el("label.item.between", {}, el("span", {}, title, text ? el("span.mut.block", {}, text) : null), Object.assign(el("input.switch", {type: "checkbox", onchange: e => { if (k === "focus") live.touched = {}; set({[k]: e.target.checked}); }}), {sw: k}));
+const focusCard = () => el("div.card", {id: "focuscard"}, toggle("focus", "Focus mode", "Everything calm: nothing flashes, soft pastel colours, slow changes and a quiet stage. Turn it off and everything is back as it was."),
+  el("p.mut.onlyfocus", {}, "It starts at Calm. You may choose a higher intensity on the Show page: that moves more, but still never flashes."));
 const slider = (k, title, text, min, max, step, fmt, ends) => { const o = el("output"), i = el("input", {type: "range", id: "s-" + k, min, max, step, oninput: () => { i.show(); set({[k]: +i.value}); }}); i.sl = k; i.show = () => { say(o, fmt(+i.value)); i.setAttribute("aria-valuetext", t(fmt(+i.value))); i.style.setProperty("--p", (i.value - min) / (max - min)); i.style.setProperty("--d", (0 - min) / (max - min)); }; return el("div.item", {}, el("div.lab", {}, el("label", {for: "s-" + k}, title), o), i, el("div.ends", {}, ...ends.map(q => el("span", {}, q))), el("p.mut", {}, text)); };
 
 // --- parts shared with the setup -------------------------------------------
@@ -91,7 +93,7 @@ export function build(box, rerun) {
   again = rerun; theArea = area(); picker = folder(() => { picker.hidden = true; say($("#pick"), "Change folder"); }); picker.hidden = true;
   const br = bridge(), code = el("code", {hidden: true});
   const dot = id => el("span.dot", {id});
-  box.replaceChildren(el("div.head", {}, el("h1", {}, "Settings"), advSwitch()),
+  box.replaceChildren(el("div.head", {}, el("h1", {}, "Settings"), advSwitch()), focusCard(),
     el("div.columns", {},
       el("div", {},
         ...card("Sound",
@@ -169,7 +171,7 @@ export const heard = st => st.source ? t("Listening to " + (st.source === "pc" ?
 export function state(st) {
   const s = st.settings, L = st.library, c = st.calib, busy = !!c && c.state === "bezig", dot = (id, on) => $(id).classList.toggle("on", !!on);
   $$("button[data-k]").forEach(b => { if (fresh(b.dataset.k)) b.setAttribute("aria-pressed", s[b.dataset.k] === b.v); });
-  $$("#p-set input").forEach(i => { if (i.sw && fresh(i.sw)) i.checked = s[i.sw]; if (i.sl) { if (fresh(i.sl)) i.value = s[i.sl]; i.show(); } });
+  $$("#p-set input").forEach(i => { if (i.sw && fresh(i.sw)) i.checked = !!s[i.sw]; if (i.sl) { if (fresh(i.sl)) i.value = s[i.sl]; i.show(); } });
   if (fresh("stop_after") && !stopAfter.isOpen()) stopAfter.fill(STOP, s.stop_after);
   $("#srcs").textContent = heard(st); say($("#hstat"), HUE(st.hue)); say($("#spstat"), st.spotify.pc ? "Following Spotify on your PC, through Windows" : {gekoppeld: "Connected"}[st.spotify.status] || cap(st.spotify.status));
   dot("#d-snd", st.source); dot("#d-hue", /^(streamt|klaar|simulatie)$/.test(st.hue.status)); dot("#d-sp", st.spotify.pc || st.spotify.linked && st.spotify.status === "gekoppeld");

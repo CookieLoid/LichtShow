@@ -52,14 +52,15 @@ const PAT = {
 // which pictures suit which part of the music: calm, build-up, groove, drop, silence
 const FITS = [["waves", "silk", "lines", "lava", "aurora", "bokeh"], ["rings", "tunnel", "arrows", "iris", "warp", "spiral"], ["bars", "stripes", "tiles", "rings", "dots", "columns", "lines", "grid", "cubes", "orbit", "speakers", "helix", "ridges", "code", "pulse", "plus", "honeycomb"],
   ["burst", "rings", "tunnel", "stripes", "warp", "kaleido", "cubes", "speakers", "orbit", "spiral", "plus"], ["silk", "waves", "bokeh", "aurora"]];
+const QUIET = ["silk", "waves"];           // in Focus mode the wall only shows these, very slowly
 const PACE = [.05, .25, .25, .5, .03];
 
 export class Scene {
   constructor() {
-    Object.assign(this, {part: SILENT, q: 0, beat: 0, at: 0, since: 99, heat: .3, bpm: 120, big: 0, kick: 0, light: 0, calm: 0, bars: Array(48).fill(0), col: [[255, 120, 60], [70, 110, 255]], bits: [], shot: false, was: [], rip: [], fade: 1, last: 0, len: 1000, sway: 0, tempo: 120, seen: SILENT, seenT: 0, quiet: 1, pace: .05, jolt: 0});
+    Object.assign(this, {view: {}, move: 1, part: SILENT, q: 0, beat: 0, at: 0, since: 99, heat: .3, bpm: 120, big: 0, kick: 0, light: 0, calm: 0, bars: Array(48).fill(0), col: [[255, 120, 60], [70, 110, 255]], bits: [], shot: false, was: [], rip: [], fade: 1, last: 0, len: 1000, sway: 0, tempo: 120, seen: SILENT, seenT: 0, quiet: 1, pace: .05, jolt: 0});
     this.pic = this.picture("silk"); this.old = null;
     this.haze = clouds(256, 128); this.dot = dot();
-    this.act = new Act((g, box, off, k) => { const l = this.light; this.light *= k; this.booth(g, box.x, box.y, box.h / 91.5, off); this.light = l; }); this.cast = null;         // who plays: the server tells
+    this.act = new Act((g, box, off, k) => { const l = this.light; this.light *= k; this.booth(g, box.x, box.y, box.h * 136 / 130 / 96, off); this.light = l; }); this.cast = null;         // who plays: the server tells
     this.out = make(64, 32); this.og = this.out.getContext("2d"); this.edge = keep(64, 32);             // the glow of the wall, soft at the edges
     const g = this.edge.getContext("2d"); g.scale(1, .5); const q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, "#000"); q.addColorStop(.45, "#000b"); q.addColorStop(1, "#0000"); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
   }
@@ -69,8 +70,9 @@ export class Scene {
   }
   picture(look) { return Object.assign(Object.create(this), {look, draw: FX[look], run: 0, seed: 1 + (Math.random() * 90 | 0), dir: this.part === BUILD ? -1 : this.part === DROP || Math.random() < .5 ? 1 : -1, turn: Math.random() < .5 ? 1 : -1}); }     // every picture runs in its own way, also while it fades out
 
-  step(dt, lamps, kick, still) {          // lamps: [[r, g, b] 0..255, ...]
-    this.still = still; this.t = (this.t || 0) + dt / 1000;
+  step(dt, lamps, kick, still, move = 1) {          // lamps: [[r, g, b] 0..255, ...]; move: how much may move, 0 (Still), .4 (Gentle) or 1 (Full)
+    const focus = this.view.focus, beats = move < 1 ? .5 : 1, choice = focus ? QUIET : FITS[this.part];
+    this.still = still; this.move = move; this.t = (this.t || 0) + dt / 1000;
     this.kick = Math.max(kick / 100, this.kick * Math.exp(-dt / 130));
     this.q += ((this.goal || 0) - this.q) * (1 - Math.exp(-dt / 250));
     let sum = 0;
@@ -85,38 +87,38 @@ export class Scene {
     this.light = Math.max(sum, this.light * Math.exp(-dt / 160)); this.calm += (sum - this.calm) * (1 - Math.exp(-dt / 900));
     // The wall flows from one picture into the next. A new one comes when the music really moves to another part, or after some 32 beats; only
     // a drop may switch at once. The sway of the beams has its own steady clock, which drifts along with the beat, so a corrected tempo or a new song never makes them jump.
-    this.tempo += (this.bpm - this.tempo) * (1 - Math.exp(-dt / 1500)); this.sway += dt / 60000 * this.tempo; this.last += dt;
-    const beat = this.beat + Math.min(.4, (performance.now() - this.at) / 1000) * this.bpm / 60, off = frac(beat - this.sway + .5) - .5; this.sway += off * (1 - Math.exp(-dt / 500));       // drift towards the real beat
+    this.tempo += (this.bpm - this.tempo) * (1 - Math.exp(-dt / 1500)); this.sway += dt / 60000 * this.tempo * beats; this.last += dt;
+    const beat = this.beat + Math.min(.4, (performance.now() - this.at) / 1000) * this.bpm / 60, off = frac(beat * beats - this.sway + .5) - .5; this.sway += off * (1 - Math.exp(-dt / 500));       // drift towards the real beat
     if (this.part !== this.seen) { this.seen = this.part; this.seenT = 0; } else this.seenT += dt;
-    const drop = this.part === DROP, fits = FITS[this.part].includes(this.pic.look), old = this.last > (this.quiet > .5 ? 24000 : 16000);
+    const drop = this.part === DROP, fits = choice.includes(this.pic.look), old = this.last > (this.quiet > .5 ? 24000 : 16000);
     if (this.fade >= 1 && (drop ? this.since < 1.5 && this.last > 1500 || old : this.seenT > (this.part === BUILD ? 500 : 1800) && (!fits && this.last > 5000 || old))) {
-      const L = FITS[this.part].filter(k => k !== this.pic.look);
+      const L = choice.filter(k => k !== this.pic.look);
       this.old = this.pic; this.pic = this.picture(L[Math.random() * L.length | 0]); this.fade = this.last = 0; this.len = drop ? 350 : this.part === BUILD ? 1600 : 3000;
     }
     // when the song sings of something the wall can show, that picture slides in front of the others for a moment
-    if (this.song && !(this.pk > 0)) { this.pn = this.song; this.pt = 0; }
-    this.pk = lim((this.pk || 0) + (this.song && this.song === this.pn ? dt / 900 : -dt / 1300)); this.pt = (this.pt || 0) + dt / 1000 * (still ? .25 : 1);
+    if (this.song && !focus && !(this.pk > 0)) { this.pn = this.song; this.pt = 0; }
+    this.pk = lim((this.pk || 0) + (this.song && !focus && this.song === this.pn ? dt / 900 : -dt / 1300)); this.pt = (this.pt || 0) + dt / 1000 * (still ? .25 : move < 1 ? .5 : 1);
     this.fade = Math.min(1, this.fade + dt / this.len); if (this.fade >= 1) this.old = null;
     this.quiet += ((this.part === CALM || this.part === SILENT || this.heat < .45 ? 1 : 0) - this.quiet) * (1 - Math.exp(-dt / (drop ? 200 : 1500)));
     this.pace += (PACE[this.part] + (this.part === BUILD ? this.q : 0) - this.pace) * (1 - Math.exp(-dt / (drop ? 200 : 1200)));
     let push = 0;
     lamps.forEach((p, i) => {             // what the wall remembers of every lamp: its colour, and its light with a soft tail
-      const hi = Math.max(...p), v = hi / 255, o = this.was[i] || (this.was[i] = {v: 0, e: 0, t: 9, c: [255, 255, 255]}), up = v > .3 && v - o.v > .2 && o.t > .08;
+      const hi = Math.max(...p), v = hi / 255, o = this.was[i] || (this.was[i] = {v: 0, e: 0, t: 9, c: [255, 255, 255]}), up = v > .3 && v - o.v > .2 && o.t > .08 / Math.max(.1, move) ** 2;
       if (hi > 12) { const k = up ? 1 : 1 - Math.exp(-dt / 90); o.c = o.c.map((c, j) => c + (p[j] * 255 / hi - c) * k); }
       o.e = Math.max(v, o.e * Math.exp(-dt / 260)); o.v = Math.max(v, o.v * Math.exp(-dt / 60)); o.t = up ? 0 : o.t + dt / 1000;
       if (!up || still) return;
       push = Math.max(push, v);
-      this.rip.push({x: (i + .5) / lamps.length - .5, y: .3 * (Math.random() - .5), v, t: 0, c: [...o.c], band: Math.random() < .35}); if (this.rip.length > 4) this.rip.shift();
+      this.rip.push({x: (i + .5) / lamps.length - .5, y: .3 * (Math.random() - .5), v: v * (move < 1 ? .5 : 1), t: 0, c: [...o.c], band: Math.random() < .35}); if (this.rip.length > 4) this.rip.shift();
     });
     this.was.length = lamps.length;
     if (push && this.t - (this.hit || 0) > .3) { this.hit = this.t; this.pic.seed++; }
     this.jolt = Math.max(push, this.jolt * Math.exp(-dt / 140));
-    const go = dt / 60000 * this.tempo * (still ? .2 : 1) * this.pace * (.5 + .5 * this.heat) * (1 + 1.6 * this.jolt);
+    const go = dt / 60000 * this.tempo * (still ? .2 : move < 1 ? .5 : 1) * this.pace * (.5 + .5 * this.heat) * (1 + 1.6 * this.jolt * move);
     this.pic.run += go; if (this.old) this.old.run += go;
     for (const q of this.rip) q.t += dt / 1000;
     this.rip = this.rip.filter(q => q.t < 1);
     const fresh = this.part === DROP && this.since < 1;
-    if (fresh && !this.shot && this.big && this.heat > .6 && !still) for (let i = 0; i < 150; i++) this.bits.push({x: rnd(i + this.t), y: -.02 - .55 * rnd(i * 3 + this.t), v: .3 + .26 * rnd(i * 7), s: rnd(i * 5) * 7, k: i % 3});
+    if (fresh && !this.shot && this.big && this.heat > .6 && move === 1) for (let i = 0; i < 150; i++) this.bits.push({x: rnd(i + this.t), y: -.02 - .55 * rnd(i * 3 + this.t), v: .3 + .26 * rnd(i * 7), s: rnd(i * 5) * 7, k: i % 3});
     this.shot = fresh;
     this.bits = this.bits.filter(b => (b.y += b.v * dt / 1000, b.y < 1));
   }
@@ -156,17 +158,21 @@ export class Scene {
   }
 
   // --- LED wall: one picture across the stage ------------------------------------
-  wall(g, w, top, low, s, small) {        // square panels full of LEDs, big enough to see every single one
-    const k = g.getTransform().a || 1, pad = small ? w * .03 : Math.max(w * .115, 92 * s), H = low - top, dot = Math.max(2, Math.round(H * k / (small ? 22 : 36))), rows = Math.max(12, Math.floor(H * k / dot)), cols = Math.max(20, Math.floor((w - pad * 2) * k / dot)), W = cols * dot / k, hh = rows * dot / k, x0 = Math.round((w - W) / 2 * k) / k, y0 = Math.round((low - hh) * k) / k;
+  wall(g, w, top, low, s, small, box) {   // square panels full of LEDs, big enough to see every single one; box: only this part of the picture, shown by tile()
+    const k = g.getTransform().a || 1, pad = small ? w * .03 : Math.max(w * .115, 92 * s), H = box ? box.h : low - top, dot = Math.max(2, Math.round(H * k / (small ? 22 : 36))), up = box ? Math.ceil : Math.floor, rows = Math.max(12, up(H * k / dot)), cols = Math.max(20, up((box ? box.w : w - pad * 2) * k / dot)), W = cols * dot / k, hh = rows * dot / k, x0 = Math.round((box ? box.x : (w - W) / 2) * k) / k, y0 = Math.round((box ? box.y : low - hh) * k) / k;
     if (!this.led || this.led.width !== cols || this.led.height !== rows || this.dots !== dot) this.panels(cols, rows, dot);
     if (!(this.t - this.drawn < .03 && this.drawn <= this.t)) { this.drawn = this.t; this.paint(); }                       // 30 pictures a second are plenty here
     const o = this.og;
     o.globalCompositeOperation = "source-over"; o.clearRect(0, 0, 64, 32); o.drawImage(this.led, 10, 7, 44, 18);
     o.globalCompositeOperation = "destination-in"; o.drawImage(this.edge, 0, 0);
-    g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = .4; g.imageSmoothingEnabled = true; g.drawImage(this.out, x0 - W * .23, y0 - hh * .39, W * 1.46, hh * 1.78); g.restore();
+    g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = box ? box.glow : .4; g.imageSmoothingEnabled = true; g.drawImage(this.out, x0 - W * .23, y0 - hh * .39, W * 1.46, hh * 1.78); g.restore(); Object.assign(this, {wx: x0, ww: W, wy: y0, wh: hh}); if (box) return;
     g.fillStyle = "#04050a"; g.fillRect(x0 - 4, y0 - 4, W + 8, hh + 6); g.strokeStyle = "#2c3347"; g.lineWidth = 1.2; g.strokeRect(x0 - 4, y0 - 4, W + 8, hh + 6);
     g.imageSmoothingEnabled = false; g.drawImage(this.led, x0, y0, W, hh); g.drawImage(this.mesh, x0, y0, W, hh); g.imageSmoothingEnabled = true;
-    this.wx = x0; this.ww = W;
+  }
+  tile(g, p, path) {                      // one screen of a stage that is made of parts: a window on that same big picture
+    const {wx, wy, ww, wh} = this; if (!this.led) return;
+    g.save(); g.translate(p.X, p.Y); g.rotate(p.R); g.fillStyle = "#04050a"; g.fill(path); g.lineJoin = "round"; g.strokeStyle = "#04050a"; g.lineWidth = 8; g.stroke(path); g.strokeStyle = "#343c54"; g.lineWidth = 1.2; g.stroke(path); g.clip(path);
+    g.rotate(-p.R); g.translate(-p.X, -p.Y); g.imageSmoothingEnabled = false; g.drawImage(this.led, wx, wy, ww, wh); g.drawImage(this.mesh, wx, wy, ww, wh); g.restore();
   }
   panels(cols, rows, dot) {               // everything that only depends on the size
     this.dots = dot; this.asp = cols / rows; this.drawn = -1;
@@ -253,13 +259,14 @@ export class Scene {
       g.restore();
     }
   }
-  perform(g, box, off) {                  // whoever plays, in the box {x: middle, y: floor, w, h}
-    this.act.draw(g, box, {a: this.col[0], b: this.col[1], lit: off ? .15 : .35 + .65 * this.light, off},
-      {act: this.cast, levels: this.bars, kick: this.kick, beat: this.sway, bpm: this.tempo, section: this.part, q: this.q, heat: this.heat, move: !this.still, t: this.t});
+  // Whoever plays: the one place where the artists come on stage. box: x is their middle, y the floor they stand on, w and h how much room they have.
+  performers(g, box, off) {
+    this.act.draw(g, {...box, h: box.h * 130 / 148}, {a: this.col[0], b: this.col[1], lit: off ? .15 : .35 + .65 * this.light, off},
+      {act: this.cast, levels: this.bars, kick: this.kick, beat: this.sway, bpm: this.tempo, section: this.part, q: this.q, heat: this.heat, move: this.still ? 0 : this.move, t: this.t});
   }
   booth(g, x, floor, s, off) {
     const t = this.sway, W = 96 * s, H = 34 * s, y = floor - H, lit = off ? .15 : .35 + .65 * this.light, [a, b] = this.col;
-    const up = this.still || this.part === SILENT ? 0 : Math.abs(Math.sin(Math.PI * t)) * (1.5 + 5 * this.heat) * s, wild = this.part === DROP || this.part === BUILD && this.q > .7;
+    const up = this.still || this.part === SILENT ? 0 : Math.abs(Math.sin(Math.PI * t)) * (1.5 + 5 * this.heat) * s * this.move, wild = this.move === 1 && (this.part === DROP || this.part === BUILD && this.q > .7);
     // the DJ
     const sh = y - 25 * s - up, hy = sh - 12 * s - up * .4, arm = wild && !this.still ? 1 : 0, pump = arm * Math.abs(Math.sin(Math.PI * t)) * 7 * s;
     g.fillStyle = "#05060a"; g.strokeStyle = "#05060a"; g.lineCap = "round"; g.lineJoin = "round";
@@ -286,7 +293,7 @@ export class Scene {
     g.restore();
   }
   jets(g, w, lip, s) {                     // CO2 at the start of a big drop
-    if (this.part !== DROP || !this.big || this.heat < .6 || this.since > 2.2 || this.still) return;
+    if (this.part !== DROP || !this.big || this.heat < .6 || this.since > 2.2 || this.move < 1) return;
     const t = this.since, on = lim(t / .12) * lim((2.2 - t) / 1.3);
     g.save(); g.globalCompositeOperation = "lighter";
     for (const f of [.17, .345, .655, .83]) for (let i = 0; i < 13; i++) {
@@ -305,8 +312,8 @@ export class Scene {
   // --- the crowd ---------------------------------------------------------------
   crowd(g, w, h, s) {
     const t = this.sway, e = this.heat, part = this.part, still = this.still || part === SILENT, light = lim(this.light * 1.3), calm = part === CALM || e < .35 && part !== DROP;
-    const amp = still ? 0 : (part === DROP ? 1.25 : part === GROOVE ? .95 : part === BUILD ? .25 + .5 * this.q : .15) * (.12 + 1.05 * e);
-    const hands = still ? 0 : part === DROP ? .3 + .45 * e : part === BUILD ? .1 + .6 * this.q * e : part === GROOVE ? .28 * e : .03;
+    const amp = still ? 0 : (part === DROP ? 1.25 : part === GROOVE ? .95 : part === BUILD ? .25 + .5 * this.q : .15) * (.12 + 1.05 * e) * this.move;
+    const hands = still ? 0 : this.move * (part === DROP ? .3 + .45 * e : part === BUILD ? .1 + .6 * this.q * e : part === GROOVE ? .28 * e : .03);
     const air = g.createLinearGradient(0, h - 74 * s, 0, h), c0 = this.col[0].map((v, k) => (v + this.col[1][k]) / 2);       // stage light in the haze behind them
     air.addColorStop(0, rgba(c0, 0)); air.addColorStop(.45, rgba(c0, .1 + .26 * light)); air.addColorStop(1, rgba(c0, .04)); g.fillStyle = air; g.fillRect(0, h - 74 * s, w, 74 * s);
     [[6.4, 36, "#10131e", .75], [8.2, 21, "#090b12", .55], [10.4, 4, "#040508", .4]].forEach(([size, off, tone, rim], row) => {

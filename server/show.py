@@ -167,6 +167,29 @@ class FlashLimiter:
         return out
 
 
+class Brake:
+    """De rem van Focus: hoe snel een lamp, en alle lampen samen gemiddeld, hoogstens van licht mag veranderen. Wat er ook gevraagd wordt."""
+
+    def __init__(self):
+        self.last = None
+
+    def apply(self, rgb, dt, lamp, room):
+        if self.last is None or len(self.last) != len(rgb):
+            self.last = np.zeros((len(rgb), 3))         # begint er iets nieuws, dan komt het licht rustig op vanuit het donker
+        d = np.asarray(rgb, float) - self.last
+        d *= np.minimum(1, lamp * dt / np.maximum(np.abs(d).max(1, keepdims=True), 1e-9))       # rechte lijn van kleur naar kleur
+        d *= min(1.0, room * dt / max(float(np.abs(d).max(1).mean()) if len(d) else 0.0, 1e-9))
+        self.last = self.last + d
+        return self.last
+
+
+def focus_pace(intensity):
+    """Hoogste snelheid in Focus, in volle helderheden per seconde: (per lamp, de hele kamer). Een hogere stand beweegt meer, maar zelfs
+    op High duurt een kwart meer of minder licht nog een halve seconde: dat is deinen, geen flitsen."""
+    v = float(np.interp(intensity, (0.1, 0.4, 1.0, 1.3), (0.22, 0.3, 0.4, 0.48)))
+    return v, 0.7 * v
+
+
 def basic_pattern():
     """Gewone vierkwartsmaat, zolang er nog geen noten bekend zijn."""
     p = np.zeros((16, 4))
@@ -224,6 +247,7 @@ class Show:
         self.laser, self.beam = Lasers(), None  # de lasers van de stand High, en hun beeld voor de pagina
         self.heat, self.feather = 1.0, 0.0      # de pagina kan dit al vragen voor het eerste beeld
         self.n = 0
+        self.brake, self.mild, self.mild_t = Brake(), None, -99.0       # Focus: het licht na de verzachting
 
     def reset(self, n):
         self.bl_t, self.bl_a, self.bl_c = np.full(n, -99.0), np.zeros(n), np.zeros((n, 3))       # bijzondere momenten
@@ -285,6 +309,8 @@ class Show:
         """Geeft een (n, 3) array 0..1. `hold` = 'white' of 'color' bij een ingedrukte strobeknop."""
         if n == 0:
             return np.zeros((0, 3))
+        if s.get("focus"):
+            return self.focused(cue, n, s, art)
         self.beam = None
         if n != self.n:
             self.reset(n)
@@ -407,6 +433,32 @@ class Show:
         out = self.lim.apply(np.clip(out, 0, 1), cue.t, LAMP_HZ)
         self.prev = out
         return out
+
+    def focused(self, cue, n, s, art):
+        """Focus: dezelfde show, maar enkel het rustige deel ervan. Geen flitsen, lasers, wit of zwart, zachte kleuren en alleen trage
+        overgangen. De stand mag hoger voor meer beweging; ook High blijft hier onder Soft, dus onder alles wat flitst."""
+        was = self.mild if self.mild is not None and 0 <= cue.t - self.mild_t < 1 else self.prev
+        dt, self.mild_t = float(np.clip(cue.t - self.mild_t, 0, 0.04)), cue.t       # hapert de server, dan haalt het licht dat niet in met een sprong
+        if was is None:
+            was = np.zeros((n, 3))
+        if was is not self.mild or len(was) != n:       # Focus gaat net aan, of er doet een lamp meer of minder mee: ga verder vanaf het licht van nu
+            self.mild = np.array(was)[np.round(np.linspace(0, len(was) - 1, n)).astype(int)]
+            self.brake.last = self.mild.copy()
+        cue = replace(cue, dark=False, held=None, hit=None, boom=None, drum=None, to_drop=None)
+        out = self.render(cue, n, {**s, "focus": False, "strobe": False, "lasers": False, "white": 0.0, "bright": [0.0, 1.0],
+                                   "intensity": float(np.interp(s["intensity"], (0, 0.1, 0.4, 1.0, 1.3), (0, 0.1, 0.2, 0.32, 0.4)))}, art)
+        if not s["panic"]:
+            lum = out.max(1, keepdims=True)
+            hue = np.where(lum < 1e-3, self.pal[0], out / np.maximum(lum, 1e-3))
+            hue = hue + 0.42 * (1 - hue)                # pastel
+            lo, hi = s["bright"]
+            hi = lo + 0.85 * (hi - lo)                  # nooit de volle felheid
+            if cue.section == "stil":
+                out = hue * lum * hi if s.get("idle") in ("off", "dim") else hue * (lo + (hi - lo) * lum)
+            else:                                       # zolang er muziek is, wordt geen enkele lamp zwart
+                out = hue * (lo + (hi - lo) * (0.2 + 0.8 * lum))
+        self.mild = self.mild + (1 - math.exp(-dt / 0.5)) * (out - self.mild)
+        return self.brake.apply(self.mild, dt, *focus_pace(s["intensity"])).copy()
 
     def doing(self, cue):
         """In een paar woorden wat de show nu doet, voor op de pagina."""

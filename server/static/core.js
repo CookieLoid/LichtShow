@@ -69,6 +69,9 @@ const ICON = {
   folder: "M3 6.5h6l2 2.5h10v10H3z",
   up: "M12 19V6M6 12l6-6 6 6",
   check: "M4 12.5 9.5 18 20 6.5",
+  undo: "M9 5 4 10l5 5M4 10h10a5.5 5.5 0 0 1 0 11h-4",
+  redo: "M15 5l5 5-5 5M20 10H10a5.5 5.5 0 0 0 0 11h4",
+  lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
 };
 export function icon(name) {
   const s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path");

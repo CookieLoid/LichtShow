@@ -242,8 +242,9 @@ const ACTS = {
 };
 ACTS.solo = ACTS.band;
 
+export const DJ = {kind: "dj", kit: []};
 export class Act {
-  constructor(dj) { Object.assign(this, {dj, set: null, want: {kind: "dj", kit: []}, up: 1, T: 0, last: 0, hit: {k: 0, s: 0, h: 0}, low: {s: 0, h: 0}, prev: {s: 0, h: 0}, at: {s: -1, h: -1}, slow: {}, turn: [0, 0], who: 0, swing: [0, 0], push: [0, 0], crash: 0, haze: null, bow: 0}); }
+  constructor(dj) { Object.assign(this, {dj, set: null, want: DJ, up: 1, T: 0, last: 0, hit: {k: 0, s: 0, h: 0}, low: {s: 0, h: 0}, prev: {s: 0, h: 0}, at: {s: -1, h: -1}, slow: {}, turn: [0, 0], who: 0, swing: [0, 0], push: [0, 0], crash: 0, haze: null, bow: 0}); }
 
   hear(st, dt) {                          // the hits in the spectrum: a jump in the top is a hi-hat, one in the middle and the top a snare
     const b = st.levels || [], mean = (i, j) => { let s = 0; for (let k = i; k < j; k++) s += b[k] || 0; return s / (j - i) / 100; }, h = this.hit, f = Math.exp(-dt / 95);
@@ -262,20 +263,20 @@ export class Act {
       this.now = {voice: mean(22, 34), low: mean(6, 16), mid: mean(16, 40), all: mean(0, 48)};
     }
     for (const k in this.now) this.slow[k] = (this.slow[k] || 0) + (this.now[k] - (this.slow[k] || 0)) * (1 - Math.exp(-dt / 220));
-    if (st.section === 3 && this.part !== 3 && st.move) { this.crash = 1; this.push[1] += 2.6; this.big = this.T; } this.part = st.section;
+    if (st.section === 3 && this.part !== 3 && st.move === 1) { this.crash = 1; this.push[1] += 2.6; this.big = this.T; } this.part = st.section;
     if (h.k > was + .3) this.push[0] += .3;
-    for (const i of [0, 1]) { const s = dt / 1000, o = this.swing; o[i + 2] = ((o[i + 2] || 0) + this.push[i] * (i ? 1 : -1) - o[i] * 210 * s) * Math.exp(-s * 3.4); o[i] = lim(o[i] + o[i + 2] * s, -.5, .5); this.push[i] = 0; }      // a cymbal swings on its stand
+    for (const i of [0, 1]) { const s = dt / 1000, o = this.swing; o[i + 2] = ((o[i + 2] || 0) + this.push[i] * st.move * (i ? 1 : -1) - o[i] * 210 * s) * Math.exp(-s * 3.4); o[i] = lim(o[i] + o[i + 2] * s, -.5, .5); this.push[i] = 0; }      // a cymbal swings on its stand
   }
 
   moves(st, dt) {                         // one set of movements for everybody; each one adds a little of his own
-    const h = this.hit, s = this.slow, on = st.move && st.section !== 4, b = st.beat, calm = st.section === 0 || st.heat < .3, much = on ? (calm ? .3 : .55 + .55 * st.heat) * lim((s.all || 0) * 3) : 0, wave = (n, o = 0) => Math.sin(PI * b / n + o);
+    const h = this.hit, s = this.slow, gain = st.move, on = gain > 0 && st.section !== 4, b = st.beat, calm = st.section === 0 || st.heat < .3, much = on ? gain * (calm ? .3 : .55 + .55 * st.heat) * lim((s.all || 0) * 3) : 0, wave = (n, o = 0) => Math.sin(PI * b / n + o);
     this.much = (this.much || 0) + (much - (this.much || 0)) * (1 - Math.exp(-dt / 400)); const e = this.much, bob = Math.abs(Math.sin(PI * b)) * e;
     const long = st.bpm > 150 ? 4 : 2, bow = on ? Math.sin(PI * b / long) * (.35 + .65 * lim((s.mid || 0) * 2)) * lim((s.all || 0) * 4) : 0; this.bow += (bow - this.bow) * (1 - Math.exp(-dt / 60));
-    const beat = 1 - lim(frac(b * 2) * 2.2), fast = on ? Math.max(h.h, .55 * beat * lim((s.all || 0) * 3) * (st.section === 0 ? .4 : 1)) : 0, k = on ? h.k : 0;
-    return {beat: b, still: !on, bob, dips: [0, .13, -.11].map(o => (1 - Math.abs(Math.sin(PI * (b + o)))) * 3.4 * e), dip: (1 - Math.abs(Math.sin(PI * b))) * 3 * e, sway: on ? wave(calm ? 4 : 2) * (calm ? 1.7 : .8 + .8 * st.heat) * lim((s.all || 0) * 4) : 0,
-      voice: on ? lim((s.voice || 0) * 1.7) : 0, wave: on ? lim(st.section === 3 || st.section === 1 && st.q > .6 ? .75 + .25 * wave(2) : .25 + .3 * wave(8)) : 0, wild: on && (st.section === 3 || st.heat > .6 && !calm), force: lim(.2 + (s.all || 0) * 1.3),
-      strum: on ? Math.cos(2 * PI * b * (st.bpm > 135 || calm ? 1 : 2)) * lim((s.mid || 0) * 2.2) * (calm ? .7 : 1) : 0, pluck: on ? Math.cos(2 * PI * b) * lim((s.low || 0) * 2) : 0, swell: on ? lim((s.mid || 0) * 1.6) : 0, slide: on ? luck(Math.floor(b)) * ease(lim(frac(b) * 3)) + luck(Math.floor(b) - 1) * (1 - ease(lim(frac(b) * 3))) : .3,
-      tap: on ? [0, 1].map(i => Math.max(0, Math.sin(2 * PI * b + i * PI)) * lim((s.mid || 0) * 2)) : [0, 0], hit: on ? h : {k: 0, s: 0, h: 0}, k, fast, crash: on ? this.crash : 0, swing: this.swing, turn: on ? this.turn.map((v, i) => Math.max(v, .4 * lim(1 - frac(b + i * .5) * 3) * lim((s.all || 0) * 3))) : [0, 0], roll: on ? [k, Math.max(k > .8 ? 0 : k, h.s * .5)] : [0, 0],
+    const beat = 1 - lim(frac(b * 2) * 2.2), fast = on ? gain * Math.max(h.h, .55 * beat * lim((s.all || 0) * 3) * (st.section === 0 ? .4 : 1)) : 0, k = on ? h.k : 0;
+    return {beat: b, still: !on, bob, dips: [0, .13, -.11].map(o => (1 - Math.abs(Math.sin(PI * (b + o)))) * 3.4 * e), dip: (1 - Math.abs(Math.sin(PI * b))) * 3 * e, sway: on ? gain * wave(calm ? 4 : 2) * (calm ? 1.7 : .8 + .8 * st.heat) * lim((s.all || 0) * 4) : 0,
+      voice: on ? lim((s.voice || 0) * 1.7) : 0, wave: on ? lim(st.section === 3 || st.section === 1 && st.q > .6 ? .75 + .25 * wave(2) : .25 + .3 * wave(8)) : 0, wild: gain === 1 && on && (st.section === 3 || st.heat > .6 && !calm), force: lim(.2 + (s.all || 0) * 1.3) * gain,
+      strum: on ? gain * Math.cos(2 * PI * b * (st.bpm > 135 || calm ? 1 : 2)) * lim((s.mid || 0) * 2.2) * (calm ? .7 : 1) : 0, pluck: on ? gain * Math.cos(2 * PI * b) * lim((s.low || 0) * 2) : 0, swell: on ? lim((s.mid || 0) * 1.6) : 0, slide: on ? luck(Math.floor(b)) * ease(lim(frac(b) * 3)) + luck(Math.floor(b) - 1) * (1 - ease(lim(frac(b) * 3))) : .3,
+      tap: on ? [0, 1].map(i => Math.max(0, Math.sin(2 * PI * b + i * PI)) * lim((s.mid || 0) * 2)) : [0, 0], hit: on ? {k: h.k, s: h.s * gain, h: h.h * gain} : {k: 0, s: 0, h: 0}, k, fast, crash: on ? this.crash * gain : 0, swing: this.swing, turn: on ? this.turn.map((v, i) => gain * Math.max(v, .4 * lim(1 - frac(b + i * .5) * 3) * lim((s.all || 0) * 3))) : [0, 0], roll: on ? [k, Math.max(k > .8 ? 0 : k, h.s * .5 * gain)] : [0, 0],
       bow: this.bow, glide: 1 - Math.exp(-dt / 90)};
   }
 
@@ -286,10 +287,10 @@ export class Act {
 
   // box: {x: middle, y: floor line, w, h}; look: {a, b: the two lamp colours, lit: 0..1, off}; st: {act, levels: 48 bars, kick, beat, bpm, section, q, heat, move, t: seconds}
   draw(g, box, look, st) {
-    const dt = lim((st.t - this.last) * 1000, 0, 200) || 0; this.last = st.t; this.T += dt / 1000; this.hear(st, dt);
-    if (st.act) this.want = ACTS[st.act.kind] || st.act.kind === "dj" ? st.act : {kind: "dj", kit: []};
+    const dt = lim((st.t - this.last) * 1000, 0, 200) || 0, away = st.t - this.last > 1; this.last = st.t; this.T += dt / 1000; this.hear(st, dt);
+    if (st.act) this.want = ACTS[st.act.kind] || st.act.kind === "dj" ? st.act : DJ;
     const key = this.want.kind + "," + this.want.kit, u = Math.min(box.h / 124, box.w / 330), W = Math.round(box.w / u / 20) * 20;
-    if (!this.set) this.set = {key, ...this.want};         // the page has just opened: nothing to change from
+    if (!this.set || away) { this.set = {key, ...this.want}; this.up = 1; }         // the page has just opened, or the artists were switched off: nothing to change from
     // Another act: the light goes down with the lift that carries the old set, the new set comes up. A change of mind half-way just turns the lift round.
     const same = this.set.key === key; this.up = lim(this.up + (same ? dt / 800 : -dt / 700));
     if (!same && this.up <= 0) this.set = {key, ...this.want};

@@ -29,8 +29,9 @@ from hue import Hue, HueError
 from media import Media, cover
 from plans import Plans
 from library import EXT, HEARD, REV, Entry, Heard, Learner, Library, is_sample, wave, same
-from show import MODES, TUNE, Cue, Show
+from show import MODES, TUNE, Brake, Cue, Show, focus_pace
 from spotify import Spotify, art_palette, song_key
+import stages
 
 DATA = os.environ.get("DATA_DIR", "/data")
 MUSIC = os.environ.get("MUSIC_DIR", "/music")
@@ -45,7 +46,11 @@ BUILD = hashlib.sha256(b"".join(open(os.path.join(HERE, "static", f), "rb").read
 # Hoe de show eruitziet; hier bestaat ook een opgeslagen stemming uit. De regelaars uit TUNE staan in show.py uitgelegd.
 LOOK = dict(TUNE, energy=0.7, size="auto", strobe=True, lasers=True, strobe_level=0.6, bright=[0.05, 1.0], palette="art",
             custom=["#ff0040", "#00c8ff", "#7a00ff"], saturation=1.0)
-DEFAULTS = dict(LOOK, running=False, panic=False, source="auto", latency_ms=60, delay_ms=0, remember=True, lookup=False, lyrics=False, spotify_data=False, device="",
+# Wat er op het podium van de pagina staat. Dit verandert niets aan de echte lampen, dus het hoort niet bij een stemming.
+STAGE = dict(crowd=True, performers=True, lasers=True, wall=True, smoke=True, decor=True, moving=True, motion="full", set="club")          # set: welk podium, van de app of een eigen (zie stages.py)
+MOTION = ("still", "gentle", "full")
+LOCKED = dict(strobe=False, lasers=False)       # wat Focus vastzet, wat een pagina of sneltoets ook vraagt
+DEFAULTS = dict(LOOK, stage=STAGE, focus=False, running=False, panic=False, source="auto", latency_ms=60, delay_ms=0, remember=True, lookup=False, lyrics=False, spotify_data=False, device="",
                 advanced=False, autostart=False, stop_after=0, idle="glow", debug=False, lang="en")
 PRESETS = {
     "Party": dict(LOOK, intensity=MODES["high"], energy=0.8),
@@ -97,8 +102,12 @@ def clean(d):
             out[k] = min(max(float(v), num[k][0]), num[k][1])
         elif k in opt and v in opt[k]:
             out[k] = v
-        elif k in ("strobe", "running", "panic", "remember", "lookup", "spotify_data", "advanced", "autostart", "debug", "lasers", "lyrics") and isinstance(v, bool):
+        elif k in ("strobe", "running", "panic", "remember", "lookup", "spotify_data", "advanced", "autostart", "debug", "lasers", "lyrics", "focus") and isinstance(v, bool):
             out[k] = v
+        elif k == "stage" and isinstance(v, dict):
+            q = {a: b for a, b in v.items() if a in STAGE and (b in MOTION if a == "motion" else isinstance(b, str) and re.fullmatch(r"[a-z0-9]{2,20}", b) is not None if a == "set" else isinstance(b, bool))}
+            if q:
+                out[k] = q
         elif k == "device" and isinstance(v, str) and len(v) <= 120:
             out[k] = v
         elif k == "bright" and isinstance(v, list) and len(v) == 2 and all(isinstance(q, (int, float)) for q in v):
@@ -141,13 +150,14 @@ class Demo:
 
     def frames(self, s):
         """De volgende twee beelden, en wat de show daar doet."""
-        out = []
+        out, lasers = [], []
         for _ in range(2):
             self.t += 1 / A.FPS
             cue = Cue(t=self.t, **self.song.cue(self.t % self.dur))
             cue.heat = 0.95
             out.append((np.clip(self.show.render(cue, 6, dict(s, panic=False), None), 0, 1) * 255).astype(int).tolist())
-        return out, self.show.doing(cue), scene(cue), self.show.beam
+            lasers.append(self.show.beam)
+        return out, self.show.doing(cue), scene(cue), lasers if any(lasers) else None
 
 
 class Examples:
@@ -199,16 +209,24 @@ class Core:
         if any(k in c["presets"] and v not in c["presets"] for k, v in old.items()):
             c["presets"] = {old[k] if k in old and old[k] not in c["presets"] else k: v for k, v in c["presets"].items()}
         self.s = c["settings"] = {**DEFAULTS, **clean(c.get("settings", {})), "panic": False}
+        self.s["stage"] = {**STAGE, **self.s["stage"]}
+        if self.s["focus"]:                     # ook na een herstart blijft alles vast, en blijft gekend wat er terug moet komen
+            c["before"] = {**{q: self.s[q] for q in LOOK}, **self.only_look(c.get("before"))}
+            self.s.update(LOCKED)
+        else:
+            c.pop("before", None)
         self.save()
         self.hue = Hue(c["hue"], self.save)
         self.sp = Spotify(c["spotify"], self.save)
         self.sp.find = lambda *q: self.lib.alias(*q)
         self.lib = Library(os.path.join(DATA, "tracks"), c.get("music") or MUSIC)
+        self.stages = stages.Stages(os.path.join(DATA, "stages.json"))
         self.plans = Plans(os.path.join(DATA, "plans"))  # Spotify's eigen analyse, via Spicetify
         self.learn = Learner()
         self.live = {"pc": A.Live(), "gsm": A.Live()}
         self.bars = {"pc": meters.Meters(), "gsm": meters.Meters()}
         self.show, self.lock = Show(), None
+        self.brake, self.brake_t = Brake(), 0.0         # Focus: de laatste rem, vlak voor de echte lampen
         self.colours, self.cue, self.known = np.zeros((6, 3)), Cue(), None
         self.frames = []                    # de laatste beelden, voor het podium op de pagina
         self.scenes = collections.deque(maxlen=100)      # en wat er verder op dat podium gebeurt, even laat als de lampen
@@ -714,14 +732,15 @@ class Core:
                 bad = [k for k, v in vars(self.cue).items() if isinstance(v, float) and not np.isfinite(v)]
                 if bad:
                     raise ValueError("not a number: " + ", ".join(bad))
-                hold = next(iter(self.holds.values()), None)
+                hold = None if self.s["focus"] else next(iter(self.holds.values()), None)
                 self.auto(now)
                 if self.s["running"] or self.s["panic"]:
                     out = self.render(now, n, hold)
-                    self.colours = self.delayed(out, now, direct=self.s["panic"] or bool(hold))
+                    self.colours = self.braked(self.delayed(out, now, direct=self.s["panic"] or bool(hold)), now)
                     self.hue.send(self.colours)
                 else:
                     self.colours, self.queue = np.zeros((n, 3)), []
+                    self.brake.last = self.colours
             except Exception as e:
                 self.rescue(e, now, n)
             self.scenes.append((now, scene(self.cue, self.picture(now)), self.show.beam if self.s["running"] and not self.s["panic"] else None))
@@ -762,6 +781,47 @@ class Core:
         full[on] = out
         return full
 
+    def braked(self, out, now):
+        """In Focus kan niets de echte lampen laten schrikken: ook geen lamp die erbij komt, een fout, een start of een andere vertraging.
+        Buiten Focus gaat het licht hier ongewijzigd door."""
+        dt, self.brake_t = float(np.clip(now - self.brake_t, 0, 0.04)), now
+        if self.s["focus"]:
+            return self.brake.apply(out, dt, *focus_pace(self.s["intensity"])).copy()
+        self.brake.last = np.array(out, float)
+        return out
+
+    @staticmethod
+    def only_look(d):
+        return {k: v for k, v in clean(d if isinstance(d, dict) else {}).items() if k in LOOK}
+
+    def look(self):
+        """Hoe de show eruitziet. In Focus telt voor wat vaststaat de eigen keuze van ervoor, zodat een stemming die niet kwijtraakt."""
+        s = {q: self.s[q] for q in LOOK}
+        return {**s, **{q: self.cfg["before"][q] for q in LOCKED}} if self.s["focus"] else s
+
+    def take(self, v):
+        """Neemt nagekeken instellingen over; wat Focus vastzet, blijft vast."""
+        if "stage" in v:
+            v["stage"] = {**self.s["stage"], **v["stage"]}
+        if self.s["focus"]:
+            v = {**{q: x for q, x in v.items() if q != "stage"}, **LOCKED}
+        self.s.update(v)
+
+    def focus(self, on):
+        """Zet Focus aan of uit. Aan onthoudt hoe alles stond, uit zet precies dat terug."""
+        if on == self.s["focus"]:
+            return
+        if on:
+            self.cfg["before"] = {q: self.s[q] for q in LOOK}
+            self.holds.clear()
+            self.s.update(LOCKED, focus=True, intensity=min(self.s["intensity"], MODES["calm"]))
+        else:
+            self.s.update(self.only_look(self.cfg.pop("before", None)), focus=False)
+
+    def whole(self):
+        """De instellingen voor een reservekopie: met Focus aan staat erin wat er na Focus terug moet komen."""
+        return {**self.s, **(self.cfg["before"] if self.s["focus"] else {})}
+
     def lamps(self):
         """Elke lamp van de gekozen zone, van links naar rechts: id, naam en of ze meedoet."""
         off = set(self.cfg["hue"].get("off", []))
@@ -783,7 +843,7 @@ class Core:
         try:
             self.cue = self.sound_cue(now)
             if self.s["running"] or self.s["panic"]:
-                self.colours = self.delayed(self.render(now, n), now)
+                self.colours = self.braked(self.delayed(self.render(now, n), now), now)
                 self.hue.send(self.colours)
         except Exception:
             self.colours, self.by_ear = np.zeros((n, 3)), 0.0
@@ -808,11 +868,12 @@ class Core:
         md = self.media if self.media.shown(now, sp.playing) else None
         if src or not sp.playing:
             self.heard_t = now
+        look = self.look()
         return dict(
             video=md and dict(app=self.agent.get("app") or "", seek=md.cur["seek"] and md.cur["dur"] > 0),
             settings=self.s, version=VERSION, setup=self.cfg["setup"], doing=self.show.doing(self.cue) if self.s["running"] else "", beat=bool(c.pulse),
-            presets=[dict(name=k, intensity=v.get("intensity", 1), palette=v.get("palette"), on=all(self.s.get(q) == v[q] for q in LOOK if q in v)) for k, v in self.cfg["presets"].items()],
-            palettes=[dict(name=k, colors=v) for k, v in self.cfg["palettes"].items()], palettes_max=PALETTES,
+            presets=[dict(name=k, intensity=v.get("intensity", 1), palette=v.get("palette"), on=all(look[q] == v[q] for q in LOOK if q in v)) for k, v in self.cfg["presets"].items()],
+            palettes=[dict(name=k, colors=v) for k, v in self.cfg["palettes"].items()], palettes_max=PALETTES, stages=self.stages.rev,
             colours=(np.clip(self.show.scene.pal[:6], 0, 1) * 255).astype(int).tolist() if hasattr(self.show, "scene") else [], rising=bool(c.run),
             music=dict(path=self.lib.music or "", ok=bool(self.lib.music) and os.path.isdir(self.lib.music)),
             track=md.track() if md else sp.track and {k: sp.track[k] for k in ("id", "name", "artist", "art", "dur")}, playing=md.cur["playing"] if md else sp.playing,
@@ -941,15 +1002,17 @@ class Core:
                 self.s["panic"] = False
             if "running" in v:
                 self.by_hand = not v["running"]
-            self.s.update(v)
+            if "focus" in v:
+                self.focus(v.pop("focus"))
+            self.take(v)
         elif k == "preset" and m.get("name") in self.cfg["presets"]:
-            self.s.update(clean(self.cfg["presets"][m["name"]]))
+            self.take(self.only_look(self.cfg["presets"][m["name"]]))
             self.s.update(running=True, panic=False)
         elif k == "preset_nr" and isinstance(m.get("nr"), int) and 0 <= m["nr"] < len(self.cfg["presets"]):
             return self.command(dict(cmd="preset", name=list(self.cfg["presets"])[m["nr"]]), who)
         elif k == "save_preset" and isinstance(m.get("name"), str) and m["name"].strip():
             if len(self.cfg["presets"]) < 30:
-                self.cfg["presets"][m["name"].strip()[:30]] = {q: self.s[q] for q in LOOK}
+                self.cfg["presets"][m["name"].strip()[:30]] = self.look()
         elif k == "save_palette" and isinstance(m.get("name"), str):       # de eigen kleuren van nu bewaren; dezelfde naam vervangt de oude
             self.cfg["palettes"] = palettes({**self.cfg["palettes"], m["name"]: list(self.s["custom"])})
         elif k == "del_palette":
@@ -961,7 +1024,7 @@ class Core:
         elif k == "del_preset":
             self.cfg["presets"].pop(m.get("name"), None)
         elif k == "hold":
-            if m.get("kind") in ("white", "color") and self.s["running"] and not self.s["panic"]:
+            if m.get("kind") in ("white", "color") and self.s["running"] and not self.s["panic"] and not self.s["focus"]:
                 self.holds[who] = m["kind"]
             else:
                 self.holds.pop(who, None)
@@ -989,7 +1052,7 @@ class Core:
             self.by_hand = self.s["running"]
             self.s.update(running=not self.s["running"], panic=False)
         elif k == "defaults":                       # het algoritme weer zoals het bedoeld is; kleuren en helderheid blijven
-            self.s.update({q: v for q, v in LOOK.items() if q not in ("palette", "custom", "bright", "saturation", "intensity")})
+            self.take({q: v for q, v in LOOK.items() if q not in ("palette", "custom", "bright", "saturation", "intensity")})
         elif k == "setup" and isinstance(m.get("done"), bool):
             self.cfg["setup"] = m["done"]
         elif k == "demo":                           # een zelfgemaakt nummer op de Look-pagina, zonder de echte lampen
@@ -1307,7 +1370,7 @@ async def export(req):
         raise RuntimeError("Unknown export")
     d = dict(app="licht-show", version=VERSION, settings={}, presets=core.cfg["presets"], palettes=core.cfg["palettes"])
     if what == "keys":
-        d.update(settings={k: v for k, v in core.s.items() if k not in ("running", "panic")}, keys=the_keys())
+        d.update(settings={k: v for k, v in core.whole().items() if k not in ("running", "panic")}, stages=core.stages.all, keys=the_keys())
     return web.json_response(d, headers={"Cache-Control": "no-store"})
 
 
@@ -1347,25 +1410,67 @@ async def take_keys(d):
             pass
 
 
+async def body(req, most):
+    """De inhoud van een verzoek dat groter mag zijn dan de rest, maar nooit groter dan most bytes."""
+    raw = b""
+    async for part in req.content.iter_chunked(1 << 16):
+        raw += part
+        if len(raw) > most:
+            raise RuntimeError("This file is too large")
+    return raw
+
+
+@routes.get("/api/stages")
+async def stages_get(req):
+    """De eigen podia. De pagina haalt ze op zodra stages in de toestand verandert."""
+    return web.json_response(dict(rev=core.stages.rev, max=stages.MAX, stages=core.stages.all), headers={"Cache-Control": "no-store"})
+
+
+@routes.post("/api/stages")
+async def stages_put(req):
+    """Bewaart een podium uit de bouwer of uit een bestand van iemand anders, na controle. ?id= vervangt een bestaand podium."""
+    id = core.stages.put(stages.read(await body(req, stages.SIZE)), req.query.get("id"))
+    return web.json_response(dict(id=id, rev=core.stages.rev, stage=core.stages.all[id]))
+
+
+@routes.post("/api/stages/remove")
+async def stages_remove(req):
+    d = stages.read(await body(req, 1000))
+    id = d.get("id") if isinstance(d, dict) and isinstance(d.get("id"), str) else ""
+    core.stages.remove(id)
+    if core.s["stage"]["set"] == id:            # het podium dat er stond is weg: terug naar de club
+        core.s["stage"] = {**core.s["stage"], "set": "club"}
+        core.save()
+    return web.json_response(dict(rev=core.stages.rev))
+
+
 @routes.get("/api/backup")
 async def backup(req):
     """Instellingen en stemmingen, zonder sleutels of koppelingen."""
-    d = dict(app="licht-show", version=VERSION, settings={k: v for k, v in core.s.items() if k not in ("running", "panic", "device")}, presets=core.cfg["presets"], palettes=core.cfg["palettes"])
+    d = dict(app="licht-show", version=VERSION, settings={k: v for k, v in core.whole().items() if k not in ("running", "panic", "device")}, presets=core.cfg["presets"], palettes=core.cfg["palettes"], stages=core.stages.all)
     return web.json_response(d, headers={"Content-Disposition": 'attachment; filename="licht-show-settings.json"'})
 
 
 @routes.post("/api/backup")
 async def restore(req):
-    d = await req.json()
+    try:
+        d = json.loads(await body(req, 1 << 21))     # met twintig eigen podia erin past het niet meer in de gewone grens
+    except (ValueError, RecursionError):
+        d = None
     if not isinstance(d, dict) or d.get("app") != "licht-show" or not isinstance(d.get("settings"), dict):
         raise RuntimeError("This is not a settings file of this app")
     if isinstance(d.get("keys"), dict):
         await take_keys(d["keys"])
-    core.s.update({k: v for k, v in clean(d["settings"]).items() if k not in ("running", "panic")})
+    v = {k: v for k, v in clean(d["settings"]).items() if k not in ("running", "panic")}
+    on = v.pop("focus", core.s["focus"])
+    core.focus(False)
+    core.take(v)
+    core.focus(on)
     for name, p in list((d.get("presets") if isinstance(d.get("presets"), dict) else {}).items())[:30]:
         if isinstance(p, dict) and str(name).strip():
             core.cfg["presets"][str(name).strip()[:30]] = {**LOOK, **{k: v for k, v in clean(p).items() if k in LOOK}}
     core.cfg["palettes"] = palettes({**core.cfg["palettes"], **palettes(d.get("palettes"))})
+    core.stages.merge(d.get("stages"))
     core.save()
     return web.json_response({})
 
