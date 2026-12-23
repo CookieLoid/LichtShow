@@ -3,6 +3,7 @@ import asyncio
 import collections
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -91,6 +92,14 @@ def modern(d):
     return d
 
 
+def number(v):
+    """Een echt, eindig getal, of None. NaN, oneindig en absurd grote getallen zouden elke lamp stilleggen."""
+    try:
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+    except OverflowError:
+        return None
+
+
 def clean(d):
     """Laat alleen geldige instellingen door."""
     out = {}
@@ -98,8 +107,8 @@ def clean(d):
                energy=(0, 1), strobe_level=(0.1, 1), saturation=(0, 1), latency_ms=(-500, 1000), delay_ms=(0, 1500), stop_after=(0, 240))
     opt = dict(size=("auto", "1", "25", "50", "100"), palette=("auto", "art", "custom"), source=("auto", "pc", "gsm"), idle=("glow", "dim", "off"), lang=("en", "nl", "fr", "de"))
     for k, v in d.items():
-        if k in num and isinstance(v, (int, float)) and not isinstance(v, bool) and v == v:
-            out[k] = min(max(float(v), num[k][0]), num[k][1])
+        if k in num and number(v) is not None:
+            out[k] = min(max(number(v), num[k][0]), num[k][1])
         elif k in opt and v in opt[k]:
             out[k] = v
         elif k in ("strobe", "running", "panic", "remember", "lookup", "spotify_data", "advanced", "autostart", "debug", "lasers", "lyrics", "focus") and isinstance(v, bool):
@@ -110,7 +119,7 @@ def clean(d):
                 out[k] = q
         elif k == "device" and isinstance(v, str) and len(v) <= 120:
             out[k] = v
-        elif k == "bright" and isinstance(v, list) and len(v) == 2 and all(isinstance(q, (int, float)) for q in v):
+        elif k == "bright" and isinstance(v, list) and len(v) == 2 and all(number(q) is not None for q in v):
             lo, hi = sorted(min(max(float(q), 0), 1) for q in v)
             out[k] = [lo, hi]
         elif k == "custom" and isinstance(v, list) and 1 <= len(v) <= 6:
@@ -740,7 +749,8 @@ class Core:
                     self.hue.send(self.colours)
                 else:
                     self.colours, self.queue = np.zeros((n, 3)), []
-                    self.brake.last = self.colours
+                    if not self.hue.proc:       # de lampen luisteren niet meer: een nieuwe start komt rustig op vanuit het donker
+                        self.brake.last = self.colours
             except Exception as e:
                 self.rescue(e, now, n)
             self.scenes.append((now, scene(self.cue, self.picture(now)), self.show.beam if self.s["running"] and not self.s["panic"] else None))
@@ -1470,9 +1480,9 @@ async def restore(req):
         if isinstance(p, dict) and str(name).strip():
             core.cfg["presets"][str(name).strip()[:30]] = {**LOOK, **{k: v for k, v in clean(p).items() if k in LOOK}}
     core.cfg["palettes"] = palettes({**core.cfg["palettes"], **palettes(d.get("palettes"))})
-    core.stages.merge(d.get("stages"))
+    lost = (len(d["stages"]) if isinstance(d.get("stages"), dict) else 0) - core.stages.merge(d.get("stages"))
     core.save()
-    return web.json_response({})
+    return web.json_response(dict(lost=lost))        # zoveel eigen podia pasten er niet meer bij, of waren stuk
 
 
 def weight(path):

@@ -178,7 +178,8 @@ class Brake:
 
     def apply(self, rgb, dt, lamp, room):
         if self.last is None or len(self.last) != len(rgb):
-            self.last = np.zeros((len(rgb), 3))         # begint er iets nieuws, dan komt het licht rustig op vanuit het donker
+            # begint er iets nieuws, dan komt het licht rustig op vanuit het donker; met een lamp meer of minder gaat het verder vanaf nu
+            self.last = self.last[np.round(np.linspace(0, len(self.last) - 1, len(rgb))).astype(int)] if self.last is not None and len(self.last) and len(rgb) else np.zeros((len(rgb), 3))
         d = np.asarray(rgb, float) - self.last
         d *= np.minimum(1, lamp * dt / np.maximum(np.abs(d).max(1, keepdims=True), 1e-9))       # rechte lijn van kleur naar kleur
         d *= min(1.0, room * dt / max(float(np.abs(d).max(1).mean()) if len(d) else 0.0, 1e-9))
@@ -260,6 +261,7 @@ class Show:
         self.sw_t, self.sw_c, self.sw_a, self.sw_k, self.sw_tick, self.sw_last = np.full(n, -99.0), np.zeros((n, 3)), np.ones(n), -9.0, None, []
         self.st_t = self.st_calm = self.st_k = self.st_p = 0.0
         self.pw = 0.7                                                          # hoe krachtig het moment is binnen het nummer
+        self.duo = None                                                       # met twee lampen: wie er even wacht
         self.le = 0.0                                                          # waar het naartoe gaat, traag gevolgd
         self.st_part, self.st_dir, self.st_wide, self.st_v, self.st_w = None, 1, 0.8, 1.0, 0.8
         self.n = n
@@ -437,7 +439,23 @@ class Show:
             self.lag = None
         out = self.ease(np.clip(out, 0, 1), dt, cue, s, gentle)
         out = self.lim.apply(np.clip(out, 0, 1), cue.t, LAMP_HZ)
+        if n == 2 and not gentle and sec == "build":
+            out = self.apart(out, cue.t)
         self.prev = out
+        return out
+
+    def apart(self, out, t):
+        """Twee lampen: in een opbouw springen ze nooit samen op. Wie het minst opspringt, wacht even op zijn beurt."""
+        if self.prev is None or len(self.prev) != 2:
+            return out
+        now, was = out.max(1), self.prev.max(1)
+        up = now - was
+        if self.duo is None or t - self.duo[1] > 0.15 or t < self.duo[1]:
+            self.duo = (int(np.argmin(up)), t, float(was[np.argmin(up)])) if up.min() > 0.2 else None
+        if self.duo:
+            i, _, level = self.duo
+            out = out.copy()
+            out[i] *= min(1.0, (level + 0.1) / max(float(now[i]), 1e-6))
         return out
 
     def focused(self, cue, n, s, art):

@@ -79,7 +79,7 @@ function backup() {
       if (!d) return;
     }
     if (d && d.keys && !confirm(t("This file also holds keys. Your Hue connection and access code will be replaced by the ones in the file. Continue?"))) return;
-    await api("/api/backup", d).then(() => msg("Your settings are back")).catch(() => {});
+    await api("/api/backup", d).then(r => msg(r && r.lost ? "Your settings are back, but some of your own stages did not fit" : "Your settings are back")).catch(() => {});
   };
   const box = el("div.row", {}, el("div.split", {}, el("a.button.small", {href: "/api/backup", download: "licht-show-settings.json"}, "Export"), more, menu),
     el("label.button.small", {}, "Import", el("input", {type: "file", accept: ".json,application/json", className: "hide", onchange: load})));
