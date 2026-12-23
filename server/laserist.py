@@ -17,14 +17,18 @@ FIGURES = {
     "wall": dict(riff=1.0, punch=0.35, lift=0.75), "scissor": dict(riff=0.6, punch=0.75, lift=0.2), "snake": dict(flow=1.0, lift=0.35),
     "chase": dict(roll=1.0, riff=0.35, lift=0.3), "blinds": dict(punch=0.9, roll=0.35), "breathe": dict(air=0.8, lift=0.7), "sky": dict(air=1.1, flow=0.2),
     "star": dict(punch=0.6, flow=0.45), "cross": dict(riff=0.8, flow=0.45), "cone": dict(air=0.45, punch=0.45, lift=0.45), "fingers": dict(roll=0.7, punch=0.5),
-    "sweep": dict(flow=0.8, air=0.45)}
-FIT = {"build": ("wall", "scissor", "snake", "chase", "blinds", "breathe", "cone", "cross"), "break": ("sky", "breathe", "cone", "snake", "sweep"),
-       "groove": ("wall", "scissor", "snake", "chase", "blinds", "breathe", "star", "cross", "cone", "fingers", "sweep"),
-       "drop": ("wall", "scissor", "snake", "chase", "blinds", "star", "cross", "cone", "fingers")}
-SOFT = ("breathe", "sky", "snake")          # voor nummers die niet voluit gaan
+    "sweep": dict(flow=0.8, air=0.45), "liquid": dict(air=1.0, flow=0.3), "arc": dict(flow=0.8, air=0.6), "pendulum": dict(flow=0.9, riff=0.3, air=0.2),
+    "tunnel": dict(air=0.6, lift=0.6), "gate": dict(lift=0.7, punch=0.5), "domino": dict(flow=0.7, riff=0.4), "stairs": dict(riff=0.6, lift=0.7, roll=0.2),
+    "comb": dict(lift=0.9, air=0.3), "lattice": dict(punch=0.8, riff=0.5), "unfold": dict(flow=0.9, lift=0.4, air=0.3), "snap": dict(punch=1.0), "bounce": dict(roll=0.8, riff=0.8)}
+FIT = {"build": ("wall", "scissor", "snake", "chase", "blinds", "breathe", "cone", "cross", "gate", "stairs", "comb", "lattice", "unfold", "tunnel", "pendulum"),
+       "break": ("sky", "breathe", "cone", "snake", "sweep", "liquid", "arc", "pendulum", "tunnel", "unfold", "comb"),
+       "groove": ("wall", "scissor", "snake", "chase", "blinds", "breathe", "star", "cross", "cone", "fingers", "sweep", "pendulum", "gate", "domino", "stairs", "unfold", "snap", "bounce"),
+       "drop": ("wall", "scissor", "snake", "chase", "blinds", "star", "cross", "cone", "fingers", "lattice", "snap", "bounce")}
+SOFT = ("breathe", "sky", "snake", "liquid", "arc", "pendulum", "tunnel", "unfold")          # voor nummers die niet voluit gaan
+CALM = ("sky", "liquid", "arc")              # voor de rustigste nummers, om de beurt
 SIZE = {"build": 8, "break": 32, "groove": 16, "drop": 8}          # tellen per blok
 WAIT = {"build": 0, "break": 4, "groove": 8, "drop": 8}           # zoveel tellen heeft elk deel eerst voor de gewone lampen
-BASE = {"build": 0.62, "break": 0.58, "groove": 0.28, "drop": 0.08}
+BASE = {"build": 0.62, "break": 0.58, "groove": 0.25, "drop": 0.08}
 ENOUGH = 0.6
 
 
@@ -61,6 +65,7 @@ class Laserist:
     def reset(self, song):
         self.song, self.block, self.pick, self.why = song, None, None, {}
         self.x, self.lit, self.heard, self.tired = None, 0.0, 0.0, 0.0           # tellen met lasers, tellen gehoord, en hoe "op" ze zijn
+        self.from_, self.nr, self.used = 0.0, 0, {}         # sinds welke tel deze figuur brandt, haar nummer, en hoe vaak elke figuur al kwam
         self.usual, self.book, self.last, self.here = None, {}, [], {}                         # het gewone loopje van dit nummer, wat elk deel kreeg, en de laatste figuren
 
     def time(self, x, on):
@@ -88,14 +93,17 @@ class Laserist:
             fit = sum(w * m[t] for t, w in FIGURES[k].items()) / sum(FIGURES[k].values()) ** 0.5
             if k == "sky" and sec == "break":
                 fit += 0.5 * m["air"] - 0.3 * m["lift"]          # zwevend: de brede waaiers; klimt het al, dan de vlakken die opengaan
-            return fit + 0.22 * (zlib.crc32(f"{seed(cue, n)}{k}".encode()) % 1000) / 1000 - (0 if k == "sky" else 0.6 if k in self.last[-1:] else 0.25 if k in self.last[-3:] else 0) - 0.22 * self.here.get(k, 0)      # in een lang stuk komt alles eens aan bod
-        k = max(menu, key=score)
-        self.here[k] = self.here.get(k, 0) + 1
-        self.last = (self.last + [k])[-4:]
+            return fit + 0.22 * (zlib.crc32(f"{seed(cue, n)}{k}".encode()) % 1000) / 1000 - (0.6 if k in self.last[-1:] else 0.25 if k in self.last[-3:] else 0) - 0.22 * self.here.get(k, 0) - 0.12 * min(self.used.get(k, 0), 4)      # in een lang stuk komt alles eens aan bod
+        return max(menu, key=score)
+
+    def take(self, k, x, n):
+        """Deze figuur begint nu, en blijft minstens een muzikale zin van 16 tellen."""
+        self.here[k], self.used[k] = self.here.get(k, 0) + 1, self.used.get(k, 0) + 1
+        self.last, self.from_, self.nr = (self.last + [k])[-4:], x, n
         return k
 
     def decide(self, cue, x, first):
-        """(figuur, helderheid, leiding over de lampen, tellen in dit blok) voor dit moment, of None als de lasers zwijgen."""
+        """(figuur, helderheid, leiding over de lampen, nummer van de figuur) voor dit moment, of None als de lasers zwijgen."""
         if cue.song != self.song or self.x is not None and not -8 < x - self.x < 8:
             self.reset(cue.song)
         out = self._decide(cue, x, x - 4 * first)
@@ -109,14 +117,17 @@ class Laserist:
             if at >= 8 and block != self.block and (self.pick or open_ > 0.35 or block[1] != (self.block or block)[1]):
                 m = ear(cue, int(x // 4))
                 need = 0.4 + 0.3 * max(open_, 0) + 0.2 * m["air"] + 0.15 * max(cue.lift, 0) - 0.6 * self.tired - max(0.0, self.lit / (self.heard + 96) - 0.25)
-                self.block, self.pick, self.why = block, "sky" if need >= ENOUGH - 0.05 and open_ > 0.35 else None, dict(m, need=need)
-            return ("sky", 0.25 + 0.25 * max(open_, 0), 0.0, 32) if self.pick and self.block == block else None
+                self.block, self.pick, self.why = block, self.take(min(CALM, key=lambda k: self.used.get(k, 0)), x, block[1]) if need >= ENOUGH - 0.05 and open_ > 0.35 else None, dict(m, need=need)
+            return (self.pick, 0.25 + 0.25 * max(open_, 0), 0.0, self.nr) if self.pick and self.block == block else None
         left = cue.to_drop * cue.bpm / 60 if cue.to_drop is not None else None
         if cue.dark or left is not None and left < 1:
             return None                     # de adem voor de drop: alles zwart
         sec = "build" if cue.section == "build" or cue.run and cue.section != "drop" else "break" if cue.section == "break" or cue.section == "groove" and cue.drive < 0.35 else cue.section
         if sec not in SIZE:
             return None
+        young = self.pick is not None and self.block[1] == cue.section and x - self.from_ < 15         # een figuur blijft een hele muzikale zin, ook als de beat even wegvalt
+        if young and sec != "build" != self.block[0]:
+            sec = self.block[0]
         at = cue.since_drop * cue.bpm / 60 if sec == "drop" else at
         if at < WAIT[sec]:
             return None
@@ -124,22 +135,24 @@ class Laserist:
         block = (sec, cue.section, n)
         if block != self.block:
             m = ear(cue, int(x // 4))
+            same = self.block is not None and self.block[:2] == block[:2] and self.pick is not None
             if self.block is None or self.block[0] != sec:
                 self.here = {}
             self.usual = m["riff"] if self.usual is None else self.usual + 0.15 * (m["riff"] - self.usual)
-            going = self.block is not None and self.block[0] == sec == "build" and self.pick is not None          # een opbouw wordt niet halfweg afgebroken
+            going = same and (sec == "build" or young)          # een opbouw wordt niet halfweg afgebroken
             need = self.want(cue, sec, m)
             on = going or need >= ENOUGH
             kind = None
             if on:
                 near = left is not None and left < 16.5 or cue.progress > 0.6
                 if sec == "build" and cue.section != "build":
-                    kind = "breathe" if cue.run > 0.4 else "sky"        # de aanloop: eerst blijven de brede waaiers hangen, dan gaan de vlakken steeds verder open
+                    kind = self.pick if self.pick in SOFT and (young or cue.run <= 0.4) else "breathe" if cue.run > 0.4 else "sky"        # de aanloop: eerst blijft het zachte beeld hangen, dan gaan de vlakken steeds verder open
                 elif sec == "build" and near and cue.flash and cue.heat > 0.7 and not (self.last[-1:] == ["wall"] and (left or 0) > 20):
                     kind = "wall"           # het laatste stuk voor de drop is voor de wand
-                    self.last = (self.last + ["wall"])[-4:]
                 else:
-                    kind = self.figure(cue, sec, m, n)
+                    kind = self.pick if same and young else self.figure(cue, sec, m, n)
+                if kind != self.pick or self.block[1] != cue.section:
+                    self.take(kind, x, n)
             if cue.look is not None and sec != "build":
                 self.book.setdefault((sec, cue.look), on)
             self.block, self.pick, self.why = block, kind, dict(m, need=need)
@@ -148,8 +161,8 @@ class Laserist:
         q = max(cue.progress, 0.0)
         if sec == "build":
             if cue.section != "build":
-                return self.pick, 0.35 + 0.5 * cue.run, 0.35 * cue.run, 8
-            return (self.pick, 0.7 + 0.3 * q, 0.45 + 0.25 * q, 8) if cue.flash else (self.pick, 0.3 + 0.4 * q, 0.25, 8)
+                return self.pick, 0.35 + 0.5 * cue.run, 0.35 * cue.run, self.nr
+            return (self.pick, 0.7 + 0.3 * q, 0.45 + 0.25 * q, self.nr) if cue.flash else (self.pick, 0.3 + 0.4 * q, 0.25, self.nr)
         if sec == "break":
-            return self.pick, 0.35 + 0.35 * max(cue.tension, cue.bloom), 0.0, 32
-        return self.pick, 0.9, 0.6 * min(1.0, cue.drive * 1.3), SIZE[sec]
+            return self.pick, 0.35 + 0.35 * max(cue.tension, cue.bloom), 0.0, self.nr
+        return self.pick, 0.9, 0.6 * min(1.0, cue.drive * 1.3), self.nr
