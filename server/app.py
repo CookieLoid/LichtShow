@@ -633,7 +633,7 @@ class Core:
         ear = next((o for k, o in self.ears.items() if self.live[k] is lv), None)
         d = mo.hit
         drum = (d[0], (lv.count - d[0]) / A.FPS, d[1]) if d and lv.count - d[0] < 50 else None
-        return Cue(t=now, lean=lv.ahead.lean(), omen=lv.ahead.omen(), mid=lv.mid, swell=lv.swell(t), wall=mo.wall, bloom=mo.voice, drum=drum, lift=ear.lift if ear else 0.0, force=ear.past[-1] if ear and ear.past else 0.0, zest=ear.nature[0] if ear else 0.0, busy=ear.nature[1] if ear else 0.4, vim=ear.nature[2] if ear else 0.0, riff=ear.riff if ear else 0.0, club=lv.style, drive=lv.drive, section=lv.section, beat=beat, phase=ph, bpm=bpm,
+        return Cue(t=now, lean=lv.ahead.lean(), power=lv.ahead.power(), omen=lv.ahead.omen(), mid=lv.mid, swell=lv.swell(t), wall=mo.wall, bloom=mo.voice, drum=drum, lift=ear.lift if ear else 0.0, force=ear.past[-1] if ear and ear.past else 0.0, zest=ear.nature[0] if ear else 0.0, busy=ear.nature[1] if ear else 0.4, vim=ear.nature[2] if ear else 0.0, riff=ear.riff if ear else 0.0, club=lv.style, drive=lv.drive, section=lv.section, beat=beat, phase=ph, bpm=bpm,
                    level=lv.level(), since_kick=now - lv.last_kick, since_drop=now - lv.last_drop,
                    progress=min(1.0, 0.85 * lv.brain.near + 0.2 * lv.tension * lv.swell(t)) if lv.section == "build" else 0, tension=lv.tension if lv.section in ("break", "build") else 0,
                    **lv.trail.at(), dark=lv.section == "build" and lv.level() < 0.12, flash=lv.brain.flash, pace=lv.pace * (1 if lv.seen > 40 else 0.3), high=float(np.clip(f, 0, 1)), pulse=lv.pulse,

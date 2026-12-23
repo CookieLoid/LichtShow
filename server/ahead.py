@@ -27,6 +27,13 @@ def course(F, force, n):
     return np.convolve(e, np.ones(15) / 15, "same")
 
 
+def power(e):
+    """Waar staat elk moment tussen het stilste en het luidste van dit nummer? 0..1; klinkt alles even hard, dan blijft het rond 0,7."""
+    lo, hi = np.percentile(e, [8, 90])
+    trust = min(1.0, max(0.0, (hi - lo - 0.05) / 0.2))
+    return 0.7 * (1 - trust) + trust * np.clip((e - lo) / max(hi - lo, 0.05), 0, 1)
+
+
 def lean(change):
     """-1..1: gaat het de komende halve minuut omhoog of omlaag? `change`: seconden vooruit -> verwachte verandering van de kracht."""
     return float(np.clip(1.4 * sum(w * change(h) for h, w in WEIGH.items()), -1, 1))
@@ -121,6 +128,22 @@ class Ahead:
     def lean(self):
         """Een gok telt vanzelf minder: hoe onzekerder het net, hoe dichter de verwachte verandering bij nul ligt."""
         return lean(lambda h: 2 * self.out[f"force{h}"] - 1) if self.out else 0.0
+
+    def power(self):
+        """Hetzelfde als power() hierboven, op gehoor. Verwacht het net nog iets veel krachtigers, dan is wat er nu speelt nog niet voluit,
+        ook al is het het luidste tot nu toe."""
+        n = self.n
+        if n < 12:
+            return 0.6
+        H = self.H[:n]
+        e = 0.55 * np.minimum(H[:, 0] / self.top[0], 1.1) + 0.45 * H[:, 9:11].mean(1)
+        now = float(e[-3:].mean())
+        lo, hi = np.percentile(e, [8, 90])
+        if self.out:
+            to = [2 * self.out[f"force{h}"] - 1 for h in (8, 16, 24, 30)]
+            hi, lo = max(hi, now + max(to)), min(lo, now + 0.6 * min(to))
+        trust = min(1.0, max(0.0, (hi - lo - 0.05) / 0.2)) * min(1.0, n / 40)
+        return 0.7 * (1 - trust) + trust * min(1.0, max(0.0, (now - lo) / max(hi - lo, 0.05)))
 
     def omen(self):
         """0..1: hoe dichtbij een drop lijkt, al van een halve minuut ver. None zolang er nog te weinig te horen was."""

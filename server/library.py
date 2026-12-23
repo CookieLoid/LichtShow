@@ -168,6 +168,7 @@ class Entry:
         self.energy, self.genres, self.like, self.riff = None, [], "", None
         self.bloom, self.drums, self.drum_t, self.wall, self.mid = None, [], [], None, None
         self.fast = None        # tellen de lampen dubbel zo snel als het raster? (hardcore van 200 bpm)
+        self.might = np.full(1, 0.7)    # hoe krachtig dit moment is binnen het nummer, 0..1 per 0,5 s
         self.lean = np.zeros(1) # gaat het de komende halve minuut omhoog of omlaag? Per 0,5 s
         self.teases = []        # valse toppen: het licht bouwt mee op, maar bewaart alles voor de echte drop
         self.climbs, self.lift, self.force, self.nature, self.traits = [], None, None, (0.0, 0.4, 0.0), None
@@ -204,6 +205,7 @@ class Entry:
             self.lift = genre.course(self.force)
             e = ahead.course(self.F, self.force, len(self.drive))
             self.lean = np.array([ahead.lean(lambda h: e[min(i + 10 * h, len(e) - 1)] - e[i]) for i in range(0, len(e), 5)]) if len(e) else np.zeros(1)
+            self.might = ahead.power(e)[::5] if len(e) else np.full(1, 0.7)
         if self.bloom is None:
             self.bloom, self.drums = moments.voice(self.F), moments.drums(self.F) if self.meta["source"] != "plan" else []
             self.wall = moments.wall(self.F)
@@ -301,7 +303,7 @@ class Entry:
         j = bisect.bisect_right(self.drum_t, pos) - 1
         drum = (self.drum_t[j], pos - self.drum_t[j], self.drums[j][1]) if j >= 0 and pos - self.drum_t[j] < 1 else None
         wall = float(self.wall[min(max(int(pos * A.FPS), 0), len(self.wall) - 1)]) if len(self.wall) else 0.0
-        return dict(lean=float(self.lean[min(max(int(pos * 2), 0), len(self.lean) - 1)]), held=held, wall=wall, bloom=bloom, drum=drum, mid=mid, lift=lift, force=force, zest=self.nature[0], busy=self.nature[1], vim=self.nature[2], climb=climb, club=self.club, drive=drive, section=sec, beat=beat, phase=float(np.clip(ph, 0, 0.999)), bpm=bpm,
+        return dict(power=float(self.might[min(max(int(pos * 2), 0), len(self.might) - 1)]), lean=float(self.lean[min(max(int(pos * 2), 0), len(self.lean) - 1)]), held=held, wall=wall, bloom=bloom, drum=drum, mid=mid, lift=lift, force=force, zest=self.nature[0], busy=self.nature[1], vim=self.nature[2], climb=climb, club=self.club, drive=drive, section=sec, beat=beat, phase=float(np.clip(ph, 0, 0.999)), bpm=bpm,
                     level=lv[int(np.clip(pos * 10, 0, len(lv) - 1))] if lv else 0.5,
                     since_kick=pos - a["kicks"][k] if k >= 0 else 9.0, since_drop=since, to_drop=to, tension=tension, **{"arc": float(np.interp(pos * 10, np.arange(len(arc)), arc)), "song": self.meta["id"], **story}, dark=any(s <= pos < e for s, e in stops),
                     progress=prog, run=run, flash=flash, pace=pace, hit=hit, boom=boom, riff=float(self.riff[min(max(int(pos * 10), 0), len(self.riff) - 1)]), high=float(np.clip(hi, 0, 1)), pattern=self.pattern,

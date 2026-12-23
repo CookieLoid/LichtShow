@@ -56,6 +56,7 @@ class Cue:
     arc: float = 1.0            # de grote energieboog van het nummer, over ongeveer vier maten
     held: float | None = None   # na een valse top: hoeveel tellen de show zich al inhoudt voor de echte drop
     lean: float = 0.0           # waar het de komende halve minuut naartoe gaat, -1 (rustiger) .. 1 (een hoogtepunt); bij een gok dichter bij 0
+    power: float = 0.7          # hoe krachtig dit moment is tussen het stilste en het luidste van het nummer, 0..1
     omen: float | None = None   # op gehoor: hoe dichtbij een drop lijkt, 0..1
     dark: bool = False          # de muziek houdt de adem in, vlak voor de drop
     high: float = 0.0           # hoge tonen (hihats), 0..1
@@ -234,6 +235,7 @@ class Show:
         self.li = self.li_t = self.vi = self.zi = 0.0
         self.sw_t, self.sw_c, self.sw_a, self.sw_k, self.sw_tick, self.sw_last = np.full(n, -99.0), np.zeros((n, 3)), np.ones(n), -9.0, None, []
         self.st_t = self.st_calm = self.st_k = self.st_p = 0.0
+        self.pw = 0.7                                                          # hoe krachtig het moment is binnen het nummer
         self.le = 0.0                                                          # waar het naartoe gaat, traag gevolgd
         self.st_part, self.st_dir, self.st_wide, self.st_v, self.st_w = None, 1, 0.8, 1.0, 0.8
         self.n = n
@@ -313,6 +315,7 @@ class Show:
         self.li += min(1.0, dt / 1.0) * ((cue.lift if gentle else 0.0) - self.li)
         self.vi += min(1.0, dt / 1.5) * ((max(float(np.clip((cue.force - 0.2) / 0.5, 0, 1)), 0.9 * cue.edge * cue.wall) if gentle else 0.0) - self.vi)
         self.zi += min(1.0, dt / 3.0) * ((cue.zest * min(1.0, s["beat"]) * (1 - 0.4 * tame) * (0.7 + 0.3 * float(np.clip(cue.heat / 0.08, 0, 1))) if gentle else 0.0) - self.zi)
+        self.pw += min(1.0, dt / (0.9 if cue.power > self.pw else 1.8)) * (cue.power - self.pw)
         if gentle:                             # rustig genre: elke lamp zwelt apart en geleidelijk aan, niets flitst
             cue, self.opened = replace(cue, hit=None, boom=None), True
         if cue.heat < 0.7:                     # wit licht hoort bij dansmuziek
@@ -605,7 +608,7 @@ class Show:
         busy = min(1.0, 0.6 * cue.pace + 0.4 * self.lev + 0.5 * cue.tension)
         beat = 60 / max(cue.bpm, 40)
         # het licht weet al waar het nummer naartoe gaat: het verzamelt zich voor een hoogtepunt en neemt op tijd gas terug voor een rustig stuk
-        self.le += min(1.0, dt / 1.5) * ((cue.lean if cue.section in ("groove", "break") else 0.0) - self.le)
+        self.le += min(1.0, dt / 1.5) * ((max(cue.lean, 0.35 * cue.lean) if cue.section in ("groove", "break") else 0.0) - self.le)
         busy = min(1.0, max(0.0, busy + 0.15 * self.li + (0.22 if self.le > 0 else 0.12) * self.le))
         ease = (1 + 1.3 * self.softness(cue.heat) * (1 - 0.3 * max(0.0, self.li)) + 0.5 * max(0.0, -self.li)) / self.s["flow"]       # rustig genre: alles trager en geleidelijker
         per = next(k for k in (1, 2, 4, 8, 16) if k * beat >= (0.38 if busy > 0.7 else 0.45 if busy > 0.45 else 0.7) * (0.35 + 0.65 * ease))  # tellen tussen twee zwellingen
@@ -681,7 +684,7 @@ class Show:
         g = cue.edge * min(1.0, 1.6 * v)              # hoe harder er gespeeld wordt, hoe vlugger
         beat = 60 / max(cue.bpm, 40)
         rest = 1.7 / n                                # met weinig lampen krijgt elke lamp nog altijd de tijd om uit te doven
-        per = next(k for k in (1, 2, 4, 8, 16) if k * beat >= max((1.05 + 0.5 * tame - 0.25 * x - 0.6 * z - 0.55 * g) / s["flow"], 0.4, rest))
+        per = next(k for k in (1, 2, 4, 8, 16) if k * beat >= max((1.05 + 0.5 * tame - 0.25 * x - 0.6 * z - 0.55 * g + 0.9 * (0.55 - self.pw)) / s["flow"], 0.4, rest))
         tick = cue.beat // per
         go, self.sw_tick = tick != self.sw_tick, tick
         brisk = float(np.clip((cue.heat - 0.22) / 0.26, 0, 1)) * min(1.0, s["beat"])       # stampende rock of pop: feller en korter, maar nog altijd geen flits
@@ -699,7 +702,7 @@ class Show:
             self.sw_k = t
             if v > 0.05 and cue.level > 0.12:
                 free = [i for i in range(n) if i not in self.sw_last] or list(range(n))
-                both = 2 if kick and n > 3 and (brisk > 0.5 or s["beat"] > 1.4 and not tame) and cue.beat % 2 and len(free) > 1 else 1      # stampen en klappen: op de tegentel twee lampen
+                both = 2 if kick and n > 3 and (brisk > 0.5 or s["beat"] > 1.4 and not tame) and cue.beat % 2 and len(free) > 1 or not kick and n > 3 and self.pw > 0.72 and not tame else 1      # stampen en klappen: op de tegentel twee lampen
                 c = pal[r.randrange(len(pal))]
                 for i in r.sample(free, min(len(free), many(n, both))):
                     self.sw_t[i], self.sw_c[i], self.sw_a[i] = t, c, r.uniform(0.85, 1.0) * (1 - 0.2 * z * (cue.beat % 2) * (1 - brisk))
@@ -712,7 +715,7 @@ class Show:
         deep = 0.58 * v + (0.15 + 0.15 * brisk if kick else 0.1 * x + 0.12 * g) + 0.3 * max(0.0, -self.li)
         bed = glow * (1 - min(0.96, deep * (0.25 + 0.75 * s["contrast"])))
         k = env[:, None]
-        light = np.maximum(bed.max(1, keepdims=True), k)
+        light = np.maximum(bed.max(1, keepdims=True), k) * (1 - 0.42 * s["contrast"] ** 0.5 * (1 - self.pw))      # stille stukken zacht, luide voluit
         mix = bed * (1 - k) + self.sw_c * k
         return mix / np.maximum(mix.max(1, keepdims=True), 1e-6) * light
 
