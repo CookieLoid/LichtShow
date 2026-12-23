@@ -218,9 +218,13 @@ class Entry:
             self.hits = hits.rolls(self.F, 60 / self.a["bpm"], self.flow[1], self.flow[0], self.a["drops"])
             self.hit_t = [h[0] for h in self.hits]
             self.boom_t = [h[0] for h in self.a["boom"]]
-            self.teases = tease.plan(self.F, self.a, self.drive, A.tension_parts(self.F), self.flow[1]) if self.club > 0.35 else []
+            self.teases = tease.plan(self.F, self.a, self.drive, A.tension_parts(self.F), self.flow[1]) if self.dance() else []
             self.climbs = climbs(self.drive, self.a["drops"], 60 / self.a["bpm"])
         return self
+
+    def dance(self):
+        """Dansmuziek waarin het licht mag flitsen? Enkel daar heeft doven voor de drop zin."""
+        return self.club > 0.35 and genre.heat(self.energy, genre.lively(self.genres, self.nature[2]), self.genres) >= 0.55
 
     def cue(self, pos):
         """Toestand van het nummer op positie `pos` (s)."""
@@ -266,6 +270,8 @@ class Entry:
         if k2 >= 0 and pos - self.hit_t[k2] < (self.hits[k2][2] or 0.8 * per) + 0.02:
             hit = (k2, pos - self.hit_t[k2], *self.hits[k2][1:])
         held = None
+        if run and any(q["d"] and pos < q["s"] < pos + 40 * per for q in self.teases):
+            run = 0.0                           # de aanloop begint pas waar de klim begint
         for q in self.teases:
             if q["s"] <= pos < q["top"]:        # hetzelfde als voor een echte drop: niemand mag zien dat hij niet komt
                 x = (pos - q["s"]) / (q["top"] - q["s"])
@@ -280,8 +286,6 @@ class Entry:
                     sec, to, flash, run, prog, hit, boom = "build", left, False, 0.0, 0.0, None, None
                     held = (pos - q["top"]) * a["bpm"] / 60
                     tension = 0.3
-            elif q["d"] and run and pos < q["s"] and q["s"] - pos < 40 * per:
-                run = 0.0                       # de aanloop begint pas waar de klim begint
         F = self.F
         if self.trip is None:  # het verloop van het hele nummer, op de maten die de show telt
             num = np.asarray(getattr(self, "num", np.arange(len(b))))
