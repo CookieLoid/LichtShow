@@ -8,33 +8,39 @@ home does the work. You control it from a web page on your PC, tablet or phone.
 **Flashing light:** quick flashes can trigger a seizure in people with photosensitive epilepsy. The setup guide asks about it, and you can
 switch all flashing off at any time. See [Flashing light](#flashing-light).
 
+## Install
+
+**Windows:** download [install-lichtshow.bat](https://raw.githubusercontent.com/CookieLoid/LichtShow/main/install-lichtshow.bat) (right-click the link and choose *Save link as*; a normal click only shows the text) and double-click it. It does the rest and opens the page.
+
+**NAS or server:** with Docker, `docker compose up -d --build`. See [On a server with Docker](#on-a-server-with-docker).
+
+On your own PC is the easiest. On a server the show is always ready, also when your PC is off.
+
 ## What you need
 
 - A Philips Hue Bridge and at least one colour light. One entertainment area holds up to 10 lights: that is a limit of Philips for the fast stream the show needs, not of this app.
 - A Windows 10 or 11 PC, or a computer that stays on and runs Docker, such as a NAS, a mini PC or a Raspberry Pi 4 or newer.
 - Music: from your PC, from Spotify, or simply playing in the room.
 
-## Install
-
-There are two ways. On your own PC is the easiest; on a server the show is always ready, also when your PC is off.
+## More about installing
 
 ### On your Windows PC
 
-1. On the GitHub page, choose **Code > Download ZIP** and unpack it.
-2. Double-click `start-windows.bat`. If Windows warns about an unknown publisher, choose *More info > Run anyway*.
-
-It installs what it needs in the folder itself (and asks first if Python is missing), starts the app and the program that hears your PC's sound, and
-opens the page in your browser. Keep the window open while you use it; closing it stops the show.
-
-You can also paste this in PowerShell, which puts the app in a folder called `Licht Show` in your user folder:
+Prefer one line? Paste this in PowerShell; it does exactly the same:
 
 ```powershell
-irm https://raw.githubusercontent.com/CookieLoid/LichtShow/main/start-windows.ps1 -OutFile "$env:TEMP\start-windows.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\start-windows.ps1"
+irm https://raw.githubusercontent.com/CookieLoid/LichtShow/main/install-lichtshow.ps1 | iex
 ```
 
-- **With your phone too:** `start-windows.bat -Phone`. Without it, only this PC can open the page.
-- **Update:** `start-windows.bat -Update`. Your settings and songs stay.
-- **Remove:** delete the folder. Settings, keys and learned songs are in `data` inside it.
+- **What it does:** it downloads this project into a folder called `Licht Show` in your user folder (about 200 MB with its components), makes shortcuts in the Start menu and on your desktop, and asks whether to start with Windows. If Python is missing, it asks before installing it. It needs no administrator rights.
+- **Windows warns about the file.** That is because it isn't signed: a certificate costs money every year, and this is a hobby project. In the blue window choose *More info > Run anyway*; in "Open file", choose *Run*. Your browser may ask whether to keep the file. The warning says nothing about what is in the file, so look for yourself: both [the small file](install-lichtshow.bat) and [the installer it fetches](install-lichtshow.ps1) are readable text. If Smart App Control blocks the file without a choice, you can try the PowerShell line; Smart App Control may still stop parts of the app.
+- **Use:** start *Licht Show* from the Start menu and keep its window open; closing it stops the show. *Licht Show with phone or tablet* also lets other devices on your network open the page; without it, only this PC can.
+- **Update:** *Update Licht Show* in the Start menu. Your settings and learned songs stay. If the download fails, the version you have keeps working.
+- **Remove:** *Uninstall Licht Show* in the Start menu. It asks whether your settings and learned songs go too.
+- **Start with Windows** off again: Windows Settings > Apps > Startup.
+- **Problems?** Look in the `log` folder inside `Licht Show`. If port 8443 is taken, the app says so and uses 8543 for that time; `start-windows.bat -Port 9443` chooses another.
+
+Rather not install anything? Choose **Code > Download ZIP** on GitHub, unpack it and double-click `start-windows.bat`. Everything then stays in that folder, and `start-windows.bat -Update` updates it.
 
 ### On a server with Docker
 
@@ -76,8 +82,32 @@ Repeat step 2 after every update of the code. Dockge's Update button only fetche
 - **Look:** the intensity, which colours (you can save up to twelve sets of your own), how bright, and moods to save. Small pictures show what each setting does; the four intensity buttons show the real algorithm with the music of that moment.
 - **Settings:** sound, music folder, lights, Spotify, automatic start and stop, and a backup: **Export** leaves out all keys, and the arrow next to it makes a full copy with your Hue and Spotify connection, encrypted in your browser with a PIN you choose (AES-256). Learned songs are not part of it.
 
+Under **Stage** on the Look page you choose what stands on the stage in the picture: the crowd, the performers, lasers, LED wall, smoke, speakers and moving spots, and how much it all moves (*Still*, *Gentle* or *Full*).
+This changes only the picture; your lights always stay in it.
+
+Who performs follows the music: a DJ for dance music, a band with the instruments that suit the genre, an orchestra, or one or two people with a guitar or a piano. The app hears whether there are drums; the other
+instruments are a guess from the genre.
+
+**Which stage** is up to you: the club, a fairy-tale festival stage, a concert hall, a clearing in the forest, or only light. See *Making and sharing stages* below.
+
+**Focus mode**, at the top of Settings, is for whoever finds all of this too much. Nothing flashes, the colours turn pastel, every change is slow, the stage is quiet and the page shows less. It starts at Calm; you may raise
+the intensity, which moves more but still never flashes. Flashes, lasers and the stage are locked as long as it is on, for every device and hotkey. Switch it off and everything is back as it was.
+
 Look and Settings each have a **Simple** and an **Advanced** view. Under **This app** in Settings you choose the language (English, Dutch, French or German), clear saved analyses and
 make a backup. **Technical**, in the Advanced view, has the access code for your phone, the addresses and version of the app, and **Debug**: it shows everything the algorithm measures and decides, as it happens.
+
+### Making and sharing stages
+
+Choose a stage under **Look > Stage** and press **Build your own from this one**. The builder shows the real stage with your lights on it:
+
+- Tap a part under **Add** (lights, buildings, plants, technique, backgrounds) and drag it to its place. The square handles change the size, the round one at the end of the line turns it. It works with a mouse and with a finger.
+- **Part** has the rest: mirror it, show it on both sides, bring it forward, give it a colour, let it turn, sway or breathe. Lanterns, windows, gems and other lights can **show one of your lights**; so does every moving spot. The app shares your lights out over those places from left to right, whether you have 1 or 50.
+- **Stage** has the floor, the edge of the stage and the dashed boxes for the performers and the lasers.
+- **Play demo light** and **Try it with** show how it looks with music, with another number of lights, and with a DJ, a band, an orchestra or a singer.
+- Keys: arrows move (with Shift in larger steps), Delete removes, Ctrl+Z and Ctrl+Y undo and redo, Ctrl+D duplicates, Ctrl+S saves.
+
+You can keep 20 stages of your own. **Export** makes a small file that you can give to somebody else, and **Import a stage** adds theirs. A stage file is a plain list of parts and numbers. The server checks it and
+keeps only what the app itself can draw: no pictures, links or code can come along. Your stages are part of the backup under Settings. Please don't share stages with names, logos or artwork that are not yours.
 
 ### Intensity
 
@@ -167,7 +197,7 @@ Every new version of the algorithm is applied to all stored songs, automatically
 ## Flashing light
 
 A single light never flashes more than about 4 times per second, but that is not a medical guarantee: from about 3 flashes per second, light can
-trigger a seizure in people who are sensitive to it. Turn *Flashing lights* off under Look and nothing flashes any more. *Stop show* on the Show page ends every effect at once.
+trigger a seizure in people who are sensitive to it. Turn *Flashing lights* off under Look, or switch on *Focus mode* in Settings, and nothing flashes any more. *Stop show* on the Show page ends every effect at once.
 
 ## Your data
 

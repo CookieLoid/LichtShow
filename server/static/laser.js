@@ -58,11 +58,12 @@ export class Lasers {
         const c = tone(0); rays.forEach((r, j) => { const o = rays[(j + 1) % rays.length]; g.beginPath(); g.moveTo(ox, oy); g.lineTo(r.ex, r.ey); g.lineTo(o.ex, o.ey); g.closePath(); g.fillStyle = shade(c, power * .1); g.fill(); });
       }
       if (sheet > .5) {                                               // a thin plane of light, in pieces, each with sharp edges and fine rays that show its depth
-        for (let j = 0; j < rays.length; j += 4) {
-          const part = rays.slice(j, j + 3); if (part.length < 2) continue;
+        const whole = sheet > .95;                                      // or one unbroken plane, like the surface of water
+        for (let j = 0; j < rays.length; j += whole ? 2 : 4) {
+          const part = rays.slice(j, j + 3), first = !whole || !j, last = !whole || j + 3 >= rays.length; if (part.length < 2) continue;
           const c = tone((j + 2) / rays.length * 2 - 1);
           g.beginPath(); g.moveTo(ox, oy); part.forEach(r => g.lineTo(r.ex, r.ey)); g.closePath(); g.fillStyle = shade(c, power * .34 * sheet); g.fill();
-          g.beginPath(); strip(part[0], .9); strip(part[part.length - 1], .9); g.fillStyle = shade(c.map(q => q * .75 + 60), power * .8); g.fill();
+          g.beginPath(); if (first) strip(part[0], .9); if (last) strip(part[part.length - 1], .9); g.fillStyle = shade(c.map(q => q * .75 + 60), power * .8); g.fill();
           if (!small && part[1] && part.length > 2) { g.beginPath(); strip(part[1], .8); g.fillStyle = shade(c, power * .35); g.fill(); }
         }
       } else for (let b = 0; b < bins; b++) {

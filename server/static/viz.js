@@ -34,6 +34,7 @@ function graph(g, w, h, u, f, c = P[1]) { const W = w - h - 10; curve(g, W, h, f
 
 const VIZ = {
   mode: (g, w, h, t, v) => {
+    if (live.S && live.S.settings.focus) return row(g, 0, w, h / 2, Math.min(h * .42, w / 12), 6, i => [mix(P[(i + v) % 4], WHITE, .42), .3 + .11 * v * (1 + Math.sin(i * 2.1))]);      // Focus mode: a picture that stands still
     const s = live.S && live.S.settings, mine = s && s.running && Math.abs(MODES[v][1] - s.intensity) < .02 && live.now && live.now.length;       // the one you chose shows your own lights
     let L = mine ? live.trial || live.now : live.modes && live.modes[v] || Array(6).fill([0, 0, 0]);
     if (L.length > 8) L = Array.from({length: 8}, (_, i) => L[Math.round(i * (L.length - 1) / 7)]);
@@ -63,4 +64,4 @@ export function show(canvas, kind, value) {            // value(): the current v
   canvas.viz = [VIZ[kind], value]; canvas.setAttribute("aria-hidden", "true"); io.observe(canvas); return canvas;
 }
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-export function tick(now) { for (const c of seen) { const [g, w, h] = fit(c); if (w) c.viz[0](g, w, h, still.matches ? 1.3 : now / 1000, c.viz[1]()); } }
+export function tick(now) { const focus = live.S && live.S.settings.focus; for (const c of seen) { const [g, w, h] = fit(c); if (w) c.viz[0](g, w, h, still.matches || focus ? 1.3 : now / 1000, c.viz[1]()); } }

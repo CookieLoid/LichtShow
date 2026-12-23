@@ -13,6 +13,7 @@ import analysis as A
 import app
 import laser
 import lyrics
+from laserist import CALM, FIGURES, FIT, SOFT
 from show import Cue, Show
 
 PAL = np.array([(0.1, 1, 0.45), (0.15, 0.3, 1), (1, 0.1, 0.6)])
@@ -71,7 +72,8 @@ class Wanneer(unittest.TestCase):
 
     def test_zwevend_stuk_krijgt_brede_zachte_waaiers(self):
         _, B, sh = run("break", 20, wall=0.9, bloom=0.8, pulse=False, drive=0.1)
-        self.assertEqual(sh.laser.kind, "sky")
+        self.assertEqual(sh.laser.mind.last[0], "sky", "eerst de brede waaiers")
+        self.assertIn(sh.laser.kind, CALM)
         self.assertFalse(any(B[:85]), "eerst een maat rust")
         self.assertTrue(all(b is None or b[1] == 0 and b[0] < 75 for b in B), "zacht, en de lampen houden de leiding")
         self.assertFalse(self.aan("break", 20, pulse=False, drive=0.1).any(), "een leeg stuk blijft leeg")
@@ -161,22 +163,105 @@ class ValseDrop(unittest.TestCase):
 
 class Echt(unittest.TestCase):
     """Vaste wens: het hoeft niet realistisch te zijn, maar elke straal moet in het echt kunnen."""
+    def speel(self, kind, bpm, secs=10, sec="groove"):
+        """Een figuur alleen: na elk beeld de laser zelf."""
+        L = laser.Lasers()
+        L.choose = lambda c, x, f: (kind, 1.0, 0.9, 1)
+        for i in range(int(secs * 50)):
+            x = 64 + i / 50 * bpm / 60
+            c = Cue(t=i / 50, beat=int(x), phase=x % 1, bpm=bpm, section=sec, since_kick=x % 1 * 60 / bpm, song="x", heat=1.0, pattern=lambda b: beat("riff"))
+            yield x, L, L.step(c, np.eye(3), {}, 0)
+
     def test_stralen_glijden_traag(self):
-        """Een laser verandert traag van richting. Enkel wat op dat moment donker is, mag verspringen."""
-        for kind in ("wall", "scissor", "snake", "chase", "blinds", "breathe", "sky", "star", "cross", "cone", "fingers", "sweep"):
+        """Een laser verandert traag van richting, ook aan de rand van zijn waaier. Enkel wat op dat moment donker is, mag verspringen."""
+        for kind in FIGURES:
             for bpm in (100, 130, 175):
-                L, old, fast = laser.Lasers(), None, []
-                L.choose = lambda c, x, f: (kind, 1.0, 0.9, 64)
-                for i in range(500):
-                    x = 64 + i / 50 * bpm / 60
-                    c = Cue(t=i / 50, beat=int(x), phase=x % 1, bpm=bpm, section="groove", since_kick=x % 1 * 60 / bpm, song="x", heat=1.0, pattern=lambda b: beat("riff"))
-                    L.step(c, np.eye(3), {}, 0)
-                    now = np.array([L.a, L.d]) * 1.3
+                old, fast, edge = None, [], []
+                for i, (x, L, _) in enumerate(self.speel(kind, bpm, 16)):
+                    now = np.array([L.a * 1.3, L.d * 1.3, L.a * 1.3 - L.w * 1.5, L.a * 1.3 + L.w * 1.5])
+                    lit = L.g > 0.05
                     if old is not None and i > 10:
-                        fast.append(np.abs(now - old)[:, L.g > 0.05].max() * 50 if (L.g > 0.05).any() else 0)
+                        v = np.abs(now - old)[:, lit] * 50 if lit.any() else np.zeros((4, 1))
+                        fast.append(v[:2].max())
+                        edge.append(v[2:].max())
                     old = now
                 self.assertLess(max(fast), 2.6, f"{kind} {bpm}")          # radialen per seconde
+                self.assertLess(max(edge), 3.6, f"{kind} {bpm}")
                 self.assertLess(np.median(fast), 0.6, f"{kind} {bpm}")
+
+    def test_hoeken_die_een_scanner_kan(self):
+        """Geen waaier breder dan een brede scanner aankan, geen straal voorbij de horizon of naar achteren, en elke laser binnen zijn grenzen."""
+        for kind in list(FIGURES) + ["burst"]:
+            for sec in ("groove", "build"):
+                seen = np.zeros(laser.N, bool)
+                for x, L, z in self.speel(kind, 130, 16, sec):
+                    if z is None:
+                        continue
+                    wide, lit = 1.5 * L.w, L.g > 0.03
+                    self.assertTrue(np.isfinite([L.a, L.w, L.g, L.d]).all(), kind)
+                    self.assertTrue((L.w >= 0).all() and wide.max() <= 1.0, kind)
+                    self.assertLess((np.abs(1.3 * L.a) + wide).max(), 1.4, kind)
+                    self.assertTrue(((L.d >= 0) & (1.3 * L.d + L.round * wide < 1.55)).all(), kind)
+                    self.assertTrue(1 <= L.lines <= 32, kind)
+                    seen |= lit
+                self.assertTrue(seen.any(), kind)
+
+    def test_figuren_verschillen(self):
+        """Geen twee figuren geven hetzelfde beeld."""
+        beeld = {k: np.array([np.r_[L.a * L.g, L.w * L.g, L.d * L.g, L.g, L.lines / 10, L.round, L.sheet] for _, L, _ in self.speel(k, 130, 8)][5::20]) for k in FIGURES}
+        for i, a in enumerate(FIGURES):
+            for b in list(FIGURES)[i + 1:]:
+                self.assertGreater(np.abs(beeld[a] - beeld[b]).mean(), 0.04, f"{a} {b}")
+
+    def test_wissel_gebeurt_in_het_donker(self):
+        """Een volgende figuur begint nooit met stralen die zichtbaar verspringen: tussen twee figuren zit een donker beeld."""
+        for sec in ("groove", "break"):
+            L, old, wissels = laser.Lasers(), None, 0
+            names = list(FIGURES)
+            L.choose = lambda c, x, f: (names[int(x // 16) % len(names)], 1.0, 0.5, int(x // 16))
+            for i in range(50 * 60):
+                x = i / 50 * 130 / 60
+                z = L.step(Cue(t=i / 50, beat=int(x), phase=x % 1, bpm=130, section=sec, song="x", heat=1.0, pattern=lambda b: beat("riff")), np.eye(3), {}, 0)
+                now = (L.kind, L.a.copy(), L.g * (z[0] / 100 if z else 0))
+                if old and now[0] != old[0]:
+                    wissels += 1
+                    self.assertLess(old[2].max(), 0.05, f"{old[0]} -> {now[0]}")
+                old = now
+            self.assertGreater(wissels, 6)
+
+    def test_een_figuur_duurt_een_muzikale_zin(self):
+        for sec, k in (("groove", dict(pattern="riff")), ("build", dict(drop=62.0)), ("break", dict(wall=0.9, bloom=0.8, pulse=False, drive=0.1)), ("drop", dict(pattern="riff"))):
+            for hit in (None, (3, 0.1, 1.0, 0.1, 4)):
+                m, was, n, last = laser.Laserist(), None, 0, 0.0
+                over = {q: v for q, v in k.items() if q not in ("pattern", "drop")}
+                for i in range(0, 60 * 50, 5):
+                    t, x = i / 50, i / 50 * 13 / 6
+                    c = Cue(**dict(dict(t=t, beat=int(x), phase=x % 1, bpm=130, section=sec, since_drop=t, to_drop=62 - t if sec == "build" else None, progress=t / 62 if sec == "build" else 0.0,
+                                        song="z", hit=hit, pattern=lambda b: beat(k.get("pattern", "four"))), **over))
+                    q = m.decide(c, x, 0)
+                    if q and was and q[0] != was:
+                        n += 1
+                        self.assertGreater(x - last, 7.5 if q[0] == "wall" else 14.5, f"{sec}: {was} -> {q[0]}")
+                    if q and q[0] != was:
+                        last = x
+                    was = q[0] if q else was
+                self.assertGreater(n, 0, sec)
+
+    def test_elke_figuur_komt_aan_bod(self):
+        """Over veel nummers heen gebruikt de laserist alles wat hij kan, en elke figuur kan getekend worden."""
+        self.assertEqual(set(FIGURES), {k for v in FIT.values() for k in v})
+        self.assertTrue(set(SOFT) | set(CALM) <= set(FIGURES))
+        for k in FIGURES:
+            self.assertTrue(hasattr(laser.Lasers, "f_" + k), k)
+        got, m = set(), laser.Laserist()
+        for i in range(400):
+            r = np.random.RandomState(i)
+            m.reset("n%d" % i)
+            q = dict(zip(("riff", "flow", "air", "roll", "punch", "lift"), r.rand(6)))
+            sec = ("build", "break", "groove", "drop")[i % 4]
+            for n in range(3):
+                got.add(m.take(m.figure(Cue(song="n%d" % i, section=sec), sec, q, n), 16 * n, n))
+        self.assertEqual(got, set(FIGURES))
 
     def test_vloer_of_truss(self):
         """De twee rijen kruisen elkaar niet voortdurend: samen branden ze enkel op het einde van een opbouw."""
@@ -186,6 +271,21 @@ class Echt(unittest.TestCase):
 
 
 class Lampen(unittest.TestCase):
+    def test_lampen_volgen_elke_figuur(self):
+        """Voor elke figuur en elk aantal lampen: nooit alles samen, elke lamp doet mee, en geen lamp flitst te vlug."""
+        for kind in FIGURES:
+            many = (1, 2, 3, 4, 6, 12, 50)
+            rows = [[L.light(n).max(1) for n in many] for _, L, z in Echt().speel(kind, 130, 30) if z]
+            for q, n in enumerate(many):
+                b = np.array([r[q] for r in rows])
+                self.assertTrue(np.isfinite(b).all() and b.min() >= 0 and b.max() <= 1.001, kind)
+                self.assertGreater(b.max(0).min(), 0.4, f"{kind} {n}")
+                if n > 1:
+                    self.assertLess((b > 0.5).all(1).mean(), 0.12 if n == 2 else 0.03, f"{kind} {n}")
+                up = b[2:] - b[:-2] > 0.25
+                up &= ~np.vstack([np.zeros((1, n), bool), up[:-1]])
+                self.assertLessEqual(max(up[i:i + 50].sum(0).max() for i in range(0, len(up) - 50, 10)), 6, f"{kind} {n}")
+
     def test_nooit_allemaal_samen(self):
         for n in (2, 3, 4, 6, 10, 20):
             L, B, _ = run("groove", 24, n=n, pattern="riff")

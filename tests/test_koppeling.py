@@ -3,6 +3,7 @@ import asyncio
 import io
 import json
 import os
+import socket
 import ssl
 import struct
 import subprocess
@@ -363,8 +364,11 @@ class PlanTest(unittest.TestCase):
 
 
 class ServerTest(unittest.IsolatedAsyncioTestCase):
-    async def play(self, port, known):
+    async def play(self, known):
         """Speelt in echte tijd een stuk techno rond de drop af via de echte server (https)."""
+        with socket.socket() as q:              # een vrije poort, want er kan nog een andere proef draaien
+            q.bind(("127.0.0.1", 0))
+            port = q.getsockname()[1]
         x, drop = techno(130, seed=4)
         begin = 18.0 if known else 26.0
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
@@ -446,7 +450,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         return drop, log, st
 
     async def test_known(self):
-        drop, log, st = await self.play(18501, True)
+        drop, log, st = await self.play(True)
         rec = next(t for t, q in st if q["known"])
         seen = next(t for t, q in st if q["section"] == "drop")
         pre = [l for t, l, _ in log if drop - 0.32 < t < drop - 0.12]
@@ -456,7 +460,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertLess(max(pre), 30)
 
     async def test_unknown(self):
-        drop, log, st = await self.play(18502, False)
+        drop, log, st = await self.play(False)
         seen = next(t for t, q in st if q["section"] in ("drop", "groove") and t > drop - 1)     # nagemaakte muziek telt niet altijd als drop, maar het licht gaat wel vol aan
         print(f"onbekend: drop op {seen:.2f} (echt {drop:.2f}), club={st[-1][1]['club']}")
         self.assertTrue(all(q["known"] is None for _, q in st))
