@@ -1,3 +1,6 @@
 * text=auto
 *.bat text eol=crlf
+# read straight from GitHub, which doesn't convert line ends: this one is stored with crlf
+install-lichtshow.bat -text
 *.npz binary
+*.ico binary
