@@ -1,0 +1,113 @@
+"""Dertig seconden vooruit: het netwerk, het geheugen van het nummer en wat de lampen ermee doen."""
+import os
+import sys
+import time
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
+import ahead
+import analysis as A
+from show import Cue, Show
+
+
+def song(parts, seed=1):
+    """parts: (seconden, sterkte) na elkaar, met een beat van 120 bpm zodra het hard is."""
+    r, out = np.random.default_rng(seed), []
+    for sec, v in parts:
+        F = np.abs(r.normal(0, 0.02, (sec * 50, 21))).astype(np.float32)
+        F[:, 0] += 0.2 + 0.7 * v
+        F[:, 1:5] += 0.1 + 0.6 * v
+        F[::25, 5] += v
+        out.append(F)
+    return np.concatenate(out)
+
+
+class R:
+    def feed(self, r):
+        return r
+
+
+def listen(F, every=50):
+    lv = A.Live()
+    lv.ex = R()
+    for i in range(0, len(F), 5):
+        lv.push(F[i:i + 5], (i + 5) / 50)
+        if i % every == 0:
+            yield i / 50, lv
+
+
+class Vooruit(unittest.TestCase):
+    F = song([(24, 0.15), (24, 0.95), (24, 0.15), (16, 0.95)])
+
+    def test_finite_and_same_every_time(self):
+        a, b = ([dict(lv.ahead.out) for _, lv in listen(self.F, 250) if lv.ahead.out] for _ in range(2))
+        self.assertGreater(len(a), 8)
+        self.assertEqual(a, b)
+        self.assertTrue(all(np.isfinite(v) and -0.001 <= v <= 1.001 for o in a for v in o.values()))
+
+    def test_ranges(self):
+        for _, lv in listen(self.F, 100):
+            self.assertTrue(-1 <= lv.ahead.lean() <= 1)
+            self.assertTrue(0 <= lv.ahead.power() <= 1)
+            self.assertTrue(lv.ahead.omen() is None or 0 <= lv.ahead.omen() <= 1)
+
+    def test_new_song_forgets(self):
+        for _, lv in listen(self.F):
+            pass
+        lv.ahead.reset()
+        self.assertEqual(lv.ahead.n, 0)
+        self.assertFalse(lv.ahead.out)
+
+    def test_silence_does_not_break_it(self):
+        for _, lv in listen(np.zeros((30 * 50, 21), np.float32)):
+            self.assertTrue(np.isfinite(lv.ahead.lean()) and np.isfinite(lv.ahead.power()))
+
+    def test_quick_enough(self):
+        took, step = [], ahead.Ahead.step
+
+        def timed(*a):
+            t = time.perf_counter()
+            r = step(*a)
+            took.append(time.perf_counter() - t)
+            return r
+        ahead.Ahead.step = timed
+        try:
+            for _ in listen(self.F[:3000]):
+                pass
+        finally:
+            ahead.Ahead.step = step
+        self.assertGreater(len(took), 50)
+        self.assertLess(np.median(took), 0.03)
+
+    def test_power_of_a_known_song(self):
+        e = np.r_[np.full(300, 0.2), np.full(300, 0.8)]
+        p = ahead.power(e)
+        self.assertLess(p[100], 0.2)
+        self.assertGreater(p[500], 0.8)
+        self.assertAlmostEqual(float(ahead.power(np.full(400, 0.5))[9]), 0.7, 2)     # alles even hard: gewoon voluit
+
+
+class Kracht(unittest.TestCase):
+    S = dict(palette="auto", custom=[], saturation=1.0, panic=False, mode="auto", energy=1.0, size="auto", strobe=True, strobe_white=True, strobe_level=0.7, bright=[0.05, 1.0])
+
+    def lamps(self, power, n=6, heat=0.1):
+        sh, out = Show(1), []
+        for i in range(1000):
+            t = i / 50
+            c = Cue(t=t, song="x", section="groove", beat=int(t * 1.6), phase=(t * 1.6) % 1, bpm=96, level=0.6, force=0.5, power=power(t), heat=heat)
+            out.append(sh.render(c, n, self.S).max(1))
+        return np.array(out)[200:]
+
+    def test_quiet_part_is_softer(self):
+        self.assertLess(self.lamps(lambda t: 0.05).mean(), 0.85 * self.lamps(lambda t: 1.0).mean())
+
+    def test_never_a_jump(self):
+        for n in (1, 2, 6, 24):
+            o = self.lamps(lambda t: float(t % 8 > 4), n)
+            self.assertLess(np.abs(np.diff(o, axis=0)).max(), 0.2)
+
+
+if __name__ == "__main__":
+    unittest.main()
