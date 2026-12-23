@@ -17,6 +17,7 @@ import genre
 import hits
 import journey
 import moments
+import tease
 
 EXT = (".mp3", ".flac", ".wav", ".m4a", ".ogg", ".opus", ".aac", ".wma", ".aif", ".aiff")
 VERSION = 2   # opbouw van de kenmerken; andere versies zijn onbruikbaar
@@ -166,6 +167,7 @@ class Entry:
         self.energy, self.genres, self.like, self.riff = None, [], "", None
         self.bloom, self.drums, self.drum_t, self.wall, self.mid = None, [], [], None, None
         self.fast = None        # tellen de lampen dubbel zo snel als het raster? (hardcore van 200 bpm)
+        self.teases = []        # valse toppen: het licht bouwt mee op, maar bewaart alles voor de echte drop
         self.climbs, self.lift, self.force, self.nature, self.traits = [], None, None, (0.0, 0.4, 0.0), None
         lo, hi = genre_range(meta.get("genre", ""))
         self.club = min(max(self.a["club"], lo), hi)
@@ -210,6 +212,7 @@ class Entry:
             self.hits = hits.rolls(self.F, 60 / self.a["bpm"], self.flow[1], self.flow[0], self.a["drops"])
             self.hit_t = [h[0] for h in self.hits]
             self.boom_t = [h[0] for h in self.a["boom"]]
+            self.teases = tease.plan(self.F, self.a, self.drive, A.tension_parts(self.F), self.flow[1]) if self.club > 0.35 else []
             self.climbs = climbs(self.drive, self.a["drops"], 60 / self.a["bpm"])
         return self
 
@@ -256,6 +259,23 @@ class Entry:
         k2 = bisect.bisect_right(self.hit_t, pos) - 1
         if k2 >= 0 and pos - self.hit_t[k2] < (self.hits[k2][2] or 0.8 * per) + 0.02:
             hit = (k2, pos - self.hit_t[k2], *self.hits[k2][1:])
+        held = None
+        for q in self.teases:
+            if q["s"] <= pos < q["top"]:        # hetzelfde als voor een echte drop: niemand mag zien dat hij niet komt
+                x = (pos - q["s"]) / (q["top"] - q["s"])
+                sec, to, flash, prog = "build", q["top"] - pos, pos >= q["first"], float(max(0.15 + 0.85 * x, prog if sec == "build" else 0))
+                run = float(np.clip((pos - q["s"]) / max(q["first"] - q["s"], 0.1), 0.01, 1))
+                tension = max(tension, 0.2 + 0.8 * x)
+            elif q["top"] <= pos < q["end"]:
+                left = q["d"] - pos if q["d"] else None
+                if pos >= q["again"]:
+                    sec, to, flash, run, prog = "build", left, True, 1.0, float(np.clip(1 - left / (q["d"] - q["again"]), 0.3, 1))
+                else:
+                    sec, to, flash, run, prog, hit, boom = "build", left, False, 0.0, 0.0, None, None
+                    held = (pos - q["top"]) * a["bpm"] / 60
+                    tension = 0.3
+            elif q["d"] and run and pos < q["s"] and q["s"] - pos < 40 * per:
+                run = 0.0                       # de aanloop begint pas waar de klim begint
         F = self.F
         if self.trip is None:  # het verloop van het hele nummer, op de maten die de show telt
             num = np.asarray(getattr(self, "num", np.arange(len(b))))
@@ -277,7 +297,7 @@ class Entry:
         j = bisect.bisect_right(self.drum_t, pos) - 1
         drum = (self.drum_t[j], pos - self.drum_t[j], self.drums[j][1]) if j >= 0 and pos - self.drum_t[j] < 1 else None
         wall = float(self.wall[min(max(int(pos * A.FPS), 0), len(self.wall) - 1)]) if len(self.wall) else 0.0
-        return dict(wall=wall, bloom=bloom, drum=drum, mid=mid, lift=lift, force=force, zest=self.nature[0], busy=self.nature[1], vim=self.nature[2], climb=climb, club=self.club, drive=drive, section=sec, beat=beat, phase=float(np.clip(ph, 0, 0.999)), bpm=bpm,
+        return dict(held=held, wall=wall, bloom=bloom, drum=drum, mid=mid, lift=lift, force=force, zest=self.nature[0], busy=self.nature[1], vim=self.nature[2], climb=climb, club=self.club, drive=drive, section=sec, beat=beat, phase=float(np.clip(ph, 0, 0.999)), bpm=bpm,
                     level=lv[int(np.clip(pos * 10, 0, len(lv) - 1))] if lv else 0.5,
                     since_kick=pos - a["kicks"][k] if k >= 0 else 9.0, since_drop=since, to_drop=to, tension=tension, **{"arc": float(np.interp(pos * 10, np.arange(len(arc)), arc)), "song": self.meta["id"], **story}, dark=any(s <= pos < e for s, e in stops),
                     progress=prog, run=run, flash=flash, pace=pace, hit=hit, boom=boom, riff=float(self.riff[min(max(int(pos * 10), 0), len(self.riff) - 1)]), high=float(np.clip(hi, 0, 1)), pattern=self.pattern,

@@ -54,6 +54,7 @@ class Cue:
     flash: bool = True          # genoeg bewijs voor een opbouw om te flitsen?
     tension: float = 0.0        # spanning in het hele nummer: groeit in een break al voor de echte opbouw
     arc: float = 1.0            # de grote energieboog van het nummer, over ongeveer vier maten
+    held: float | None = None   # na een valse top: hoeveel tellen de show zich al inhoudt voor de echte drop
     dark: bool = False          # de muziek houdt de adem in, vlak voor de drop
     high: float = 0.0           # hoge tonen (hihats), 0..1
     pulse: bool = True          # is er echt een beat te horen?
@@ -354,7 +355,9 @@ class Show:
             if cue.hit and strobe and cue.club > 0.3 and (cue.flash if sec == "build" else not quiet or cue.pace > 0.6 and sec != "break") and not (sec == "drop" and (cue.since_drop * cue.bpm < 240 or white)):
                 strikes = self.strike(cue, n, pal, s, max_hz)
             near = cue.to_drop is not None and cue.to_drop < 3.2
-            if not gentle and (sec == "build" and strobe and cue.club > 0.25 and (cue.progress > 0.3 or near or cue.dark or cue.run) or cue.run and sec == "break" and strobe):
+            if cue.held is not None and strobe and cue.heat >= 0.55:
+                out, black = self.hush(cue, n, pal), True
+            elif not gentle and (sec == "build" and strobe and cue.club > 0.25 and (cue.progress > 0.3 or near or cue.dark or cue.run) or cue.run and sec == "break" and strobe):
                 glow = self.stream(cue, n, brightest(self.calm(cue, n, 1.0), self.accent(cue, n, pal)))
                 out, black = self.build(cue, n, pal, s, glow, max_hz, strikes)
             else:
@@ -378,7 +381,7 @@ class Show:
                 out, black = brightest(brightest(flash, glow), self.falling(cue, n)), strobe and (self.g < 0.5 or white > 0)
             if cue.boom and strobe and (quiet or sec == "groove" and cue.drive < 0.5) and not cue.dark:
                 out = self.boom(cue, n, pal, np.clip(out, 0, 1))
-            if wild > 0.5 and strobe and s.get("lasers", True):
+            if wild > 0.5 and strobe and s.get("lasers", True) and cue.held is None:
                 self.beam = self.laser.step(cue, pal, s, self.first)
                 lead = self.laser.lead if not gentle else 0.0
                 if lead > 0.02:             # de lasers leiden: hetzelfde beeld rolt door de kamer, en de rest wijkt
@@ -424,6 +427,8 @@ class Show:
             return "Swelling with the music" if self.vi > 0.3 else "Soft glow, following the melody"
         if self.beam and self.laser.lead > 0.3 and not cue.dark:
             return "Lasers lead the build-up, your lights follow" if sec == "build" else "Lasers on every note, your lights follow"
+        if cue.held is not None:
+            return "False alarm, saving the lights for the real drop"
         if sec == "build":
             if cue.dark or cue.to_drop is not None and cue.to_drop < 60 / cue.bpm:
                 return "Holding its breath"
@@ -1017,6 +1022,22 @@ class Show:
         self.push_t = cue.t
         left = 1 - cue.to_drop / self.push0
         return float(np.clip(left if self.push0 * cue.bpm < 60 * 17 else max(cue.progress, left ** 2), 0, 1))
+
+    def hush(self, cue, n, pal):
+        """Na een valse top: alles uit, samen met de muziek. Daarna ademt er hoogstens een lamp per groep van zes heel zacht mee, zodat de echte
+        drop de hele kamer nog kan doen openslaan. In echte stilte en in de laatste tellen voor de drop blijft het helemaal donker."""
+        self.st_k, self.push0, self.done, self.fade, self.fade_t = 0.0, None, None, 0.0, cue.t
+        self.ft[:] = -99
+        out, left = np.zeros((n, 3)), 99.0 if cue.to_drop is None else cue.to_drop * cue.bpm / 60
+        up = min(1.0, max(0.0, (cue.held - 1.5) / 3)) * min(1.0, max(0.0, (left - 1) / 2))
+        if up <= 0 or cue.level < 0.1:
+            return out
+        x = cue.held / 8                        # elke twee maten neemt de volgende lamp het over
+        for g in range(max(1, n // 6)):
+            for k, w in ((int(x), 1 - max(0.0, x % 1 - 0.7) / 0.3), (int(x) + 1, max(0.0, x % 1 - 0.7) / 0.3)):
+                i = (self.first + 3 * g + 5 * k) % n if n > 1 else 0
+                out[i] = np.maximum(out[i], pal[k % len(pal)] * w * up * (0.1 + 0.14 * min(1.0, cue.level + cue.bloom)))
+        return out
 
     def build(self, cue, n, pal, s, calm, max_hz, strikes=None):
         """De spanning groeit mee met de muziek, in twee stappen. In de aanloop trekt de gloed zich even terug en komt dan lamp na
