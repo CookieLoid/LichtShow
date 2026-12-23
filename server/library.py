@@ -19,6 +19,7 @@ import hits
 import journey
 import moments
 import tease
+import vibe
 
 EXT = (".mp3", ".flac", ".wav", ".m4a", ".ogg", ".opus", ".aac", ".wma", ".aif", ".aiff")
 VERSION = 2   # opbouw van de kenmerken; andere versies zijn onbruikbaar
@@ -170,6 +171,7 @@ class Entry:
         self.fast = None        # tellen de lampen dubbel zo snel als het raster? (hardcore van 200 bpm)
         self.might = np.full(1, 0.7)    # hoe krachtig dit moment is binnen het nummer, 0..1 per 0,5 s
         self.lean = np.zeros(1) # gaat het de komende halve minuut omhoog of omlaag? Per 0,5 s
+        self.vibe, self.good = None, []         # de klank per halve seconde (zie vibe.py), en hoe goed elke opbouw is
         self.teases = []        # valse toppen: het licht bouwt mee op, maar bewaart alles voor de echte drop
         self.climbs, self.lift, self.force, self.nature, self.traits = [], None, None, (0.0, 0.4, 0.0), None
         lo, hi = genre_range(meta.get("genre", ""))
@@ -203,7 +205,9 @@ class Entry:
             self.riff = genre.riff(self.F)
         if self.lift is None:
             self.lift = genre.course(self.force)
-            e = ahead.course(self.F, self.force, len(self.drive))
+            H = vibe.rows(self.F) if self.meta["source"] != "plan" else np.zeros((0, 5))      # een plan van Spotify heeft geen echte klank
+            self.vibe = vibe.place(H) if len(H) >= 8 else None
+            e = ahead.course(self.F, self.force, len(self.drive), None if self.vibe is None else vibe.wall(H, self.vibe, np.percentile(H[:, 0], 96)))
             self.lean = np.array([ahead.lean(lambda h: e[min(i + 10 * h, len(e) - 1)] - e[i]) for i in range(0, len(e), 5)]) if len(e) else np.zeros(1)
             self.might = ahead.power(e)[::5] if len(e) else np.full(1, 0.7)
         if self.bloom is None:
@@ -220,7 +224,14 @@ class Entry:
             self.boom_t = [h[0] for h in self.a["boom"]]
             self.teases = tease.plan(self.F, self.a, self.drive, A.tension_parts(self.F), self.flow[1]) if self.dance() else []
             self.climbs = climbs(self.drive, self.a["drops"], 60 / self.a["bpm"])
+            self.good = [self.rate(stop) for stop, _ in self.flow[2]]
+            for q in self.teases:
+                q["good"] = self.rate(q["top"])
         return self
+
+    def rate(self, end):
+        """Hoe goed de opbouw is die op `end` (s) eindigt, 0..1. Wat er in de laatste adem voor de drop gebeurt, telt niet mee."""
+        return 0.5 if self.vibe is None else vibe.rate(self.vibe, end, 60 / self.a["bpm"])
 
     def dance(self):
         """Dansmuziek waarin het licht mag flitsen? Enkel daar heeft doven voor de drop zin."""
@@ -259,10 +270,12 @@ class Entry:
         for (s, e), first in zip(builds, a["flash"]):
             if s <= pos < e:
                 sec, to, prog, flash = "build", e - pos, float(np.clip((tension - 0.2) / 0.8, 0, 1)), pos >= first
-        run = 0.0
-        for (s, e), r, first in zip(builds, a["run"], a["flash"]):
+        run, good = 0.0, 0.5
+        for (s, e), r, first, q in zip(builds, a["run"], a["flash"], self.good):
+            if s <= pos < e:
+                good = q
             if r <= pos < e:  # vol op het moment dat de flitsen beginnen
-                run = float(np.clip((pos - r) / max(first - r, 0.1), 0.01, 1))
+                good, run = q, float(np.clip((pos - r) / max(first - r, 0.1), 0.01, 1))
         lv, hit = a["level"], None
         q = bisect.bisect_right(self.boom_t, pos) - 1
         boom = (q, pos - self.boom_t[q], a["boom"][q][1]) if q >= 0 and pos - self.boom_t[q] < 2 else None
@@ -274,7 +287,7 @@ class Entry:
             run = 0.0                           # de aanloop begint pas waar de klim begint
         for q in self.teases:
             if q["s"] <= pos < q["top"]:        # hetzelfde als voor een echte drop: niemand mag zien dat hij niet komt
-                x = (pos - q["s"]) / (q["top"] - q["s"])
+                x, good = (pos - q["s"]) / (q["top"] - q["s"]), q["good"]
                 sec, to, flash, prog = "build", q["top"] - pos, pos >= q["first"], float(max(0.15 + 0.85 * x, prog if sec == "build" else 0))
                 run = float(np.clip((pos - q["s"]) / max(q["first"] - q["s"], 0.1), 0.01, 1))
                 tension = max(tension, 0.2 + 0.8 * x)
@@ -307,7 +320,7 @@ class Entry:
         j = bisect.bisect_right(self.drum_t, pos) - 1
         drum = (self.drum_t[j], pos - self.drum_t[j], self.drums[j][1]) if j >= 0 and pos - self.drum_t[j] < 1 else None
         wall = float(self.wall[min(max(int(pos * A.FPS), 0), len(self.wall) - 1)]) if len(self.wall) else 0.0
-        return dict(power=float(self.might[min(max(int(pos * 2), 0), len(self.might) - 1)]), lean=float(self.lean[min(max(int(pos * 2), 0), len(self.lean) - 1)]), held=held, wall=wall, bloom=bloom, drum=drum, mid=mid, lift=lift, force=force, zest=self.nature[0], busy=self.nature[1], vim=self.nature[2], climb=climb, club=self.club, drive=drive, section=sec, beat=beat, phase=float(np.clip(ph, 0, 0.999)), bpm=bpm,
+        return dict(good=good, power=float(self.might[min(max(int(pos * 2), 0), len(self.might) - 1)]), lean=float(self.lean[min(max(int(pos * 2), 0), len(self.lean) - 1)]), held=held, wall=wall, bloom=bloom, drum=drum, mid=mid, lift=lift, force=force, zest=self.nature[0], busy=self.nature[1], vim=self.nature[2], climb=climb, club=self.club, drive=drive, section=sec, beat=beat, phase=float(np.clip(ph, 0, 0.999)), bpm=bpm,
                     level=lv[int(np.clip(pos * 10, 0, len(lv) - 1))] if lv else 0.5,
                     since_kick=pos - a["kicks"][k] if k >= 0 else 9.0, since_drop=since, to_drop=to, tension=tension, **{"arc": float(np.interp(pos * 10, np.arange(len(arc)), arc)), "song": self.meta["id"], **story}, dark=any(s <= pos < e for s, e in stops),
                     progress=prog, run=run, flash=flash, pace=pace, hit=hit, boom=boom, riff=float(self.riff[min(max(int(pos * 10), 0), len(self.riff) - 1)]), high=float(np.clip(hi, 0, 1)), pattern=self.pattern,

@@ -8,6 +8,8 @@ import os
 
 import numpy as np
 
+import vibe
+
 FPS, ROW = 50, 25                       # een rij per halve seconde
 AT = (2, 4, 8, 16, 24, 30)              # zoveel seconden vooruit
 SOON = (8, 16, 30)
@@ -18,12 +20,18 @@ _f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ahead.npz")
 NET = {k: v.astype(np.float32) for k, v in np.load(_f).items()} if os.path.exists(_f) else None
 
 
-def course(F, force, n):
-    """Hoe krachtig elk moment klinkt tegenover de rest van het nummer, 0..1 per 0,1 s: volume en beukwerk samen."""
+def course(F, force, n, wall=None):
+    """Hoe krachtig elk moment klinkt tegenover de rest van het nummer, 0..1 per 0,1 s: volume en beukwerk samen. `wall`: een muur van klank
+    (zie vibe.py) telt even zwaar als beukwerk, per halve seconde over de laatste twee."""
     vol = np.convolve(F[:, 0], np.ones(2 * FPS) / (2 * FPS), "same")[::5][:n]
     vol = np.minimum(vol / (np.percentile(vol, 96) + 1e-6), 1.1)
     f = np.asarray(force, float)[:len(vol)]
-    e = np.clip(0.55 * vol + 0.45 * np.minimum(f / (np.percentile(f, 96) + 0.05), 1), 0, 1) if len(f) == len(vol) else np.clip(vol, 0, 1)
+    if len(f) == len(vol):
+        f = np.minimum(f / (np.percentile(f, 96) + 0.05), 1)
+        if wall is not None and len(wall):
+            f = np.maximum(f, np.interp(np.arange(len(f)) / 10, np.arange(len(wall)) / 2 - 0.5, wall))
+        vol = 0.55 * vol + 0.45 * f
+    e = np.clip(vol, 0, 1)
     return np.convolve(e, np.ones(15) / 15, "same")
 
 
@@ -44,6 +52,7 @@ class Ahead:
         self.reset()
 
     def reset(self):
+        self.feel, self.tail = vibe.Feel(), np.zeros((0, 21), np.float32)      # hoe vol het klinkt en hoe goed de opbouw is, over de laatste twee seconden
         self.H = np.zeros((LONGEST + 64, 11), np.float32)      # 9 banden, hoe hard volgens de regel, en volgens het brein
         self.C = np.zeros((LONGEST + 65, 11), np.float32)
         self.n, self.top, self.parts, self.hard, self.since, self.out, self.old = 0, np.full(9, 1e-3), [], False, 0, None, 0
@@ -115,6 +124,8 @@ class Ahead:
 
     def step(self, rows, per, seen, say, raw, hard):
         self.add(rows, raw, hard)
+        self.tail = np.concatenate([self.tail, rows])[-vibe.SPAN:]
+        self.feel.step(self.tail, per)
         if NET is None or self.n < 12:
             return None
         h = np.clip((self.look(per, seen, say) - NET["m"]) / NET["s"], -4, 4)
@@ -136,7 +147,10 @@ class Ahead:
         if n < 12:
             return 0.6
         H = self.H[:n]
-        e = 0.55 * np.minimum(H[:, 0] / self.top[0], 1.1) + 0.45 * H[:, 9:11].mean(1)
+        f = H[:, 9:11].mean(1)
+        m = min(n, len(self.feel.wall))
+        f[n - m:] = np.maximum(f[n - m:], self.feel.wall[len(self.feel.wall) - m:])
+        e = 0.55 * np.minimum(H[:, 0] / self.top[0], 1.1) + 0.45 * f
         now = float(e[-3:].mean())
         lo, hi = np.percentile(e, [8, 90])
         if self.out:

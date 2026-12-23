@@ -57,6 +57,7 @@ class Cue:
     held: float | None = None   # na een valse top: hoeveel tellen de show zich al inhoudt voor de echte drop
     lean: float = 0.0           # waar het de komende halve minuut naartoe gaat, -1 (rustiger) .. 1 (een hoogtepunt); bij een gok dichter bij 0
     power: float = 0.7          # hoe krachtig dit moment is tussen het stilste en het luidste van het nummer, 0..1
+    good: float = 0.5           # hoe goed de opbouw van nu is: 0 = een zwakke aanloop, 0,5 = doorsnee, 1 = een heel grote (zie vibe.py)
     omen: float | None = None   # op gehoor: hoe dichtbij een drop lijkt, 0..1
     dark: bool = False          # de muziek houdt de adem in, vlak voor de drop
     high: float = 0.0           # hoge tonen (hihats), 0..1
@@ -260,6 +261,7 @@ class Show:
         self.li = self.li_t = self.vi = self.zi = 0.0
         self.sw_t, self.sw_c, self.sw_a, self.sw_k, self.sw_tick, self.sw_last = np.full(n, -99.0), np.zeros((n, 3)), np.ones(n), -9.0, None, []
         self.st_t = self.st_calm = self.st_k = self.st_p = 0.0
+        self.gd, self.gd_t, self.faint = 0.0, -9.0, False                               # hoe goed de opbouw is, -1..1 en traag gevolgd
         self.pw = 0.7                                                          # hoe krachtig het moment is binnen het nummer
         self.duo = None                                                       # met twee lampen: wie er even wacht
         self.le = 0.0                                                          # waar het naartoe gaat, traag gevolgd
@@ -337,6 +339,8 @@ class Show:
             cue = self.tuned_build(cue, s["builds"])
         if cue.heat < 0.7 and cue.section == "build":     # in rustigere genres groeit het licht naar een hoogtepunt, zonder strobes en zonder zwart
             cue = replace(cue, flash=False, dark=False, to_drop=None)
+        if (cue.section == "build" or cue.run) and self.grade(cue) and cue.flash:      # een zwakke aanloop blijft een zachte zwelling, ook in dansmuziek
+            cue = replace(cue, flash=False)
         self.heat, gentle = cue.heat, cue.heat < GENTLE
         dt = float(np.clip(cue.t - self.li_t, 0, 0.1))
         self.li_t = cue.t
@@ -1103,6 +1107,14 @@ class Show:
         left = 1 - cue.to_drop / self.push0
         return float(np.clip(left if self.push0 * cue.bpm < 60 * 17 else max(cue.progress, left ** 2), 0, 1))
 
+    def grade(self, cue):
+        """Houdt bij hoe goed deze opbouw is tegenover een doorsnee opbouw, -1..1, en zegt of hij te zwak is om te flitsen. Volgt traag, want op
+        gehoor verandert het oordeel onderweg."""
+        dt, self.gd_t = cue.t - self.gd_t, cue.t
+        self.gd = 2 * cue.good - 1 if not 0 <= dt < 1 else self.gd + min(1.0, dt / 0.8) * (2 * cue.good - 1 - self.gd)
+        self.faint = self.gd < (-0.55 if self.faint and 0 <= dt < 1 else -0.7)
+        return self.faint
+
     def hush(self, cue, n, pal):
         """Na een valse top: alles uit, samen met de muziek. Daarna ademt er hoogstens een lamp per groep van zes heel zacht mee, zodat de echte
         drop de hele kamer nog kan doen openslaan. In echte stilte en in de laatste tellen voor de drop blijft het helemaal donker."""
@@ -1128,14 +1140,16 @@ class Show:
         if cue.dark or (cue.to_drop is not None and cue.to_drop < (60 if strikes is None else 18) / cue.bpm):
             return np.zeros((n, 3)), True
         u = cue.run or p
+        g = self.gd
         q = self.pushing(cue)
         if self.order is None or len(self.order) != n:
             self.order = r.sample(range(n), n)
         # het bed: lamp na lamp erbij, met een hartslag die dieper en sneller wordt
-        bed, lit = np.zeros((n, 3)), max(1.0, n * (0.2 + 0.85 * u))
+        bed, lit = np.zeros((n, 3)), max(1.0, n * (0.2 + 0.85 * u) * (1 + 0.2 * g))
         beats = 4 if u < 0.35 else 2
         white = 0.5 * u ** 3 * s["white"]
         size = (0.33 + 0.65 * u if cue.run else 0.08 + 0.2 * p) if not cue.flash else max(0.12 + 0.26 * q, 0.6 - 2.4 * q)
+        size *= 1 + 0.3 * g
         turn = [pal[c % len(pal)] for c in (0, 1, 0, 2)]
         for j, i in enumerate(self.order):     # elke lamp een eigen kleur en slag: om de beurt, nooit allemaal gelijk
             k = (x / beats + 0.5 * (j % 2)) % 1
@@ -1147,7 +1161,7 @@ class Show:
             bed[i] = (tint * (1 - white) + white) * float(np.clip(lit - j, 0, 1)) * size * pulse
         short = self.push0 is not None and self.push0 * cue.bpm < 60 * 17 and cue.to_drop is not None
         steps = ladder(cue.bpm / 60, max(max_hz, 3.5 + 2.5 * s["energy"] * q) if short or cue.to_drop is None else max_hz, 1 if short else 0.5)
-        rate = steps[min(int(q * len(steps)), len(steps) - 1)]
+        rate = steps[min(int(q * (1 + 0.2 * g) * len(steps)), len(steps) - 1)]
         known = cue.to_drop is not None        # op gehoor pas elke slag volgen als de drop echt dichtbij lijkt: eerst rustig opbouwen
         if strikes is not None and (cue.dark or (known or q > 0.8 or 0 < 48 / cue.bpm / rate <= cue.hit[3]) and (not short or 0 < cue.hit[3] <= 72 / cue.bpm / rate)):
             self.done = None                   # de muziek speelt zelf een roffel: die volgen, met de rest wat donkerder
@@ -1168,12 +1182,13 @@ class Show:
             fresh = not isinstance(self.done, tuple) or key[1] != self.done[1] or key[0] == self.done[0]
             self.done = key
             if fresh and t - self.last_t > 0.9 / max(max_hz, rate * cue.bpm / 60):
-                w = self.whiter(q) * s["white"]
+                w = min(1.0, self.whiter(q) * (1 + 0.3 * g)) * s["white"]
                 c = pal[0] * (1 - w) + w
                 self.ft[:] = -99
                 gap = 60 / cue.bpm / rate
-                k = 2 if n > 3 and r.random() < 0.15 + 0.75 * q else 1        # naar de drop toe steeds vaker twee lampen tegelijk
-                self.fire(self.pick(n, many(n, k), "random"), c * soft * (0.7 + 0.3 * q) * (1 - w + w * self.power(s, q)), t, float(np.clip(0.42 * gap, 0.07, 0.15)), 0.03)
+                k = 2 if n > 3 and r.random() < 0.15 + 0.75 * q + 0.3 * g else 1        # naar de drop toe steeds vaker twee lampen tegelijk
+                k += n > 5 and k == 2 and r.random() < 1.5 * q * g       # en in een heel goede opbouw drie
+                self.fire(self.pick(n, many(n, k), "random"), c * soft * (0.7 + 0.3 * q) * (1 + 0.25 * g) * (1 - w + w * self.power(s, q)), t, float(np.clip(0.42 * gap, 0.07, 0.15)), 0.03)
         on = (t - self.ft < self.fdur)[:, None]
         # de gloed wijkt geleidelijk voor de flitsen
         want, dt = float(np.clip(0.8 - 1.6 * max(u - 0.5, q), 0, 1)), t - self.fade_t
