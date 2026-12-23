@@ -1,0 +1,266 @@
+"""Lasers (enkel bij High), de lampen die ermee meedoen, en de beelden uit de songtekst."""
+import json
+import os
+import re
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "server"))
+import analysis as A
+import app
+import laser
+import lyrics
+from show import Cue, Show
+
+PAL = np.array([(0.1, 1, 0.45), (0.15, 0.3, 1), (1, 0.1, 0.6)])
+
+
+def beat(kind="four"):
+    P = np.zeros((16, 4))
+    P[::4, 0] = 1
+    P[2::4, 1] = 0.7
+    if kind == "riff":
+        P[[0, 3, 6, 8, 11, 14], 2] = 1
+    return P
+
+
+def run(sec="drop", secs=8.0, n=6, intensity=1.3, bpm=130, heat=0.95, start=0.0, drop=None, pattern="four", **over):
+    """Speelt een stuk af: (lampen (t, n), laserbeelden, show)."""
+    s, sh, L, B = dict(app.DEFAULTS, intensity=intensity), Show(1), [], []
+    s.update(over.pop("settings", {}))
+    for i in range(int(secs * 50)):
+        t = i / 50
+        x = (start + t) * bpm / 60
+        c = Cue(t=100 + t, club=1.0, section=sec, beat=int(x), phase=x % 1, bpm=bpm, level=0.9, since_kick=(x % 1) * 60 / bpm, since_drop=t if sec == "drop" else 99.0,
+                to_drop=drop - t if drop else None, progress=min(1.0, t / drop) if drop else 0.0, heat=heat, song="x", look=1, inpart=int(x) // 4, pattern=lambda b: beat(pattern), **dict(dict(flash=sec != "break", drive=0.9, pulse=True), **over))
+        L.append(np.asarray(sh.render(c, n, s, [tuple(p) for p in PAL], None)).max(1))
+        B.append(sh.beam)
+    return np.array(L), B, sh
+
+
+class Wanneer(unittest.TestCase):
+    def test_enkel_bij_high(self):
+        self.assertTrue(any(run("build", 5, drop=8.0, intensity=1.3)[1]))
+        for v in (0.1, 0.4, 1.0):
+            self.assertFalse(any(run("build", 5, drop=8.0, intensity=v)[1]), v)
+        self.assertFalse(any(run("build", 5, drop=8.0, settings={"lasers": False})[1]))
+        self.assertFalse(any(run("build", 5, drop=8.0, settings={"strobe": False})[1]), "wie geen flitsen wil, krijgt ook geen lasers")
+
+    def test_zwart_vlak_voor_de_drop(self):
+        _, B, _ = run("build", 8, drop=8.0)
+        self.assertTrue(any(B[100:300]))
+        self.assertFalse(any(B[-12:]), "de laatste halve tel is alles uit")
+
+    def aan(self, *q, **k):
+        return np.array([b is not None and b[0] > 15 for b in run(*q, **k)[1]])
+
+    def test_de_drop_is_eerst_voor_de_lampen(self):
+        for p in ("four", "riff"):
+            self.assertFalse(self.aan("drop", 3.4, pattern=p).any(), "de eerste acht tellen zijn nooit voor de lasers")
+        self.assertFalse(self.aan("drop", 16).any(), "een gewone drop vraagt niet om lasers")
+        self.assertTrue(self.aan("drop", 16, pattern="riff").any(), "een drop met een duidelijk loopje wel")
+
+    def test_een_groove_moet_erom_vragen(self):
+        self.assertFalse(self.aan("groove", 40).any(), "enkel een kick is geen reden")
+        r = self.aan("groove", 120, pattern="riff")
+        self.assertFalse(r[:170].any(), "ook dan komen ze pas na twee maten")
+        self.assertTrue(0.25 < r.mean() < 0.7, "vaak genoeg, maar nooit de hele tijd: %.2f" % r.mean())
+
+    def test_zwevend_stuk_krijgt_brede_zachte_waaiers(self):
+        _, B, sh = run("break", 20, wall=0.9, bloom=0.8, pulse=False, drive=0.1)
+        self.assertEqual(sh.laser.kind, "sky")
+        self.assertFalse(any(B[:85]), "eerst een maat rust")
+        self.assertTrue(all(b is None or b[1] == 0 and b[0] < 75 for b in B), "zacht, en de lampen houden de leiding")
+        self.assertFalse(self.aan("break", 20, pulse=False, drive=0.1).any(), "een leeg stuk blijft leeg")
+
+    def test_lange_opbouw_wisselt_af(self):
+        namen = set()
+        for x in (0, 1, 2):
+            sh = Show(1)
+            m = sh.laser.mind
+            for i in range(0, 60 * 50, 5):
+                c = Cue(t=i / 50, beat=int(i / 50 * 13 / 6), phase=i / 50 * 13 / 6 % 1, bpm=130, section="build", progress=i / 3000, to_drop=60 - i / 50, song="y%d" % x, pattern=lambda b: beat("riff" if b % 8 < 4 else "four"))
+                q = m.decide(c, c.beat + c.phase, 0)
+                if q:
+                    namen.add(q[0])
+        self.assertGreaterEqual(len(namen), 5, namen)
+
+    def test_rustige_muziek_blijft_rustig(self):
+        _, B, sh = run("groove", 10, heat=0.2, force=0.9)
+        self.assertTrue(all(b is None or b[1] == 0 for b in B), "de lasers leiden de lampen niet")
+        self.assertIn(sh.laser.kind, ("sky", "wall"))
+
+
+class Beweging(unittest.TestCase):
+    def hoek(self, pattern, bpm):
+        L, out = laser.Lasers(), []
+        for i in range(400):
+            x = i / 50 * bpm / 60
+            c = Cue(t=i / 50, beat=int(x), phase=x % 1, bpm=bpm, song="x", pattern=lambda b: beat(pattern))
+            out.append(L.swing(c, x)[0])
+        return np.array(out)
+
+    def test_een_keer_heen_en_weer_per_tel(self):
+        h = self.hoek("four", 130)
+        self.assertGreater(h.max(), 0.95)
+        self.assertLess(h.min(), -0.95)
+        draai = np.flatnonzero(np.diff(np.sign(np.diff(h))) != 0)
+        self.assertAlmostEqual(len(draai) / 8, 2 * 130 / 60, delta=0.4)
+
+    def test_snel_nummer_halveert(self):
+        d = lambda b: np.count_nonzero(np.diff(np.sign(self.hoek("four", b)))) / 8 / (b / 60)
+        self.assertAlmostEqual(d(130), 2 * d(175), delta=0.3)
+
+    def test_volgt_de_melodie(self):
+        n = laser.notes(beat("riff"), 130)
+        self.assertEqual(n, [0, 3, 6, 8, 11, 14])
+        self.assertEqual(laser.notes(beat("four"), 130), list(range(0, 16, 2)))
+
+    def test_elk_beeld_is_volledig_en_eindig(self):
+        for sec in ("drop", "groove", "break", "build"):
+            for b in run(sec, 20, drop=21 if sec == "build" else None, pattern="riff")[1]:
+                if b:
+                    self.assertEqual(len(b), 13 + 4 * laser.N)
+                    self.assertTrue(all(isinstance(v, int) for v in b))
+                    json.dumps(b)
+
+    def test_stilte_in_de_opbouw_is_alles_uit(self):
+        """Vaste wens: valt de muziek in een opbouw echt even stil, dan gaan alle lampen en lasers uit."""
+        L, B, _ = run("build", 3, drop=3.5, dark=True)
+        self.assertFalse(any(B))
+        self.assertLess(L[40:].max(), 0.05)
+
+
+class ValseDrop(unittest.TestCase):
+    def na(self, drive):
+        """Twee seconden na een drop die uit een opbouw kwam: wat is het nu?"""
+        import analysis
+        lv = analysis.Live()
+        lv.F = np.zeros((600, 21), np.float32)
+        lv.section, lv.last_drop, lv.mild_t, lv.calm_t = "drop", 98.0, 98.8 if drive < 0.45 else None, 99.0
+        lv.period, lv.style = 23.0, 0.9         # 130 bpm, clubmuziek
+        lv.back = dict(section="build", low_since=80.0, tension=0.7)
+        lv._drive = lambda k, t: setattr(lv, "drive", drive)
+        lv._kicking = lambda k, t: drive > 0.5
+        lv._tension = lambda k, t: None
+        lv._sections(599, 100.0)
+        return lv
+
+    def test_beat_valt_meteen_weer_weg(self):
+        """Een uitschieter midden in de opbouw is geen drop: de opbouw loopt door met de spanning die er al was."""
+        lv = self.na(0.0)
+        self.assertNotEqual(lv.section, "drop")
+        self.assertEqual(lv.tension, 0.7)
+
+    def test_echte_drop_blijft(self):
+        self.assertEqual(self.na(1.0).section, "drop")
+
+
+class Echt(unittest.TestCase):
+    """Vaste wens: het hoeft niet realistisch te zijn, maar elke straal moet in het echt kunnen."""
+    def test_stralen_glijden_traag(self):
+        """Een laser verandert traag van richting. Enkel wat op dat moment donker is, mag verspringen."""
+        for kind in ("wall", "scissor", "snake", "chase", "blinds", "breathe", "sky", "star", "cross", "cone", "fingers", "sweep"):
+            for bpm in (100, 130, 175):
+                L, old, fast = laser.Lasers(), None, []
+                L.choose = lambda c, x, f: (kind, 1.0, 0.9, 64)
+                for i in range(500):
+                    x = 64 + i / 50 * bpm / 60
+                    c = Cue(t=i / 50, beat=int(x), phase=x % 1, bpm=bpm, section="groove", since_kick=x % 1 * 60 / bpm, song="x", heat=1.0, pattern=lambda b: beat("riff"))
+                    L.step(c, np.eye(3), {}, 0)
+                    now = np.array([L.a, L.d]) * 1.3
+                    if old is not None and i > 10:
+                        fast.append(np.abs(now - old)[:, L.g > 0.05].max() * 50 if (L.g > 0.05).any() else 0)
+                    old = now
+                self.assertLess(max(fast), 2.6, f"{kind} {bpm}")          # radialen per seconde
+                self.assertLess(np.median(fast), 0.6, f"{kind} {bpm}")
+
+    def test_vloer_of_truss(self):
+        """De twee rijen kruisen elkaar niet voortdurend: samen branden ze enkel op het einde van een opbouw."""
+        _, B, _ = run("groove", 60, pattern="riff")
+        both = [any(b[33:38]) and any(b[38:43]) for b in B if b and b[0] > 15 and b[2] != 18 and b[3] == 0]
+        self.assertLess(np.mean(both), 0.05)
+
+
+class Lampen(unittest.TestCase):
+    def test_nooit_allemaal_samen(self):
+        for n in (2, 3, 4, 6, 10, 20):
+            L, B, _ = run("groove", 24, n=n, pattern="riff")
+            lead = np.array([b is not None and b[1] > 40 for b in B])
+            self.assertTrue(lead.any())
+            self.assertLess((L[lead] > 0.5).all(1).mean(), 0.12 if n == 2 else 0.03, n)
+
+    def test_elke_lamp_doet_mee(self):
+        for n in (1, 3, 6, 12):
+            L, B, _ = run("groove", 44, n=n, pattern="riff")
+            lead = np.array([b is not None and b[1] > 40 for b in B])
+            self.assertTrue((L[lead].max(0) > 0.5).all(), n)
+
+    def test_een_lamp_flitst_niet_te_snel(self):
+        for bpm in (130, 175):
+            L, _, _ = run("groove", 24, bpm=bpm, pattern="riff")
+            u = L[2:] - L[:-2] > 0.25
+            u &= ~np.vstack([np.zeros((1, 6), bool), u[:-1]])
+            self.assertLessEqual(max(u[i:i + 50].sum(0).max() for i in range(0, len(u) - 50, 5)), 6)
+
+
+class Opbouw(unittest.TestCase):
+    def test_klim_met_adem(self):
+        """Twintig seconden klimmen, zes seconden inhouden, dan de drop: de klim is de opbouw, niet enkel het laatste stuk."""
+        per, d = 0.375, 60.0
+        raw = np.r_[np.full(340, 0.3), np.linspace(0.3, 0.75, 200), np.full(60, 0.45)].astype(np.float32)
+        rate = np.r_[np.full(340, 6.0), np.linspace(6, 12, 200), np.full(60, 6.0)]
+        got = A.surge(raw, rate, np.full(600, 0.5), d, 600, 60 - 64 * per, per)
+        self.assertIsNotNone(got)
+        self.assertGreater(got[0] * per, 18)
+        self.assertGreaterEqual(got[1], d - 32 * per - 0.01)
+        self.assertIsNone(A.surge(raw, rate, np.full(600, 0.2), d, 600, 60 - 64 * per, per), "een stil stuk is geen opbouw")
+        self.assertIsNone(A.surge(raw, np.full(600, 8.0), np.full(600, 0.5), d, 600, 60 - 64 * per, per), "enkel luider ook niet")
+
+    def test_eerste_flitsen_zijn_zacht(self):
+        L, _, _ = run("build", 12, drop=12.5, intensity=1.0, run=1.0)
+        self.assertLess(L[:60].max(), 0.75)
+        self.assertGreater(L[-150:-30].max(), 0.8)
+
+
+class Tekst(unittest.TestCase):
+    ZIN = "[00:10.00] we walked beside a waterfall that night\n[00:14.00] nothing here\n[00:20.00] and the rain came down\n[00:40.00] my heart is slow\n[01:30.00] under a million stars in the sky"
+
+    def test_titels_in_vijf_talen(self):
+        for t, p in (("Waterfalls", "waterfall"), ("A Sky Full of Stars", "stars"), ("Als de sterren stralen", "stars"), ("Feuer frei!", "fire"), ("Sous la pluie", "rain"), ("Mariposa", "butterflies"), ("Clocks - Remastered 2011", "clock"), ("Als Een Leeuw In Een Kooi", "lion"), ("Ta fête", "party"), ("Demons", "skull"), ("99 Luftballons", "balloons"), ("Wolves", "wolf")):
+            self.assertEqual(lyrics.title(t), p, t)
+        for t in ("Yellow", "Sunday", "Reign", "Trainer", "Boom", "Breakaway", "Starboy", ""):
+            self.assertEqual(lyrics.title(t), "", t)
+
+    def test_beelden_op_het_juiste_moment(self):
+        c = lyrics.cues(self.ZIN)
+        self.assertEqual([p for _, p in c], ["waterfall", "stars"], "een hart dat maar een keer valt telt niet, en beelden volgen elkaar niet te snel op")
+        self.assertTrue(10 <= c[0][0] < 14)
+
+    def test_bewaart_nooit_tekst(self):
+        with tempfile.TemporaryDirectory() as d:
+            q = lyrics.Lyrics(d + "/l.json")
+            q.songs[q.key("Band", "Tune")] = lyrics.cues(self.ZIN)
+            q.save()
+            self.assertNotRegex(open(d + "/l.json").read(), "walked|night|million")
+            self.assertEqual(lyrics.Lyrics(d + "/l.json").songs, q.songs)
+            c = Cue(t=0, section="groove")
+            self.assertEqual(q.at("Band", "Tune", 13.0, c, True), "waterfall")
+            self.assertEqual(q.at("Band", "Tune", 60.0, c, True), "")
+            self.assertEqual(q.at("Band", "Tune", 13.0, c, False), "", "staat het opzoeken uit, dan telt enkel de titel")
+
+    def test_kiest_de_tekst_met_de_juiste_duur(self):
+        rows = [{"duration": 100, "syncedLyrics": "a"}, {"duration": 201.5, "syncedLyrics": "b"}, {"duration": 200, "syncedLyrics": None}]
+        self.assertEqual(lyrics.Lyrics.pick(200, rows), "b")
+        self.assertEqual(lyrics.Lyrics.pick(300, rows), "")
+
+    def test_elk_beeld_bestaat_op_de_pagina(self):
+        js = open(os.path.join(os.path.dirname(__file__), "..", "server", "static", "pics.js"), encoding="utf8").read()
+        self.assertEqual(set(re.findall(r"^  (\w+)\(g, w, h, t\)", js, re.M)), set(lyrics.WORDS))
+
+
+if __name__ == "__main__":
+    unittest.main()

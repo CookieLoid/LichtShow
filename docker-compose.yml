@@ -1,0 +1,11 @@
+services:
+  lichtshow:
+    build: .
+    image: lichtshow:local            # built on your own machine, not downloaded
+    container_name: lichtshow
+    restart: unless-stopped
+    ports:
+      - "8443:8443"
+    volumes:
+      - ./data:/data                  # settings, keys and learned songs
+      - ./music:/music:ro             # your own music, only read; change ./music to your folder

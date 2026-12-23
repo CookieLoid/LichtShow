@@ -1,0 +1,4 @@
+-r requirements.txt
+-r ../agent/requirements.txt
+cryptography>=44
+av>=14

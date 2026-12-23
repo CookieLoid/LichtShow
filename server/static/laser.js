@@ -1,0 +1,107 @@
+// The lasers of High: five on the stage and five on the truss. The server decides what they do and sends every picture; this file only
+// draws it. The boxes hang in two simple rows; all the depth is in the light: it starts thin at the stage, grows as it comes towards you, and
+// passes over your head or lands on the crowd.
+const SIDE = 5, N = SIDE * 2, HEAD = 13, EYE = .45, FAR = 1.9, NEAR = .2, LONG = 3.4;
+const FLOOR = [1, 2.5, 4, 5.5, 7], TRUSS = [1, 2, 4, 6, 7];        // the place in the row
+const lim = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), TAU = Math.PI * 2;
+const make = (w, h) => Object.assign(document.createElement("canvas"), {width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h))});
+
+export class Lasers {
+  constructor() { Object.assign(this, {q: [], now: null, was: null, out: 0, v: 0, armed: false, lead: 0, level: 0, c: [120, 255, 160]}); }
+  push(two, n) { for (let i = 0; i < n; i++) this.q.push(two ? two[two.length - n + i] || null : null); if (this.q.length > 8) this.q.splice(0, this.q.length - 5); }
+  next() { if (this.q.length) { this.was = this.now; this.now = this.q.shift(); } }
+  step(dt, still) {
+    // the housings slide out by motor when High is on, and back in when it is not
+    const goal = (this.armed || this.now) && !still ? 1 : 0, a = lim((goal - this.out) * 40 - this.v * 11, -16, 16);
+    this.v += a * dt / 1000; this.out = lim(this.out + this.v * dt / 1000, 0, 1.02);
+    const f = still ? null : this.now; this.level = f ? f[0] / 100 : 0; this.lead += ((f ? f[1] / 100 * Math.min(1, this.level * 1.5) : 0) - this.lead) * (1 - Math.exp(-dt / 70));
+    if (f) this.c = f[5] < 10 && f[6] > 25 ? [f[10], f[11], f[12]] : [f[7], f[8], f[9]];       // the colour they show right now
+  }
+  see(X, Y, Z) { const e = FAR / (FAR - Z); return [this.cx + X * e * this.H, this.eye - (Y - EYE) * e * this.H, e]; }      // a point in the room, seen from the crowd: x, y and how large things are there
+  place(w, top, floor, edge, gap, s, small) {
+    const H = this.H = floor - top; this.cx = w / 2; this.eye = floor - EYE * H;
+    this.at = Array.from({length: N}, (_, i) => {
+      const up = i < SIDE, x = edge + gap * (up ? FLOOR[i] : TRUSS[i - SIDE]), y = up ? floor + (small ? 0 : 3) : top + (small ? 2 : 6), oy = small ? y : up ? y - 9.5 * s : y + 9.5 * s;      // the light leaves through the window at the open side of the box
+      return {x, y, Z: 0, ox: x, oy, X: (x - this.cx) / H, Y: EYE + (this.eye - oy) / H};
+    });
+  }
+  beams(w, h, s, small, mix, smoke) {                            // one picture on its own layer, so the haze can eat into it
+    const f = this.now, p = this.was || f; if (!f || f[0] < 2) return null;
+    const k = small ? 1 : Math.min(1.5, devicePixelRatio || 1), W = Math.round(w * k), Hh = Math.round(h * k);
+    if (!this.layer || this.layer.width !== W || this.layer.height !== Hh) this.layer = make(W, Hh);
+    const g = this.layer.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, W, Hh); g.setTransform(k, 0, 0, k, 0, 0);
+    g.globalCompositeOperation = "lighter"; g.lineCap = g.lineJoin = "round";
+    const v = (i, near) => Math.abs(f[i] - p[i]) > near ? f[i] : p[i] + (f[i] - p[i]) * mix;      // smooth between two pictures, but a real jump stays a jump
+    const level = f[0] / 100, lines = f[2], round = f[3] > 50, sheet = f[4] / 100, grad = f[5] / 100, flow = f[6] / 100, A = [f[7], f[8], f[9]], B = [f[10], f[11], f[12]], H = this.H;
+    const show = small ? Math.max(3, Math.round(lines * .6)) : lines, bins = grad < .1 ? 1 : 8, thick = (small ? .8 : lines > 5 ? 1.15 : 1.8) * (small ? 1 : Math.max(.75, s));
+    const tone = t => { const m = bins === 1 ? (flow > .25 ? 1 : 0) : lim(.5 + 3 * Math.sin(TAU * (flow + .42 * t * grad))); return A.map((c, z) => c + (B[z] - c) * m); };
+    for (let i = 0; i < N; i++) {
+      const gate = f[HEAD + 2 * N + i] / 100 * level; if (gate < .03) continue;
+      const {ox, oy, X, Y, Z} = this.at[i], up = i < SIDE ? 1 : -1, a = v(HEAD + i, 30) / 100 * 1.3, wide = v(HEAD + N + i, 30) / 100 * 1.5, lean = v(HEAD + 3 * N + i, 30) / 100 * 1.3, rays = [];
+      for (let j = 0; j < show; j++) {
+        const u = show > 1 ? j / (show - 1) * 2 - 1 : 0, psi = TAU * (j / show + flow), th = a + (round ? wide * Math.cos(psi) : wide * u), ta = lean + (round ? wide * Math.sin(psi) : 0);
+        const x = Math.sin(th) * Math.cos(ta), y = up * Math.cos(th) * Math.cos(ta), z = Math.sin(ta);
+        let len = z > .05 ? Math.min(LONG, (FAR - NEAR - Z) / z) : LONG, land = false;
+        if (y < -.05) { const q = Y / -y, over = Z + z * q > .15, r = over ? (Y - .1) / -y : q; if (r < len) { len = r; land = over ? 2 : 1; } }       // it lands on the stage, or on the raised hands
+        const [ex, ey, ee] = this.see(X + x * len, Y + y * len, Z + z * len), l = Math.max(1, Math.hypot(ex - ox, ey - oy));
+        rays.push({x, y, z, len, land, ex, ey, ee, nx: -(ey - oy) / l, ny: (ex - ox) / l});
+      }
+      // Light that comes your way looks brighter than light that crosses your view, and it stays bright to the end.
+      const ahead = lim(Math.sin(lean) * 1.15), reach = Math.max(H * (1.5 + .5 * ahead), 120), power = gate * (.78 + .34 * ahead);
+      const shade = (c, k0) => {
+        const q = g.createRadialGradient(ox, oy, 0, ox, oy, reach), z = x => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${lim(x).toFixed(3)})`;
+        q.addColorStop(0, `rgba(${c.map(x => Math.round(x * .35 + 165))},${lim(k0).toFixed(3)})`); q.addColorStop(.1, z(k0)); q.addColorStop(.35, z(k0 * (.66 + .12 * ahead))); q.addColorStop(1, z(k0 * (.2 + .34 * ahead))); return q; };
+      const strip = (r, m) => {                                       // a beam: a straight thin line that hardly widens, as real laser light does
+        const b = thick * m * .42, q = thick * m * .5 * Math.min(2.4, r.ee ** .7);
+        g.moveTo(ox + r.nx * b, oy + r.ny * b); g.lineTo(r.ex + r.nx * q, r.ey + r.ny * q); g.lineTo(r.ex - r.nx * q, r.ey - r.ny * q); g.lineTo(ox - r.nx * b, oy - r.ny * b); g.closePath(); };
+      if (round) {                                                    // a hollow cone: its skin of lit haze, with the rays drawn over it
+        const c = tone(0); rays.forEach((r, j) => { const o = rays[(j + 1) % rays.length]; g.beginPath(); g.moveTo(ox, oy); g.lineTo(r.ex, r.ey); g.lineTo(o.ex, o.ey); g.closePath(); g.fillStyle = shade(c, power * .1); g.fill(); });
+      }
+      if (sheet > .5) {                                               // a thin plane of light, in pieces, each with sharp edges and fine rays that show its depth
+        for (let j = 0; j < rays.length; j += 4) {
+          const part = rays.slice(j, j + 3); if (part.length < 2) continue;
+          const c = tone((j + 2) / rays.length * 2 - 1);
+          g.beginPath(); g.moveTo(ox, oy); part.forEach(r => g.lineTo(r.ex, r.ey)); g.closePath(); g.fillStyle = shade(c, power * .34 * sheet); g.fill();
+          g.beginPath(); strip(part[0], .9); strip(part[part.length - 1], .9); g.fillStyle = shade(c.map(q => q * .75 + 60), power * .8); g.fill();
+          if (!small && part[1] && part.length > 2) { g.beginPath(); strip(part[1], .8); g.fillStyle = shade(c, power * .35); g.fill(); }
+        }
+      } else for (let b = 0; b < bins; b++) {
+        const from = Math.floor(b * rays.length / bins), to = Math.floor((b + 1) * rays.length / bins); if (from === to) continue;
+        const c = tone((from + to) / rays.length - 1), part = rays.slice(from, to), dim = round ? .55 : 1;
+        if (!small) { g.beginPath(); part.forEach(r => strip(r, 4.4)); g.fillStyle = shade(c, power * .17 * dim); g.fill(); }
+        g.beginPath(); part.forEach(r => strip(r, 1)); g.fillStyle = shade(c.map(q => q * .84 + 40), power * .95 * dim); g.fill();
+      }
+      if (!small) for (const r of rays) if (r.land) { g.fillStyle = `rgba(${tone(0).map(x => Math.round(x * .7 + 70))},${lim(power * .4)})`; g.beginPath(); g.ellipse(r.ex, r.ey, 1.7 * s * Math.min(3, r.ee), .7 * s * Math.min(3, r.ee), 0, 0, 7); g.fill(); }       // a small dot where a beam ends
+    }
+    if (smoke) smoke(g);
+    return this.layer;
+  }
+  housings(g, s, small) {                                         // plain boxes with a window: clearly not the round moving heads
+    if (this.out < .02 || small) return;
+    const f = this.now, hw = 12 * s, hh = 14 * s;
+    this.at.forEach(({x, y}, i) => {
+      const up = i < SIDE, lit = f ? f[HEAD + 2 * N + i] / 100 * this.level : 0;
+      g.save(); g.translate(x, y); if (!up) g.scale(1, -1);
+      g.beginPath(); g.rect(-hw * 1.6, -hh * 1.6, hw * 3.2, hh * 1.6 + 1); g.clip(); g.translate(0, (1 - this.out) * hh * 1.2);
+      g.strokeStyle = "#4a5268"; g.lineWidth = 1.6 * s; g.beginPath(); g.moveTo(-hw - 2.4 * s, 0); g.lineTo(-hw - 2.4 * s, -hh * .55); g.moveTo(hw + 2.4 * s, 0); g.lineTo(hw + 2.4 * s, -hh * .55); g.stroke();      // the bracket it hangs in
+      g.fillStyle = "#3f475d"; g.beginPath(); g.roundRect(-hw, -hh, hw * 2, hh, 2 * s); g.fill();
+      g.fillStyle = "#5c6680"; g.fillRect(-hw + 1.5 * s, -hh, hw * 2 - 3 * s, 1.2 * s);
+      g.fillStyle = "#07080d"; g.fillRect(-hw * .62, -hh + 2.2 * s, hw * 1.24, 4.8 * s);                                                               // the window
+      if (lit > .03) { g.fillStyle = `rgba(${this.c},${lim(.4 + .6 * lit)})`; g.fillRect(-hw * .5, -hh + 3.4 * s, hw, 2.4 * s); }
+      g.strokeStyle = "#2c3347"; g.lineWidth = .9 * s; g.beginPath(); for (let k = 0; k < 3; k++) { g.moveTo(hw * (.3 + k * .2), -hh * .36); g.lineTo(hw * (.3 + k * .2), -hh * .12); } g.stroke();      // cooling
+      g.fillStyle = lit > .03 ? "#ff5a4d" : "#57e08a"; g.beginPath(); g.arc(-hw * .66, -hh * .24, 1.1 * s, 0, 7); g.fill();                           // red while it shines, green when it waits
+      g.restore();
+    });
+  }
+  sparks(g, s, small) {                                           // the glare of the slot: small and coloured, and larger when it looks your way
+    const f = this.now; if (!f) return;
+    g.save(); g.globalCompositeOperation = "lighter";
+    this.at.forEach(({ox, oy}, i) => {
+      const lit = f[HEAD + 2 * N + i] / 100 * this.level; if (lit < .05) return;
+      const r = (small ? 4 : 11) * s * (.7 + .5 * lit) * (.7 + 1.5 * (f[HEAD + 3 * N + i] / 100) ** 2), q = g.createRadialGradient(ox, oy, 0, ox, oy, r), c = this.c;
+      q.addColorStop(0, `rgba(${c.map(v => Math.round(v * .4 + 153))},${.95 * lit})`); q.addColorStop(.16, `rgba(${c},${.62 * lit})`); q.addColorStop(.5, `rgba(${c},${.16 * lit})`); q.addColorStop(1, `rgba(${c},0)`);
+      g.fillStyle = q; g.beginPath(); g.arc(ox, oy, r, 0, 7); g.fill();
+    });
+    g.restore();
+  }
+}

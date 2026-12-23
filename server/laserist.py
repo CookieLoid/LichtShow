@@ -1,0 +1,155 @@
+"""De laserist: een eigen laag die beslist wanneer de lasers meedoen, hoe sterk, en met welke figuur. laser.py tekent wat hier gekozen wordt.
+
+Bij elk blok luistert hij naar wat er de komende vier maten klinkt: een loopje, een vloeiende melodie, zwevende klanken, een roffel, een
+stevige beat of een klim. Daaruit volgt hoe hard het nummer om lasers vraagt:
+- zwevende stukken krijgen brede, dunne en trage waaiers, zacht achter de gewone lampen: zo hoort een ambient moment eruit te zien;
+- opbouwen en breakdowns krijgen lasers het makkelijkst, een groove enkel met een duidelijk loopje of een andere reden, en een drop alleen als
+  het nummer er echt om vraagt, en nooit in de eerste acht tellen;
+- hoe langer ze al brandden, hoe meer reden er nodig is. Zo blijven ze bijzonder, en krijgt een nummer vol synths er toch meer dan een kaal nummer;
+- een deel dat terugkomt wordt behandeld zoals de vorige keer, maar met een andere figuur."""
+import math
+import zlib
+
+import numpy as np
+
+# hoe goed elke figuur past bij wat er klinkt
+FIGURES = {
+    "wall": dict(riff=1.0, punch=0.35, lift=0.75), "scissor": dict(riff=0.6, punch=0.75, lift=0.2), "snake": dict(flow=1.0, lift=0.35),
+    "chase": dict(roll=1.0, riff=0.35, lift=0.3), "blinds": dict(punch=0.9, roll=0.35), "breathe": dict(air=0.8, lift=0.7), "sky": dict(air=1.1, flow=0.2),
+    "star": dict(punch=0.6, flow=0.45), "cross": dict(riff=0.8, flow=0.45), "cone": dict(air=0.45, punch=0.45, lift=0.45), "fingers": dict(roll=0.7, punch=0.5),
+    "sweep": dict(flow=0.8, air=0.45)}
+FIT = {"build": ("wall", "scissor", "snake", "chase", "blinds", "breathe", "cone", "cross"), "break": ("sky", "breathe", "cone", "snake", "sweep"),
+       "groove": ("wall", "scissor", "snake", "chase", "blinds", "breathe", "star", "cross", "cone", "fingers", "sweep"),
+       "drop": ("wall", "scissor", "snake", "chase", "blinds", "star", "cross", "cone", "fingers")}
+SOFT = ("breathe", "sky", "snake")          # voor nummers die niet voluit gaan
+SIZE = {"build": 8, "break": 32, "groove": 16, "drop": 8}          # tellen per blok
+WAIT = {"build": 0, "break": 4, "groove": 8, "drop": 8}           # zoveel tellen heeft elk deel eerst voor de gewone lampen
+BASE = {"build": 0.62, "break": 0.58, "groove": 0.28, "drop": 0.08}
+ENOUGH = 0.6
+
+
+def seed(cue, n):
+    """Hetzelfde deel van hetzelfde nummer krijgt altijd dezelfde lasers; bij elke terugkeer schuiven ze een plaats op."""
+    return zlib.crc32(f"{cue.song}|{cue.look if cue.look is not None else cue.section}|{cue.nth}|{n}".encode())
+
+
+def ear(cue, bar, bars=4):
+    """Wat er vanaf deze maat klinkt, elk 0..1: loopje, vloeiende melodie, zweving, roffel, stevige beat en klim."""
+    P = []
+    for b in range(bar, bar + bars):
+        try:
+            P.append(np.nan_to_num(np.asarray(cue.pattern(b), float)) if cue.pattern else np.zeros((16, 4)))
+        except (IndexError, ValueError):
+            P.append(np.zeros((16, 4)))
+    P = np.mean(P, 0)
+    m, top = P[:, 2], max(float(P[:, 2].max()), 1e-3)
+    hard = m > 0.6 * top                                  # de noten die eruit springen, en hoe duidelijk
+    clear = float(np.clip((m[hard].mean() - (m[~hard].mean() if (~hard).any() else 0)) * 1.8, 0, 1)) if top > 0.2 else 0.0
+    off = sum(1 for i in np.flatnonzero(hard) if i % 4)   # naast de tel: dan is het een loopje en niet de snare
+    punch = float(np.clip(P[::4, 0].mean() * 1.2, 0, 1)) * min(1.0, cue.drive * 1.2)
+    dense = float(((P[:, 2] + P[:, 3]) / 2 > 0.4).mean())
+    riff = max(clear * min(1.0, off / 4) * (0.6 if hard.sum() > 9 else 1.0), 0.8 * cue.riff)
+    lift = max(cue.progress, 0.8 * cue.run, 0.6 * cue.tension)
+    return dict(riff=float(riff), flow=float((1 - clear) * min(1.0, m.mean() * 1.6) * (1.15 - cue.busy)), air=float((1 - punch) * max(cue.bloom, 0.8 * cue.wall, 0.7 * cue.tension)),
+                roll=float(np.clip(dense * 1.3 - 0.35, 0, 1)), punch=punch, lift=float(lift))
+
+
+class Laserist:
+    def __init__(self):
+        self.reset(None)
+
+    def reset(self, song):
+        self.song, self.block, self.pick, self.why = song, None, None, {}
+        self.x, self.lit, self.heard, self.tired = None, 0.0, 0.0, 0.0           # tellen met lasers, tellen gehoord, en hoe "op" ze zijn
+        self.usual, self.book, self.last, self.here = None, {}, [], {}                         # het gewone loopje van dit nummer, wat elk deel kreeg, en de laatste figuren
+
+    def time(self, x, on):
+        """Houdt bij hoeveel lasers dit nummer al kreeg."""
+        d = x - self.x if self.x is not None else 0.0
+        self.x = x
+        if 0 < d < 4:
+            self.heard += d
+            self.lit += d * on
+            self.tired += ((1.0 if on else 0.0) - self.tired) * (1 - math.exp(-d / (64 if on else 48)))
+
+    def want(self, cue, sec, m):
+        """Hoe hard dit stuk om lasers vraagt. Vanaf ENOUGH komen ze."""
+        rare = m["riff"] + 0.5 * (m["riff"] - (self.usual if self.usual is not None else m["riff"]))      # een loopje dat eruit springt telt meer
+        ask = BASE[sec] + {"build": 0.35 * m["lift"] + 0.2 * max(m["riff"], m["roll"]), "break": 0.3 * m["air"] + 0.25 * m["lift"] + 0.15 * m["flow"],
+                           "groove": 0.55 * rare + 0.2 * m["flow"] + 0.12 * m["roll"] + 0.15 * max(cue.lift, 0), "drop": 0.6 * rare + 0.15 * m["punch"] + 0.1 * min(cue.nth, 2)}[sec]
+        was = self.book.get((sec, cue.look)) if cue.look is not None else None
+        share = self.lit / (self.heard + 96)
+        return ask + (0 if was is None else 0.08 if was else -0.08) - (0.2 if sec == "build" else 0.45) * self.tired - 1.2 * max(0.0, share - (0.55 if sec == "build" else 0.42))
+
+    def figure(self, cue, sec, m, n):
+        """De figuur die het best past, met wat eigen keuze per nummer, en niet wat er net was."""
+        menu = [k for k in FIT[sec] if cue.heat > 0.7 or k in SOFT] or list(SOFT)
+        def score(k):
+            fit = sum(w * m[t] for t, w in FIGURES[k].items()) / sum(FIGURES[k].values()) ** 0.5
+            if k == "sky" and sec == "break":
+                fit += 0.5 * m["air"] - 0.3 * m["lift"]          # zwevend: de brede waaiers; klimt het al, dan de vlakken die opengaan
+            return fit + 0.22 * (zlib.crc32(f"{seed(cue, n)}{k}".encode()) % 1000) / 1000 - (0 if k == "sky" else 0.6 if k in self.last[-1:] else 0.25 if k in self.last[-3:] else 0) - 0.22 * self.here.get(k, 0)      # in een lang stuk komt alles eens aan bod
+        k = max(menu, key=score)
+        self.here[k] = self.here.get(k, 0) + 1
+        self.last = (self.last + [k])[-4:]
+        return k
+
+    def decide(self, cue, x, first):
+        """(figuur, helderheid, leiding over de lampen, tellen in dit blok) voor dit moment, of None als de lasers zwijgen."""
+        if cue.song != self.song or self.x is not None and not -8 < x - self.x < 8:
+            self.reset(cue.song)
+        out = self._decide(cue, x, x - 4 * first)
+        self.time(x, out is not None)
+        return out
+
+    def _decide(self, cue, x, at):
+        if cue.heat < 0.5:                  # rustige genres: enkel een vlak in de rook als de muziek echt openbloeit, en de lampen houden hun eigen gang
+            open_ = min(1.0, max(cue.bloom, (cue.force - 0.4) / 0.4))
+            block = ("soft", int(at // 32))
+            if at >= 8 and block != self.block and (self.pick or open_ > 0.35 or block[1] != (self.block or block)[1]):
+                m = ear(cue, int(x // 4))
+                need = 0.4 + 0.3 * max(open_, 0) + 0.2 * m["air"] + 0.15 * max(cue.lift, 0) - 0.6 * self.tired - max(0.0, self.lit / (self.heard + 96) - 0.25)
+                self.block, self.pick, self.why = block, "sky" if need >= ENOUGH - 0.05 and open_ > 0.35 else None, dict(m, need=need)
+            return ("sky", 0.25 + 0.25 * max(open_, 0), 0.0, 32) if self.pick and self.block == block else None
+        left = cue.to_drop * cue.bpm / 60 if cue.to_drop is not None else None
+        if cue.dark or left is not None and left < 1:
+            return None                     # de adem voor de drop: alles zwart
+        sec = "build" if cue.section == "build" or cue.run and cue.section != "drop" else "break" if cue.section == "break" or cue.section == "groove" and cue.drive < 0.35 else cue.section
+        if sec not in SIZE:
+            return None
+        at = cue.since_drop * cue.bpm / 60 if sec == "drop" else at
+        if at < WAIT[sec]:
+            return None
+        n = int(at // SIZE[sec])
+        block = (sec, cue.section, n)
+        if block != self.block:
+            m = ear(cue, int(x // 4))
+            if self.block is None or self.block[0] != sec:
+                self.here = {}
+            self.usual = m["riff"] if self.usual is None else self.usual + 0.15 * (m["riff"] - self.usual)
+            going = self.block is not None and self.block[0] == sec == "build" and self.pick is not None          # een opbouw wordt niet halfweg afgebroken
+            need = self.want(cue, sec, m)
+            on = going or need >= ENOUGH
+            kind = None
+            if on:
+                near = left is not None and left < 16.5 or cue.progress > 0.6
+                if sec == "build" and cue.section != "build":
+                    kind = "breathe" if cue.run > 0.4 else "sky"        # de aanloop: eerst blijven de brede waaiers hangen, dan gaan de vlakken steeds verder open
+                elif sec == "build" and near and cue.flash and cue.heat > 0.7 and not (self.last[-1:] == ["wall"] and (left or 0) > 20):
+                    kind = "wall"           # het laatste stuk voor de drop is voor de wand
+                    self.last = (self.last + ["wall"])[-4:]
+                else:
+                    kind = self.figure(cue, sec, m, n)
+            if cue.look is not None and sec != "build":
+                self.book.setdefault((sec, cue.look), on)
+            self.block, self.pick, self.why = block, kind, dict(m, need=need)
+        if self.pick is None:
+            return None
+        q = max(cue.progress, 0.0)
+        if sec == "build":
+            if cue.section != "build":
+                return self.pick, 0.35 + 0.5 * cue.run, 0.35 * cue.run, 8
+            return (self.pick, 0.7 + 0.3 * q, 0.45 + 0.25 * q, 8) if cue.flash else (self.pick, 0.3 + 0.4 * q, 0.25, 8)
+        if sec == "break":
+            return self.pick, 0.35 + 0.35 * max(cue.tension, cue.bloom), 0.0, 32
+        return self.pick, 0.9, 0.6 * min(1.0, cue.drive * 1.3), SIZE[sec]

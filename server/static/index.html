@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0c11">
+<title>Licht Show</title>
+<link rel="manifest" href="/static/app.webmanifest">
+<link rel="icon" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="/static/style.css">
+<script type="module" src="/static/app.js"></script>
+</head>
+<body>
+<div id="msg" role="alert" hidden></div>
+
+<form id="login" hidden>
+  <h1>Licht Show</h1>
+  <p class="mut">Enter the access code. The server prints it in its log when it starts, and any device that is already signed in shows it under Settings > Technical, in the Advanced view.</p>
+  <div class="row"><input id="key" type="password" aria-label="Access code" autocomplete="current-password" required><button class="main">Sign in</button></div>
+</form>
+
+<div id="setup" role="dialog" aria-modal="true" aria-label="Set up Licht Show" hidden></div>
+
+<main id="app" hidden>
+  <div id="pairbox" class="note" role="alert" hidden><b>A PC wants to connect with code <span id="paircode"></span></b>
+    <p>Does your PC show the same code?</p>
+    <div class="row"><button id="pairok" class="main">Allow</button><button id="pairno">Deny</button></div></div>
+
+  <section id="p-show" aria-label="Show">
+    <div id="nosound" class="note" hidden><b>I can't hear your music</b>
+      <p>Spotify only shares the title. Choose what I should listen to, otherwise the lights stay calm.</p>
+      <div class="row"><button class="main cap">Sound of this computer</button><button class="mic">Microphone</button></div></div>
+    <div id="busy" class="note" role="status" hidden><b>Spotify won't let me listen in</b><p id="busytxt"></p></div>
+
+    <div id="grid">
+      <div id="stagebox">
+        <div id="stagewrap">
+          <canvas id="stage" aria-hidden="true"></canvas>
+          <div id="off" hidden><b>The show is off</b><span>Your lights keep their normal setting</span></div>
+        </div>
+        <div id="lamps" role="group" aria-label="Lights, tap to switch on or off"></div>
+        <div id="lampnote"><span class="mut"></span><button id="allon" class="small" hidden>All on</button></div>
+        <canvas id="spectrum" aria-hidden="true"></canvas>
+        <div id="bands" aria-hidden="true"></div>
+      </div>
+
+      <div id="side">
+        <button id="run" class="big" aria-pressed="false">Start show</button>
+        <h2 id="inthead">Intensity</h2>
+        <div id="modes" role="group" aria-labelledby="inthead"></div>
+        <p id="modetxt" class="mut"></p>
+        <div id="info" aria-live="off">
+          <p id="doing"></p>
+          <dl>
+            <div><dt>Tempo</dt><dd><i id="pulse"></i><span id="bpm">-</span></dd></div>
+            <div><dt>Energy</dt><dd><span id="energyword">-</span><span id="energybar"></span></dd></div>
+            <div><dt>Genre</dt><dd id="genre">-</dd></div>
+            <div id="partbox" hidden><dt>Part</dt><dd id="part">-</dd></div>
+          </dl>
+          <p id="basis" class="mut"></p>
+          <dl id="debug" class="adv" hidden></dl>
+        </div>
+        <h2>Moods</h2>
+        <div id="presets"></div>
+      </div>
+    </div>
+
+    <section id="player" aria-label="Player" hidden>
+      <div id="blur" aria-hidden="true"></div>
+      <img id="art" alt="" hidden>
+      <div id="now"><div id="title">No music yet</div><div id="sub"></div></div>
+      <div id="keys">
+        <button id="shuffle" class="tog" aria-label="Shuffle" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M17 3l4 4-4 4V8h-1.6l-2.3 3-1.3-1.7L14.4 6H17V3zM3 6h4.6l8 10H17v-3l4 4-4 4v-3h-2.6l-8-10H3V6zm5.3 7.3l1.3 1.6L7.6 18H3v-2h3.6l1.7-2.7z"/></svg></button>
+        <button id="prev" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M6 5h2.4v14H6zM19 5v14L9 12z"/></svg></button>
+        <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path/></svg></button>
+        <button id="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M15.6 5H18v14h-2.4zM5 5l10 7-10 7z"/></svg></button>
+        <button id="repeat" class="tog" aria-label="Repeat" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
+      </div>
+      <div id="track">
+        <canvas id="wave" role="slider" tabindex="0" aria-label="Position in the song" aria-valuemin="0"></canvas>
+        <div id="times"><span id="t0">0:00</span><span id="tinfo"></span><span id="t1">0:00</span></div>
+      </div>
+      <p id="relink" class="mut" hidden>Reconnect Spotify once in Settings to control it from here.</p>
+    </section>
+  </section>
+
+  <section id="p-songs" aria-label="Songs" hidden></section>
+  <section id="p-look" aria-label="Look" hidden></section>
+  <section id="p-set" aria-label="Settings" hidden></section>
+</main>
+
+<nav id="bar" aria-label="Pages" hidden>
+  <b id="brand">Licht Show</b>
+  <button data-page="show" aria-current="page">Show</button>
+  <button data-page="songs">Songs</button>
+  <button data-page="look">Look</button>
+  <button data-page="set">Settings</button>
+</nav>
+</body>
+</html>

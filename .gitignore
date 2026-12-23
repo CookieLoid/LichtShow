@@ -1,0 +1,11 @@
+# private: settings, keys and learned songs
+data/
+music/
+agent/pc-config.json
+agent/server.txt
+agent/spotify-analyse/
+
+agent/venv/
+venv/
+__pycache__/
+*.pyc
