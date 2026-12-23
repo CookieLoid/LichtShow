@@ -55,6 +55,8 @@ class Cue:
     tension: float = 0.0        # spanning in het hele nummer: groeit in een break al voor de echte opbouw
     arc: float = 1.0            # de grote energieboog van het nummer, over ongeveer vier maten
     held: float | None = None   # na een valse top: hoeveel tellen de show zich al inhoudt voor de echte drop
+    lean: float = 0.0           # waar het de komende halve minuut naartoe gaat, -1 (rustiger) .. 1 (een hoogtepunt); bij een gok dichter bij 0
+    omen: float | None = None   # op gehoor: hoe dichtbij een drop lijkt, 0..1
     dark: bool = False          # de muziek houdt de adem in, vlak voor de drop
     high: float = 0.0           # hoge tonen (hihats), 0..1
     pulse: bool = True          # is er echt een beat te horen?
@@ -232,6 +234,7 @@ class Show:
         self.li = self.li_t = self.vi = self.zi = 0.0
         self.sw_t, self.sw_c, self.sw_a, self.sw_k, self.sw_tick, self.sw_last = np.full(n, -99.0), np.zeros((n, 3)), np.ones(n), -9.0, None, []
         self.st_t = self.st_calm = self.st_k = self.st_p = 0.0
+        self.le = 0.0                                                          # waar het naartoe gaat, traag gevolgd
         self.st_part, self.st_dir, self.st_wide, self.st_v, self.st_w = None, 1, 0.8, 1.0, 0.8
         self.n = n
         self.fcol = np.zeros((n, 3))                                          # flits per lamp
@@ -601,7 +604,9 @@ class Show:
         self.g += float(np.clip(want - self.g, -dt / (0.15 + slow), dt / (0.3 + slow)))
         busy = min(1.0, 0.6 * cue.pace + 0.4 * self.lev + 0.5 * cue.tension)
         beat = 60 / max(cue.bpm, 40)
-        busy = min(1.0, max(0.0, busy + 0.15 * self.li))
+        # het licht weet al waar het nummer naartoe gaat: het verzamelt zich voor een hoogtepunt en neemt op tijd gas terug voor een rustig stuk
+        self.le += min(1.0, dt / 1.5) * ((cue.lean if cue.section in ("groove", "break") else 0.0) - self.le)
+        busy = min(1.0, max(0.0, busy + 0.15 * self.li + (0.22 if self.le > 0 else 0.12) * self.le))
         ease = (1 + 1.3 * self.softness(cue.heat) * (1 - 0.3 * max(0.0, self.li)) + 0.5 * max(0.0, -self.li)) / self.s["flow"]       # rustig genre: alles trager en geleidelijker
         per = next(k for k in (1, 2, 4, 8, 16) if k * beat >= (0.38 if busy > 0.7 else 0.45 if busy > 0.45 else 0.7) * (0.35 + 0.65 * ease))  # tellen tussen twee zwellingen
         tick = cue.beat // per
@@ -624,7 +629,7 @@ class Show:
             self.gt[i], self.gup[i], self.gdown[i] = t, up, r.uniform(0.4, 0.6) * (1 if busy > 0.35 else 1.6) * ease
             self.ghold[i] = max(0.25, (life - up) * r.uniform(0.6, 1.25))
             self.g_last = (self.g_last + [i])[-max(1, n // 3):] if n > 1 else []
-        deep = (0.72 + 0.28 * min(1.0, 1.3 * self.lev)) * (1 if cue.look is None else 0.75 + 0.25 * cue.arc)
+        deep = (1 + 0.2 * self.le) * (0.72 + 0.28 * min(1.0, 1.3 * self.lev)) * (1 if cue.look is None else 0.75 + 0.25 * cue.arc)
         return self.glow_now(t) * self.g * deep
 
     def stream(self, cue, n, glow):
@@ -636,6 +641,8 @@ class Show:
         quiet = cue.section == "break" and not cue.run       # in de echte opbouw nemen de flitsen het over
         self.st_calm = self.st_calm + dt if quiet else 0.0
         c = cue.climb if cue.climb is not None else float(np.clip((self.st_calm - 7) / 35, 0, 0.7))
+        if cue.climb is None and cue.omen is not None:      # hoe langer het al rustig is en hoe meer er op een drop wijst, hoe meer het rolt
+            c = min(c, 0.25 + cue.omen) if cue.omen < 0.45 else max(c, min(0.75, 0.9 * cue.omen))
         goal = float(np.clip(c / 0.15, 0, 1) * np.clip((cue.heat - GENTLE) / 0.1, 0, 1)) if quiet else 0.0
         self.st_k += float(np.clip(goal - self.st_k, -dt / 0.4, dt / 3))
         if self.st_k <= 0:

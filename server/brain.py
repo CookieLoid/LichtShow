@@ -19,7 +19,7 @@ class Brain:
         self.reset()
 
     def reset(self):
-        self.n, self.top, self.kick, self.since, self.run, self.out = 0, None, False, 0, 0, None
+        self.n, self.top, self.kick, self.since, self.run, self.out, self.x = 0, None, False, 0, 0, None, None
         self.past, self.flash, self.build, self.near, self.p, self.c = [], False, False, 0.0, [0.0, 0.0], [0, 0]
         self.real, self.held, self.more, self.spent, self.shut = False, 0, 0, False, 0
         self.calm, self.hard, self.on_at, self.parts = 0, 0, 0, 0       # hoe lang de vorige rust en het vorige harde stuk duurden, en hoeveel harde stukken er al waren
@@ -79,6 +79,7 @@ class Brain:
         x = self.look(F, own, per, clar, drive)
         if x is None or NET is None:
             return None
+        self.x = x
         h = np.clip((x - NET["m"]) / NET["s"], -4, 4)      # iets wat het nooit hoorde, mag het niet van slag brengen
         for i in (1, 2):
             h = np.einsum("...i,...ij->...j", h, NET[f"w{i}"]) + NET[f"b{i}"]

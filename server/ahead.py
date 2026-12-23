@@ -1,0 +1,128 @@
+"""Kijkt tot dertig seconden vooruit: waar gaat dit nummer naartoe?
+
+brain.py hoort wat er vlak voor de deur staat. Deze laag onthoudt het hele nummer tot nu toe. Klinkt het zoals eerder, dan volgt er meestal ook
+wat er toen volgde; en ook zonder herhaling zeggen de lengte van de vorige delen en wat langzaam stijgt of daalt veel over wat er komt.
+Twee keer per seconde schat een klein neuraal netwerk hoe hard en hoe krachtig de muziek over 2 tot 30 seconden is, en of er een drop,
+een climax of een rustig stuk aankomt. Het is een verwachting, geen zekerheid: hoe verder weg, hoe voorzichtiger het licht erop reageert."""
+import os
+
+import numpy as np
+
+FPS, ROW = 50, 25                       # een rij per halve seconde
+AT = (2, 4, 8, 16, 24, 30)              # zoveel seconden vooruit
+SOON = (8, 16, 30)
+OUT = [f"hard{h}" for h in AT] + [f"force{h}" for h in AT] + [f"{k}{h}" for k in ("drop", "rise", "fall") for h in SOON]
+WEIGH = {4: 0.2, 8: 0.3, 16: 0.3, 30: 0.2}  # hoe zwaar elke afstand telt in wat het licht al laat merken
+LONGEST = 1200                          # hoogstens tien minuten geheugen
+_f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ahead.npz")
+NET = {k: v.astype(np.float32) for k, v in np.load(_f).items()} if os.path.exists(_f) else None
+
+
+def course(F, force, n):
+    """Hoe krachtig elk moment klinkt tegenover de rest van het nummer, 0..1 per 0,1 s: volume en beukwerk samen."""
+    vol = np.convolve(F[:, 0], np.ones(2 * FPS) / (2 * FPS), "same")[::5][:n]
+    vol = np.minimum(vol / (np.percentile(vol, 96) + 1e-6), 1.1)
+    f = np.asarray(force, float)[:len(vol)]
+    e = np.clip(0.55 * vol + 0.45 * np.minimum(f / (np.percentile(f, 96) + 0.05), 1), 0, 1) if len(f) == len(vol) else np.clip(vol, 0, 1)
+    return np.convolve(e, np.ones(15) / 15, "same")
+
+
+def lean(change):
+    """-1..1: gaat het de komende halve minuut omhoog of omlaag? `change`: seconden vooruit -> verwachte verandering van de kracht."""
+    return float(np.clip(1.4 * sum(w * change(h) for h, w in WEIGH.items()), -1, 1))
+
+
+class Ahead:
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.H = np.zeros((LONGEST + 64, 11), np.float32)      # 9 banden, hoe hard volgens de regel, en volgens het brein
+        self.C = np.zeros((LONGEST + 65, 11), np.float32)
+        self.n, self.top, self.parts, self.hard, self.since, self.out, self.old = 0, np.full(9, 1e-3), [], False, 0, None, 0
+
+    def add(self, rows, raw, hard):
+        """`rows`: de laatste halve seconde aan kenmerken."""
+        if self.n >= LONGEST + 64:                              # een dj-set: het oudste vergeten
+            self.H[:LONGEST] = self.H[64:].copy()
+            self.n = LONGEST
+            self.C[1:self.n + 1] = np.cumsum(self.H[:self.n], 0)
+        v = np.concatenate([rows[:, :5].mean(0), np.minimum(rows[:, 5:9], 3).mean(0)])
+        self.top = np.maximum(self.top * 0.9995, np.maximum(v, self.top + 0.25 * np.maximum(v - self.top, 0)))
+        self.H[self.n] = np.r_[v, raw, hard]
+        self.C[self.n + 1] = self.C[self.n] + self.H[self.n]
+        self.n += 1
+        self.old += 1
+        on = 0.5 * (raw + hard) >= 0.5
+        self.since += 1
+        if on != self.hard and self.since >= (6 if on else 4):  # een deel duurt minstens twee tot drie seconden
+            self.parts = self.parts[-7:] + [self.since]
+            self.hard, self.since = on, 0
+
+    def mean(self, a, b):
+        a, b = max(0, a), max(1, b)
+        return (self.C[b] - self.C[a]) / max(1, b - a)
+
+    def recall(self, q, Z, S):
+        """Waar klonk de voorbije q rijen al eens zo, en wat volgde er toen? Per horizon: hoe hard, hoe luid, en hoeveel bewijs."""
+        n, m = self.n, len(AT)
+        e = n - 12 - q                                          # een vorige keer moet minstens zes seconden terug liggen
+        if e < 4:
+            return np.concatenate([np.full(2 * m, 0.5), np.zeros(m), [1.0]])
+        ends = np.arange(q, n - 12)
+        k = q // 4                                              # in vier stukken vergelijken: ook de volgorde telt
+        B = (S[k:] - S[:-k]) / k
+        d = sum(np.abs(B[q - (i + 1) * k:q - (i + 1) * k + e] - B[n - (i + 1) * k]).mean(1) for i in range(4)) / 4
+        w = np.exp(-(d - d.min()) / 0.03) * np.exp(-d / 0.12)
+        hard = self.H[:n, 9:11].mean(1)
+        o = np.zeros((m, 3))
+        for i, h in enumerate(AT):
+            v = w[:max(0, n - q - 2 * h)]                       # wat toen volgde, moet al te horen geweest zijn
+            a = q + 2 * h
+            s = float(v.sum())
+            o[i] = (float(v @ hard[a:a + len(v)]) + 0.005) / (s + 0.01), (float(v @ Z[a:a + len(v), 0]) + 0.005) / (s + 0.01), min(s, 3.0)
+        return np.concatenate([o[:, 0], o[:, 1], np.log1p(o[:, 2]), [d.min()]])
+
+    def look(self, per, seen, say):
+        """Alle kenmerken van dit moment. `per`: beelden per tel, `seen`: kenmerken van brain.py, `say`: drive, club en hoe energiek het klinkt."""
+        n = self.n
+        t = self.top[:9]
+        now = self.mean(n - 16, n)
+        x = [np.log(now[:9] / t + 0.03)]
+        for q in (4, 32, 64, 128, n):                           # 2, 16, 32, 64 s en alles, tegenover de laatste 8 s
+            m = self.mean(n - q, n)
+            x.append(np.r_[np.log((m[:9] + 0.03 * t) / (now[:9] + 0.03 * t)), m[9:11]])
+        for q in (16, 32, 60):                                  # wat stijgt of daalt er langzaam?
+            a, b, c = self.mean(n - q, n - 2 * q // 3), self.mean(n - 2 * q // 3, n - q // 3), self.mean(n - q // 3, n)
+            x.append(np.r_[(c - a)[[0, 1, 3, 4, 7, 8]] / t[[0, 1, 3, 4, 7, 8]], np.minimum(b - a, c - b)[[0, 4, 7]] / t[[0, 4, 7]]])
+        beat = 2 * per / FPS
+        p = [q / beat for q in self.parts[-4:]]
+        p = [0.0] * (4 - len(p)) + p
+        s = self.since / beat
+        x.append(np.r_[np.log1p(p), np.log1p(s), self.hard, min(len(self.parts), 8) / 4, np.log1p(self.old), s / (p[-2] + 8) if p[-2] else 0.0,
+                       [f(2 * np.pi * s / k) for k in (16, 32, 64) for f in (np.sin, np.cos)]])
+        Z = self.H[:n, :9] / self.top
+        S = np.concatenate([np.zeros((1, 9), np.float32), np.cumsum(Z, 0)])
+        x += [self.recall(16, Z, S), self.recall(32, Z, S), seen, say]
+        return np.concatenate(x).astype(np.float32)
+
+    def step(self, rows, per, seen, say, raw, hard):
+        self.add(rows, raw, hard)
+        if NET is None or self.n < 12:
+            return None
+        h = np.clip((self.look(per, seen, say) - NET["m"]) / NET["s"], -4, 4)
+        for i in (1, 2):
+            h = np.einsum("...i,...ij->...j", h, NET[f"w{i}"]) + NET[f"b{i}"]
+            h = np.maximum(h, 0.1 * h)
+        y = np.einsum("ni,nij->nj", h, NET["w3"]) + NET["b3"]
+        self.out = dict(zip(OUT, (1 / (1 + np.exp(-np.clip(y, -30, 30)))).mean(0).astype(float)))
+        return self.out
+
+    def lean(self):
+        """Een gok telt vanzelf minder: hoe onzekerder het net, hoe dichter de verwachte verandering bij nul ligt."""
+        return lean(lambda h: 2 * self.out[f"force{h}"] - 1) if self.out else 0.0
+
+    def omen(self):
+        """0..1: hoe dichtbij een drop lijkt, al van een halve minuut ver. None zolang er nog te weinig te horen was."""
+        o = self.out
+        return float(0.35 * o["drop30"] + 0.35 * o["drop16"] + 0.3 * o["drop8"]) if o else None

@@ -5,6 +5,7 @@ import numpy as np
 
 from hits import Ear
 from journey import Trail
+import ahead
 import brain
 import klap
 
@@ -913,6 +914,7 @@ class Live:
         self.style, self.drive, self.soft_t = 0.0, 0.0, 0.0  # stijl van het nummer (traag) en hoe hard het nu gaat (snel)
         self.floor = 0.0        # kiest de gebruiker 'Club', dan worden drops altijd gezocht
         self.ear = Ear()        # snelle slagen en roffels
+        self.ahead = ahead.Ahead()  # en waar het nummer de komende halve minuut naartoe gaat
         self.brain = brain.Brain()  # wat er waarschijnlijk komt, geleerd uit hele nummers
         self.raw, self.raw_n, self.on, self.off_n = 0.0, 0, False, 0  # hoe hard volgens de vaste regel, en het oordeel van regel en brein samen
         self.trail = Trail()    # het verloop van het nummer tot nu toe
@@ -979,6 +981,7 @@ class Live:
             if self.fast:
                 self.extra += self.count_at(self.time_of(self.count))[0] // 16 * 16 // 2
             self.fast, self.fast_n, self.proof = False, 0, 0
+            self.ahead.reset()
         self.brain.reset()
         self.trial, self.hard0, self.tension, self.calm0, self.gone = None, None, 0.0, None, None
         if self.section in ("break", "build"):
@@ -1008,6 +1011,8 @@ class Live:
             self.low = max(float(np.percentile(np.maximum(r[:, 1], r[:, 2]), 92)), self.low * 0.997, LOW)
             self.hit = max(float(np.percentile(r[:, 5] + r[:, 6], 98)), self.hit * 0.997, HIT)
             self._retempo(k, idx)
+        if idx % 25 == 24 and self.brain.x is not None:
+            self.ahead.step(F[k - 24:k + 1], self.period, self.brain.x, (self.drive, self.club, self.heavy), self.raw, self.brain.out["hard"])
         if idx % 5 == 0:
             self._pace(k)
             was = self.section
