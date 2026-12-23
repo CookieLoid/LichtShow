@@ -8,33 +8,39 @@ home does the work. You control it from a web page on your PC, tablet or phone.
 **Flashing light:** quick flashes can trigger a seizure in people with photosensitive epilepsy. The setup guide asks about it, and you can
 switch all flashing off at any time. See [Flashing light](#flashing-light).
 
+## Install
+
+**Windows:** download [install-lichtshow.bat](https://raw.githubusercontent.com/CookieLoid/LichtShow/main/install-lichtshow.bat) (right-click the link and choose *Save link as*; a normal click only shows the text) and double-click it. It does the rest and opens the page.
+
+**NAS or server:** with Docker, `docker compose up -d --build`. See [On a server with Docker](#on-a-server-with-docker).
+
+On your own PC is the easiest. On a server the show is always ready, also when your PC is off.
+
 ## What you need
 
 - A Philips Hue Bridge and at least one colour light. One entertainment area holds up to 10 lights: that is a limit of Philips for the fast stream the show needs, not of this app.
 - A Windows 10 or 11 PC, or a computer that stays on and runs Docker, such as a NAS, a mini PC or a Raspberry Pi 4 or newer.
 - Music: from your PC, from Spotify, or simply playing in the room.
 
-## Install
-
-There are two ways. On your own PC is the easiest; on a server the show is always ready, also when your PC is off.
+## More about installing
 
 ### On your Windows PC
 
-1. On the GitHub page, choose **Code > Download ZIP** and unpack it.
-2. Double-click `start-windows.bat`. If Windows warns about an unknown publisher, choose *More info > Run anyway*.
-
-It installs what it needs in the folder itself (and asks first if Python is missing), starts the app and the program that hears your PC's sound, and
-opens the page in your browser. Keep the window open while you use it; closing it stops the show.
-
-You can also paste this in PowerShell, which puts the app in a folder called `Licht Show` in your user folder:
+Prefer one line? Paste this in PowerShell; it does exactly the same:
 
 ```powershell
-irm https://raw.githubusercontent.com/CookieLoid/LichtShow/main/start-windows.ps1 -OutFile "$env:TEMP\start-windows.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\start-windows.ps1"
+irm https://raw.githubusercontent.com/CookieLoid/LichtShow/main/install-lichtshow.ps1 | iex
 ```
 
-- **With your phone too:** `start-windows.bat -Phone`. Without it, only this PC can open the page.
-- **Update:** `start-windows.bat -Update`. Your settings and songs stay.
-- **Remove:** delete the folder. Settings, keys and learned songs are in `data` inside it.
+- **What it does:** it downloads this project into a folder called `Licht Show` in your user folder (about 200 MB with its components), makes shortcuts in the Start menu and on your desktop, and asks whether to start with Windows. If Python is missing, it asks before installing it. It needs no administrator rights.
+- **Windows warns about the file.** That is because it isn't signed: a certificate costs money every year, and this is a hobby project. In the blue window choose *More info > Run anyway*; in "Open file", choose *Run*. Your browser may ask whether to keep the file. The warning says nothing about what is in the file, so look for yourself: both [the small file](install-lichtshow.bat) and [the installer it fetches](install-lichtshow.ps1) are readable text. If Smart App Control blocks the file without a choice, you can try the PowerShell line; Smart App Control may still stop parts of the app.
+- **Use:** start *Licht Show* from the Start menu and keep its window open; closing it stops the show. *Licht Show with phone or tablet* also lets other devices on your network open the page; without it, only this PC can.
+- **Update:** *Update Licht Show* in the Start menu. Your settings and learned songs stay. If the download fails, the version you have keeps working.
+- **Remove:** *Uninstall Licht Show* in the Start menu. It asks whether your settings and learned songs go too.
+- **Start with Windows** off again: Windows Settings > Apps > Startup.
+- **Problems?** Look in the `log` folder inside `Licht Show`. If port 8443 is taken, the app says so and uses 8543 for that time; `start-windows.bat -Port 9443` chooses another.
+
+Rather not install anything? Choose **Code > Download ZIP** on GitHub, unpack it and double-click `start-windows.bat`. Everything then stays in that folder, and `start-windows.bat -Update` updates it.
 
 ### On a server with Docker
 

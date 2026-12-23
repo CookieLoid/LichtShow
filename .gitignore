@@ -7,5 +7,10 @@ agent/spotify-analyse/
 
 agent/venv/
 venv/
+venv-*/
+log/
+/new/
+/swap/
+/trash/
 __pycache__/
 *.pyc
