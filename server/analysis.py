@@ -6,6 +6,7 @@ import numpy as np
 from hits import Ear
 from journey import Trail
 import brain
+import tease
 import klap
 
 SR, HOP, WIN, FPS = 22050, 441, 1024, 50
@@ -384,7 +385,8 @@ def analyse_track(F):
 
 def hard_starts(F, p, drops):
     """Drops waarbij de bas vooraf niet wegviel: na een lang rustig stuk slaat de muziek plots en blijvend hard toe."""
-    x, per = drive_curve(F), p / FPS
+    per = p / FPS
+    x = full(F, drive_curve(F), per)
     on, out = x >= 0.5, []
     vol, kick = smooth(F[:, 0], FPS), np.percentile(F[:, 5], 95)
     for i in range(1, len(on)):
@@ -400,7 +402,52 @@ def hard_starts(F, p, drops):
         top = vol[k + FPS:k + 5 * FPS].mean()
         hit = [q for q in w if F[q, 5] > 0.5 * kick and F[q:q + FPS, 0].mean() > 0.75 * top]
         out.append((hit[0] if hit else k) / FPS)
+    return out + [d for d in first_power(F, on, per) if all(abs(d - q) >= 16 * per for q in [*drops, *out])]
+
+
+def first_power(F, on, per):
+    """Waar een nummer na een lange kalme aanloop voor het eerst op volle kracht gaat. Er mag al een beat lopen: wat telt, is dat volume en
+    bas daar samen opspringen naar een peil dat er al die tijd niet was, en er blijven. `on`: hard of niet, per 0,1 s."""
+    beat, n = 10 * per, len(on)
+    v, b = (smooth(F[:, q], int(4 * per * FPS))[::5][:n] for q in (0, 1))
+    c = np.cumsum(np.stack([np.r_[0, F[::5, 0][:n]], np.r_[0, F[::5, 1][:n]], np.r_[0, on.astype(float)]]), 1)
+    mean = lambda i, j: (c[:, j] - c[:, i]) / (j - i)
+    out, best = [], None
+    for i in range(int(64 * beat), n - int(96 * beat)):
+        after, now, was = mean(i + 10, i + int(64 * beat)), mean(i + 5, i + int(8 * beat)), mean(i - int(8 * beat), i - 5)
+        old = slice(max(0, i - int(160 * beat)), i - int(2 * beat))
+        ok = after[2] > 0.85 and now[0] > 1.35 * was[0] and now[1] > 1.35 * was[1] \
+            and np.percentile(v[old], 90) < 0.82 * after[0] and np.percentile(b[old], 90) < 0.87 * after[1]
+        if ok and (best is None or now[0] / was[0] > best[0]):
+            best = (now[0] / was[0], i, after[0])
+        elif best and i - best[1] > 16 * beat:
+            (_, i, top), best = best, None
+            w, kick = range(max(0, 5 * i - FPS), 5 * i + FPS), np.percentile(F[:, 5], 95)
+            hit = [q for q in w if F[q, 5] > 0.5 * kick and F[q:q + FPS, 0].mean() > 0.85 * top]
+            out.append((hit[0] if hit else 5 * i) / FPS)
     return out
+
+
+def full(F, drive, per):
+    """Even luid en evenveel bas als in de harde delen, en de kick slaat ook in: dat is hard, ook al steken de losse slagen in een dichte mix
+    of boven een doorlopende bas minder uit."""
+    out, n = np.array(drive, float), len(drive)
+    hard = out >= 0.5
+    if hard.sum() < 100:
+        return out
+    k = np.lib.stride_tricks.sliding_window_view(np.pad(F[:, 5], (FPS, FPS - 1)), 2 * FPS)[::5][:n]
+    lines = [smooth(F[:, 0], FPS)[::5][:n], smooth(F[:, 1], FPS)[::5][:n], np.sort(k, 1)[:, -5]]
+    on = np.all([x > q * np.median(x[hard]) for x, q in zip(lines, (0.88, 0.85, 0.5))], 0) & ~hard
+    i = 0
+    while i < n:
+        j = i
+        while j < n and on[j] == on[i]:
+            j += 1
+        if on[i] and (j - i > 40 * per or 0 < i and j < n and hard[i - 1] and hard[j]):
+            out[i:j] = 0.6
+        i = j
+    return out
+
 
 
 def align_view(F):
@@ -672,7 +719,7 @@ def settle(F, a, drive):
     """Een kort hard eilandje in een rustig stuk telt alleen als er ook bas onder zit. Anders is het een stem of een roffel
     die even opspringt: daar hoort het licht niet voor te gaan flitsen."""
     per = 60 / a["bpm"]
-    drive = edges(F, drive, per)
+    drive = edges(F, full(np.asarray(F), drive, per), per)
     out = np.array(drive, float)
     b, on, n, i = bass_line(F, drive), drive >= 0.5, len(drive), 0
     while i < n:
@@ -915,6 +962,7 @@ class Live:
         self.ear = Ear()        # snelle slagen en roffels
         self.brain = brain.Brain()  # wat er waarschijnlijk komt, geleerd uit hele nummers
         self.raw, self.raw_n, self.on, self.off_n = 0.0, 0, False, 0  # hoe hard volgens de vaste regel, en het oordeel van regel en brein samen
+        self.climb = tease.Climb()  # een gestage klim van ruis of filter, ook zonder dat er slagen bij komen
         self.trail = Trail()    # het verloop van het nummer tot nu toe
         self.hard0 = None       # tel waarop het voor het laatst weer hard werd: daar begint een blok van 8 en 16 tellen
         self.big = True         # had de laatste drop een echte opbouw?
@@ -973,13 +1021,14 @@ class Live:
         """Er begon een nieuw nummer, `since` seconden geleden (new), of er werd gespoeld: dan blijft het tempo gelden. De stijl en hoe luid alles klinkt blijven, maar een rustige intro
         is geen break van het vorige nummer: ze begint van nul en is pas een opbouw als ze zelf oploopt."""
         self.born = max(0, self.count - int(since * FPS))
-        self.intro = True
+        self.intro, self.hard_t = True, None        # hoe hard het vorige nummer nog ging, zegt niets over dit begin
         if new:                 # het tempo van het vorige nummer zegt niets over dit nummer
             self.clar, self.pending, self.shift, self.tries, self.sure, self.shown, self.firm = 0.0, 0, 0, [], False, None, 0
             if self.fast:
                 self.extra += self.count_at(self.time_of(self.count))[0] // 16 * 16 // 2
             self.fast, self.fast_n, self.proof = False, 0, 0
         self.brain.reset()
+        self.climb.reset()
         self.trial, self.hard0, self.tension, self.calm0, self.gone = None, None, 0.0, None, None
         if self.section in ("break", "build"):
             self.section, self.soft, self.low_since = "break", True, self.time_of(self.born)
@@ -1152,7 +1201,7 @@ class Live:
         elif t - self.soft_t > 0.6:
             self.raw = min(lang, 0.3)
         self._weigh(k)
-        now = float(middle(F[max(0, k - 99):k + 1], min(k, 99), 99, (self.bref, ref))[0]) if self.drive < 0.5 else 0.0
+        now = float(middle(F[max(0, k - 99):k + 1], min(k, 99), 99, (self.bref, ref))[0]) if self.drive < 0.5 and not self.intro else 0.0      # een intro is nog nergens zachter dan
         self.mid += (0.08 if now > self.mid else 0.04 if self.drive < 0.5 else 0.3) * (now - self.mid)
         self.seen += self.drive > 0.6
         if F[max(0, k - FPS):k + 1, 0].max() < 8e-4:  # stilte: volgend nummer begint opnieuw
@@ -1188,9 +1237,10 @@ class Live:
 
     def _swap(self, t):
         """Rustig of opbouw? Een opbouw telt alleen zolang er echt een drop lijkt te komen."""
-        if self.section == "break" and self.brain.build:
+        rise = self.brain.build or self.climb.run > 0 or self.climb.held is not None
+        if self.section == "break" and rise:
             self.section, self.sec_t = "build", t
-        elif self.section == "build" and not self.brain.build:
+        elif self.section == "build" and not rise:
             self.section, self.sec_t = "break", t
         if t - self.calm_t > 20:  # al lang rustig: wellicht is dit gewoon een rustig nummer
             self.style = max(self.style * 0.994, min(self.style, 0.35))
@@ -1255,6 +1305,9 @@ class Live:
 
     def _sections(self, k, t):
         self._drive(k, t)
+        self.climb.step(self._own(k, 30), self.period / FPS, self.drive < 0.5 and self.section != "drop")
+        if not self.flash:
+            self.climb.lit = 0.0        # er flitste nog niets, dus er is ook niets om na de top in te houden
         self.hard_t = (self.hard_t or t) if self.drive >= 0.6 else None
         if self.hard_t and self.on and self.brain.out and self.brain.out["hard"] > 0.7:
             self.style = max(self.style, 0.5)       # het beukt: niet eerst een halve minuut bewijs verzamelen dat dit een clubnummer is
@@ -1313,7 +1366,7 @@ class Live:
                 self.section, self.low_since = "groove", None
             elif dur > 10 and self._kicking(k, t):
                 self.section, self.low_since = "groove", None  # de kick loopt gewoon door: geen break of opbouw
-            elif dur > 40:
+            elif dur > 40 and not self.climb.on and self.climb.held is None:
                 self.section, self.low_since = "groove", None
                 self.club *= 0.5
             else:
@@ -1324,7 +1377,7 @@ class Live:
             dur, self.rest = self.rest, 0.0
             self.low_since, self.tension, self.calm0 = None, max(self.brain.omen()[5], 0.3), None
             return self._hit(k, t, max(self.last_kick, t - 0.6), self.brain.omen()[4] > 0.4, dur, True)
-        elif self.section == "groove" and self.brain.flash and self.brain.p[0] > 0.46 and self.drive < 0.4 and t - self.calm_t > 0.8:
+        elif self.section == "groove" and (self.brain.flash and self.brain.p[0] > 0.46 or self.climb.flash and not self.intro) and self.drive < 0.4 and t - self.calm_t > 0.8:
             self.section, self.sec_t, self.high0, self.soft, self.low_since = "build", t, hi, True, self.calm_t      # er komt duidelijk iets aan, ook al loopt de kick door
             self.tension, self.calm0 = 0.0, None
         elif sm < 0.4 * ref and not (self._kicking(k, t)):
@@ -1358,6 +1411,12 @@ class Live:
         same = (X * w).sum(0) / (w.sum(0) + 1e-6)            # zelfde plaats in de maat
         beat = same.reshape(4, 4, 4).mean(0)                 # zelfde plaats in de beat
         return 0.8 * same + 0.2 * np.tile(beat, (4, 1))
+
+    @property
+    def flash(self):
+        """Mag het licht flitsen in deze opbouw? Na een valse top niet, tot de echte drop."""
+        sure = self.climb.flash and not self.intro      # in een intro klinkt een beetje meer al snel als een klim: dan groeit enkel de gloed
+        return (self.brain.flash or sure) and self.climb.held is None
 
     def change(self):
         return tonal_change(self.F)
