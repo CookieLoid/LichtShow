@@ -8,12 +8,17 @@ import tempfile
 import threading
 import unittest
 import zipfile
+import zlib
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 START = """param([switch]$Prepare, [string]$Base, [switch]$NoBrowser)
-if ($Prepare) { if (Test-Path "$PSScriptRoot\\stuk") { throw 'This version does not work on this PC.' }; New-Item -ItemType Directory -Force "$Base\\venv-VERSIE" | Out-Null; return "$Base\\venv-VERSIE" }
+if ($Prepare) { if (Test-Path "$PSScriptRoot\\stuk") { throw 'This version does not work on this PC.' }; New-Item -ItemType Directory -Force "$Base\\venv-NUMMER" | Out-Null; return "$Base\\venv-NUMMER" }
 Write-Host 'GESTART VERSIE'
 """
+
+
+def nummer(versie):
+    return "%08x" % zlib.crc32(versie.encode())
 
 
 def lees(naam):
@@ -62,7 +67,7 @@ class Installeren(unittest.TestCase):
         b = io.BytesIO()
         with zipfile.ZipFile(b, "w") as z:
             for n, d in {"server/app.py": versie, "server/requirements-windows.txt": "", "server/static/icon.ico": "", "agent/pc.py": "", "README.md": versie,
-                         "start-windows.ps1": START.replace("VERSIE", versie), "install-lichtshow.ps1": self.web["/install-lichtshow.ps1"], **({"stuk": ""} if stuk else {})}.items():
+                         "start-windows.ps1": START.replace("VERSIE", versie).replace("NUMMER", nummer(versie)), "install-lichtshow.ps1": self.web["/install-lichtshow.ps1"], **({"stuk": ""} if stuk else {})}.items():
                 z.writestr("LichtShow-main/" + n, d)
         self.web["/main.zip"] = b.getvalue()
 
@@ -96,6 +101,34 @@ class Installeren(unittest.TestCase):
         """Geen half werk achtergebleven."""
         self.assertFalse({"new", "swap", "trash"} & set(os.listdir(self.map)))
 
+    def test_map_met_andere_bestanden(self):
+        """Een map die niet van Licht Show is, blijft tot op het laatste bestand zoals hij was: ook bij verwijderen."""
+        mijn = ("docs/scriptie.txt", "tests/mijn.py", "venv/x.txt", "venv-other/x.txt", "new/x.txt", "swap/x.txt", "trash/x.txt", "server/x.txt", "README.md", "LICENSE")
+        for n in mijn:
+            os.makedirs(os.path.dirname(os.path.join(self.map, n)), exist_ok=True)
+            with open(os.path.join(self.map, n), "w") as f:
+                f.write("van mij")
+        alles = sorted(os.listdir(self.map))
+        los = self.pad("temp", "los.ps1")
+        with open(los, "wb") as f:
+            f.write(lees("install-lichtshow.ps1"))
+        for args, zin in (((), "already has other files"), (("-Uninstall",), "There is no Licht Show")):
+            self.assertIn(zin, " ".join(self.draai("-Dir", self.map, *args, antwoord="y\ny\n", bestand=los).split()))
+            self.assertEqual(sorted(os.listdir(self.map)), alles)
+            self.bewaard(*mijn)
+
+    def test_eigen_venv_blijft(self):
+        self.draai(antwoord="n\n")
+        os.mkdir(os.path.join(self.map, "venv-other"))
+        self.draai(antwoord="n\n")
+        self.assertIn("venv-other", os.listdir(self.map))
+        self.draai("-Uninstall", antwoord="y\ny\n", bestand=os.path.join(self.map, "install-lichtshow.ps1"))
+        self.assertEqual(os.listdir(self.map), ["venv-other"])
+
+    def test_vierkante_haken(self):
+        self.assertIn("square brackets", " ".join(self.draai(LICHTSHOW_DIR=self.pad("[apps]")).split()))
+        self.assertFalse(os.path.exists(self.pad("[apps]")))
+
     def test_installeren_bijwerken_verwijderen(self):
         o = self.draai(antwoord="y\n")
         self.assertIn("GESTART een", o)
@@ -111,14 +144,14 @@ class Installeren(unittest.TestCase):
         self.assertIn("GESTART twee", o)
         self.assertEqual(self.versie(), "twee")
         self.assertEqual(os.listdir(self.pad("bureau")), [])                        # een weggegooide snelkoppeling komt niet terug
-        self.assertEqual([m for m in os.listdir(self.map) if m.startswith("venv")], ["venv-twee"])
+        self.assertEqual([m for m in os.listdir(self.map) if m.startswith("venv")], ["venv-" + nummer("twee")])
         self.bewaard()
         self.schoon()
         weg = os.path.join(self.map, "install-lichtshow.ps1")
         self.assertIn("Nothing was removed", self.draai("-Uninstall", bestand=weg, antwoord="n\n"))
         self.assertEqual(self.versie(), "twee")
         self.draai("-Uninstall", bestand=weg, antwoord="y\nn\n")
-        self.assertEqual(sorted(os.listdir(self.map)), ["data", "eigen.txt"])
+        self.assertEqual(sorted(os.listdir(self.map)), [".licht-show", "data", "eigen.txt"])
         self.bewaard("data/config.json", "eigen.txt")
         self.assertEqual((os.listdir(self.pad("menu")), os.listdir(self.pad("start"))), ([], []))
         self.draai(antwoord="n\n")                                                  # opnieuw installeren vindt de instellingen terug
@@ -139,7 +172,7 @@ class Installeren(unittest.TestCase):
             self.assertIn(melding, o)
             self.assertIn("still works", " ".join(o.split()))
             self.assertEqual(self.versie(), "een")
-            self.assertTrue(os.path.isdir(os.path.join(self.map, "venv-een")))
+            self.assertTrue(os.path.isdir(os.path.join(self.map, "venv-" + nummer("een"))))
             self.bewaard()
             self.schoon()
 

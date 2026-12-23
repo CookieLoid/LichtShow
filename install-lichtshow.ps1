@@ -24,6 +24,18 @@ function Remove-Folder([string]$path) {
     if (Test-Path -LiteralPath $path) { Invoke-Retry { Remove-Item -LiteralPath $path -Recurse -Force } }
 }
 
+function Test-Ours {          # is there a Licht Show in this folder, or what an earlier install or uninstall left of it?
+    if (Test-Path -LiteralPath $mark) { return $true }
+    foreach ($place in $root, $swap) {
+        if ((Test-Path -LiteralPath "$place\server\app.py") -and ((Test-Path -LiteralPath "$place\start-windows.ps1") -or (Test-Path -LiteralPath "$place\agent\pc.py"))) { return $true }
+    }
+    return $false
+}
+
+function Get-Venvs {          # only the ones the app makes itself: "venv" and "venv-" with eight signs
+    @(Get-ChildItem -LiteralPath $root -Directory -Filter 'venv*' | Where-Object { $_.Name -match '^venv(-[0-9a-f]{8})?$' })
+}
+
 function Stop-App {
     $mine = @(Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith("$root\venv", 'OrdinalIgnoreCase') })
     if (-not $mine) { return }
@@ -116,6 +128,7 @@ function Add-Shortcuts {
 }
 
 function Remove-App {
+    if (-not (Test-Ours)) { throw "There is no Licht Show in $root. Nothing was removed." }
     if ((Read-Host "Remove Licht Show from $root`? (y/n)") -notmatch '^\s*[yjo]') { Write-Host 'Nothing was removed.'; return }
     $data = Join-Path $root 'data'
     $all = (Test-Path -LiteralPath $data) -and (Read-Host 'Also delete your settings, the connection to your lights and all learned songs? This cannot be undone. (y/n)') -match '^\s*[yjo]'
@@ -126,7 +139,8 @@ function Remove-App {
     $names = 'server', 'agent', 'docs', 'spicetify', 'tests', '.dockerignore', '.gitattributes', '.gitignore', 'docker-compose.yml', 'Dockerfile', 'LICENSE', 'README.md',
         'start-windows.bat', 'start-windows.ps1', 'install-lichtshow.bat', 'install-lichtshow.ps1', 'new', 'swap', 'trash', 'log'
     if ($all) { $names += 'data' }
-    $names += @(Get-ChildItem -LiteralPath $root -Directory -Filter 'venv*' | ForEach-Object Name)
+    if ($all -or -not (Test-Path -LiteralPath $data)) { $names += Split-Path $mark -Leaf }
+    $names += @(Get-Venvs | ForEach-Object Name)
     foreach ($name in $names) { Remove-Folder (Join-Path $root $name) }
     if (-not (Get-ChildItem -LiteralPath $root -Force)) { Invoke-Retry { Remove-Item -LiteralPath $root } }
     Write-Host "`nLicht Show is removed."
@@ -138,15 +152,20 @@ function Install-LichtShow {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    if ($Dir -match '[\[\]]') { throw "The name of the folder cannot have square brackets: $Dir. Choose another folder." }
     $root = [IO.Path]::GetFullPath($Dir).TrimEnd('\')
     $menu = Join-Path (Use-Default $env:LICHTSHOW_STARTMENU ([Environment]::GetFolderPath('Programs'))) 'Licht Show'
     $desktop = Use-Default $env:LICHTSHOW_DESKTOP ([Environment]::GetFolderPath('Desktop'))
     $startup = Use-Default $env:LICHTSHOW_STARTUP ([Environment]::GetFolderPath('Startup'))
-    $new = "$root\new"; $swap = "$root\swap"; $trash = "$root\trash"; $log = "$root\log"
+    $new = "$root\new"; $swap = "$root\swap"; $trash = "$root\trash"; $log = "$root\log"; $mark = "$root\.licht-show"
     if (Test-Path -LiteralPath "$root\.git") { throw "$root is a git folder: update it with git pull." }
     if ($Uninstall) { Remove-App; return }
 
+    if (-not (Test-Ours) -and (Test-Path -LiteralPath $root) -and (Get-ChildItem -LiteralPath $root -Force | Select-Object -First 1)) {
+        throw "$root already has other files in it, and installing here could replace them. Nothing was changed. Choose an empty or a new folder, for example $root\Licht Show"
+    }
     New-Item -ItemType Directory -Force $log | Out-Null
+    [IO.File]::WriteAllText($mark, "This folder belongs to Licht Show. The installer looks for this file before it changes anything here.")
     try { $busy = [IO.File]::Open("$log\install.lock", 'OpenOrCreate', 'ReadWrite', 'None') } catch { throw 'The installer is already running in another window.' }
     try {
         Start-Transcript "$log\install.txt" -Force | Out-Null
@@ -158,7 +177,7 @@ function Install-LichtShow {
             $venv = & (Join-Path $app 'start-windows.ps1') -Prepare -Base $root
             Stop-App
             Install-Version $app
-            foreach ($old in Get-ChildItem -LiteralPath $root -Directory -Filter 'venv*') { if ($old.FullName -ne $venv) { try { Remove-Folder $old.FullName } catch {} } }
+            foreach ($old in Get-Venvs) { if ($old.FullName -ne $venv) { try { Remove-Folder $old.FullName } catch {} } }
             if (-not $AppOnly) { try { Add-Shortcuts } catch { Write-Host "The shortcuts could not be made ($($_.Exception.Message)) Start the app with $root\start-windows.bat" } }
             Write-Host "`nLicht Show is $(if ($had) { 'up to date' } else { 'installed' })."
         } catch {
