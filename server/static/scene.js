@@ -156,17 +156,21 @@ export class Scene {
   }
 
   // --- LED wall: one picture across the stage ------------------------------------
-  wall(g, w, top, low, s, small) {        // square panels full of LEDs, big enough to see every single one
-    const k = g.getTransform().a || 1, pad = small ? w * .03 : Math.max(w * .115, 92 * s), H = low - top, dot = Math.max(2, Math.round(H * k / (small ? 22 : 36))), rows = Math.max(12, Math.floor(H * k / dot)), cols = Math.max(20, Math.floor((w - pad * 2) * k / dot)), W = cols * dot / k, hh = rows * dot / k, x0 = Math.round((w - W) / 2 * k) / k, y0 = Math.round((low - hh) * k) / k;
+  wall(g, w, top, low, s, small, box) {   // square panels full of LEDs, big enough to see every single one; box: only this part of the picture, shown by tile()
+    const k = g.getTransform().a || 1, pad = small ? w * .03 : Math.max(w * .115, 92 * s), H = box ? box.h : low - top, dot = Math.max(2, Math.round(H * k / (small ? 22 : 36))), up = box ? Math.ceil : Math.floor, rows = Math.max(12, up(H * k / dot)), cols = Math.max(20, up((box ? box.w : w - pad * 2) * k / dot)), W = cols * dot / k, hh = rows * dot / k, x0 = Math.round((box ? box.x : (w - W) / 2) * k) / k, y0 = Math.round((box ? box.y : low - hh) * k) / k;
     if (!this.led || this.led.width !== cols || this.led.height !== rows || this.dots !== dot) this.panels(cols, rows, dot);
     if (!(this.t - this.drawn < .03 && this.drawn <= this.t)) { this.drawn = this.t; this.paint(); }                       // 30 pictures a second are plenty here
     const o = this.og;
     o.globalCompositeOperation = "source-over"; o.clearRect(0, 0, 64, 32); o.drawImage(this.led, 10, 7, 44, 18);
     o.globalCompositeOperation = "destination-in"; o.drawImage(this.edge, 0, 0);
-    g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = .4; g.imageSmoothingEnabled = true; g.drawImage(this.out, x0 - W * .23, y0 - hh * .39, W * 1.46, hh * 1.78); g.restore();
+    g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = box ? box.glow : .4; g.imageSmoothingEnabled = true; g.drawImage(this.out, x0 - W * .23, y0 - hh * .39, W * 1.46, hh * 1.78); g.restore(); Object.assign(this, {wx: x0, ww: W, wy: y0, wh: hh}); if (box) return;
     g.fillStyle = "#04050a"; g.fillRect(x0 - 4, y0 - 4, W + 8, hh + 6); g.strokeStyle = "#2c3347"; g.lineWidth = 1.2; g.strokeRect(x0 - 4, y0 - 4, W + 8, hh + 6);
     g.imageSmoothingEnabled = false; g.drawImage(this.led, x0, y0, W, hh); g.drawImage(this.mesh, x0, y0, W, hh); g.imageSmoothingEnabled = true;
-    this.wx = x0; this.ww = W;
+  }
+  tile(g, p, path) {                      // one screen of a stage that is made of parts: a window on that same big picture
+    const {wx, wy, ww, wh} = this; if (!this.led) return;
+    g.save(); g.translate(p.X, p.Y); g.rotate(p.R); g.fillStyle = "#04050a"; g.fill(path); g.lineJoin = "round"; g.strokeStyle = "#04050a"; g.lineWidth = 8; g.stroke(path); g.strokeStyle = "#343c54"; g.lineWidth = 1.2; g.stroke(path); g.clip(path);
+    g.rotate(-p.R); g.translate(-p.X, -p.Y); g.imageSmoothingEnabled = false; g.drawImage(this.led, wx, wy, ww, wh); g.drawImage(this.mesh, wx, wy, ww, wh); g.restore();
   }
   panels(cols, rows, dot) {               // everything that only depends on the size
     this.dots = dot; this.asp = cols / rows; this.drawn = -1;
@@ -254,7 +258,7 @@ export class Scene {
     }
   }
   // Whoever plays: the one place where the artists come on stage. box: x is their middle, y the floor they stand on, w and h how much room they have.
-  performers(g, box, off) { this.booth(g, box.x, box.y, box.w / 96, off); }
+  performers(g, box, off) { this.booth(g, box.x, box.y, box.h * 136 / 148 / 96, off); }
   booth(g, x, floor, s, off) {
     const t = this.sway, W = 96 * s, H = 34 * s, y = floor - H, lit = off ? .15 : .35 + .65 * this.light, [a, b] = this.col;
     const up = this.still || this.part === SILENT ? 0 : Math.abs(Math.sin(Math.PI * t)) * (1.5 + 5 * this.heat) * s * this.move, wild = this.move === 1 && (this.part === DROP || this.part === BUILD && this.q > .7);

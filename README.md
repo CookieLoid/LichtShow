@@ -79,11 +79,26 @@ Repeat step 2 after every update of the code. Dockge's Update button only fetche
 Under **Stage** on the Look page you choose what stands on the stage in the picture: the crowd, the performers, lasers, LED wall, smoke, speakers and moving spots, and how much it all moves (*Still*, *Gentle* or *Full*).
 This changes only the picture; your lights always stay in it.
 
+**Which stage** is up to you: the club, a fairy-tale festival stage, a concert hall, a clearing in the forest, or only light. See *Making and sharing stages* below.
+
 **Focus mode**, at the top of Settings, is for whoever finds all of this too much. Nothing flashes, the colours turn pastel, every change is slow, the stage is quiet and the page shows less. It starts at Calm; you may raise
 the intensity, which moves more but still never flashes. Flashes, lasers and the stage are locked as long as it is on, for every device and hotkey. Switch it off and everything is back as it was.
 
 Look and Settings each have a **Simple** and an **Advanced** view. Under **This app** in Settings you choose the language (English, Dutch, French or German), clear saved analyses and
 make a backup. **Technical**, in the Advanced view, has the access code for your phone, the addresses and version of the app, and **Debug**: it shows everything the algorithm measures and decides, as it happens.
+
+### Making and sharing stages
+
+Choose a stage under **Look > Stage** and press **Build your own from this one**. The builder shows the real stage with your lights on it:
+
+- Tap a part under **Add** (lights, buildings, plants, technique, backgrounds) and drag it to its place. The square handles change the size, the round one at the end of the line turns it. It works with a mouse and with a finger.
+- **Part** has the rest: mirror it, show it on both sides, bring it forward, give it a colour, let it turn, sway or breathe. Lanterns, windows, gems and other lights can **show one of your lights**; so does every moving spot. The app shares your lights out over those places from left to right, whether you have 1 or 50.
+- **Stage** has the floor, the edge of the stage and the dashed boxes for the performers and the lasers.
+- **Play demo light** and **Try it with** show how it looks with music and with another number of lights.
+- Keys: arrows move (with Shift in larger steps), Delete removes, Ctrl+Z and Ctrl+Y undo and redo, Ctrl+D duplicates, Ctrl+S saves.
+
+You can keep 20 stages of your own. **Export** makes a small file that you can give to somebody else, and **Import a stage** adds theirs. A stage file is a plain list of parts and numbers. The server checks it and
+keeps only what the app itself can draw: no pictures, links or code can come along. Your stages are part of the backup under Settings. Please don't share stages with names, logos or artwork that are not yours.
 
 ### Intensity
 

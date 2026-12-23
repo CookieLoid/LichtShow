@@ -2,6 +2,7 @@
 import {$, $$, el, live, send, set, fresh, icon, t, raw, say, MODES} from "./core.js";
 import {Stage, dress, view} from "./stage.js";
 import {show as viz} from "./viz.js";
+import * as pick from "./stagepick.js";
 
 const pct = v => Math.round(v * 100) + "%", times = v => v === 1 ? "Normal" : Math.round(v * 100) + "%";
 // key, title, explanation, words at both ends, [lowest, highest], text of the value, only under Advanced?
@@ -82,7 +83,7 @@ export function build(box) {
     el("h2", {}, "Intensity: how wild may it get?"), el("p.mut.nofocus", {}, "The four pictures move with the music of the stage above. A calm song stays calm in every step."), el("p.mut.onlyfocus", {}, "Focus mode keeps every step soft: a higher one only moves more, and nothing ever flashes."), el("div", {id: "lookmodes", className: "modes"}), el("div.adv", {}, range("intensity", true)),
     locked(el("div.ctl.wide", {id: "laserbox"}, el("label.between", {}, el("b", {}, "Lasers"), el("input.switch", {type: "checkbox", id: "lasers", onchange: e => set({lasers: e.target.checked})})),
       el("p.mut", {}, "Only at High, and only when the song asks for it: mostly in build-ups, breakdowns and grooves. The lasers follow the beat and the melody, and your lights move along with them."))),
-    el("h2", {}, "Stage"), staging(),
+    el("h2", {}, "Stage"), locked(pick.picker(leave)), staging(),
     el("h2", {}, "Colours"), el("div", {id: "pals", role: "group", "aria-label": "Colours"}), el("div", {id: "customitem", className: "row"}),
       el("form.row", {id: "palform", onsubmit: e => { e.preventDefault(); const i = $("#palname"), n = i.value.trim(); if (n) { send({cmd: "save_palette", name: n}); i.value = ""; } }},
         el("input", {id: "palname", type: "text", maxLength: 30, placeholder: "Name, e.g. Sunset", "aria-label": "Name of these colours"}), el("button", {}, "Save these colours")),
@@ -114,11 +115,11 @@ export function frame(m) {
   if (demo && m.demo) { live.trial = m.demo[m.demo.length - 1]; if (m.demo_modes) live.modes = m.demo_modes; }       // the four pictures follow the demo song too
   if (demo ? m.demo : m.lamps) stage.push(demo ? m.demo : m.lamps, demo ? m.demo_fx : m.fx, m.sp, demo ? m.demo_lz : m.lz); if (demo && m.demo_txt) $("#premsg").textContent = t("Demo song:") + " " + t(m.demo_txt);
 }
-export const draw = now => stage && stage.draw(now, demo ? 0 : kick);
+export const draw = now => { if (stage) stage.draw(now, demo ? 0 : kick); pick.draw(); };
 
 export function state(st) {
   const s = st.settings;
-  level(s.advanced); marks(); locks(!!s.focus); onstage();
+  level(s.advanced); marks(); pick.state(st); locks(!!s.focus); onstage();
   if (!demo) say($("#premsg"), s.running && st.section !== "stil" ? "Your lights right now" : s.running ? "Waiting for music. Play the demo to see what a setting does." : "The show is off. Play the demo to see what a setting does.");
   $$("input[data-k]").forEach(i => { const k = i.dataset.k; if (fresh(k === "lo" || k === "hi" ? "bright" : k)) i.value = val(k); paint(i); });
   if (fresh("strobe")) $("#strobe").checked = s.strobe;

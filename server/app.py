@@ -30,6 +30,7 @@ from plans import Plans
 from library import EXT, HEARD, REV, Entry, Heard, Learner, Library, is_sample, wave, same
 from show import MODES, TUNE, Brake, Cue, Show, focus_pace
 from spotify import Spotify, art_palette, song_key
+import stages
 
 DATA = os.environ.get("DATA_DIR", "/data")
 MUSIC = os.environ.get("MUSIC_DIR", "/music")
@@ -45,7 +46,7 @@ BUILD = hashlib.sha256(b"".join(open(os.path.join(HERE, "static", f), "rb").read
 LOOK = dict(TUNE, energy=0.7, size="auto", strobe=True, lasers=True, strobe_level=0.6, bright=[0.05, 1.0], palette="art",
             custom=["#ff0040", "#00c8ff", "#7a00ff"], saturation=1.0)
 # Wat er op het podium van de pagina staat. Dit verandert niets aan de echte lampen, dus het hoort niet bij een stemming.
-STAGE = dict(crowd=True, performers=True, lasers=True, wall=True, smoke=True, decor=True, moving=True, motion="full")
+STAGE = dict(crowd=True, performers=True, lasers=True, wall=True, smoke=True, decor=True, moving=True, motion="full", set="club")          # set: welk podium, van de app of een eigen (zie stages.py)
 MOTION = ("still", "gentle", "full")
 LOCKED = dict(strobe=False, lasers=False)       # wat Focus vastzet, wat een pagina of sneltoets ook vraagt
 DEFAULTS = dict(LOOK, stage=STAGE, focus=False, running=False, panic=False, source="auto", latency_ms=60, delay_ms=0, remember=True, lookup=False, lyrics=False, spotify_data=False, device="",
@@ -103,7 +104,7 @@ def clean(d):
         elif k in ("strobe", "running", "panic", "remember", "lookup", "spotify_data", "advanced", "autostart", "debug", "lasers", "lyrics", "focus") and isinstance(v, bool):
             out[k] = v
         elif k == "stage" and isinstance(v, dict):
-            q = {a: b for a, b in v.items() if a in STAGE and (b in MOTION if a == "motion" else isinstance(b, bool))}
+            q = {a: b for a, b in v.items() if a in STAGE and (b in MOTION if a == "motion" else isinstance(b, str) and re.fullmatch(r"[a-z0-9]{2,20}", b) is not None if a == "set" else isinstance(b, bool))}
             if q:
                 out[k] = q
         elif k == "device" and isinstance(v, str) and len(v) <= 120:
@@ -148,13 +149,14 @@ class Demo:
 
     def frames(self, s):
         """De volgende twee beelden, en wat de show daar doet."""
-        out = []
+        out, lasers = [], []
         for _ in range(2):
             self.t += 1 / A.FPS
             cue = Cue(t=self.t, **self.song.cue(self.t % self.dur))
             cue.heat = 0.95
             out.append((np.clip(self.show.render(cue, 6, dict(s, panic=False), None), 0, 1) * 255).astype(int).tolist())
-        return out, self.show.doing(cue), scene(cue), self.show.beam
+            lasers.append(self.show.beam)
+        return out, self.show.doing(cue), scene(cue), lasers if any(lasers) else None
 
 
 class Examples:
@@ -217,6 +219,7 @@ class Core:
         self.sp = Spotify(c["spotify"], self.save)
         self.sp.find = lambda *q: self.lib.alias(*q)
         self.lib = Library(os.path.join(DATA, "tracks"), c.get("music") or MUSIC)
+        self.stages = stages.Stages(os.path.join(DATA, "stages.json"))
         self.plans = Plans(os.path.join(DATA, "plans"))  # Spotify's eigen analyse, via Spicetify
         self.learn = Learner()
         self.live = {"pc": A.Live(), "gsm": A.Live()}
@@ -858,7 +861,7 @@ class Core:
             video=md and dict(app=self.agent.get("app") or "", seek=md.cur["seek"] and md.cur["dur"] > 0),
             settings=self.s, version=VERSION, setup=self.cfg["setup"], doing=self.show.doing(self.cue) if self.s["running"] else "", beat=bool(c.pulse),
             presets=[dict(name=k, intensity=v.get("intensity", 1), palette=v.get("palette"), on=all(look[q] == v[q] for q in LOOK if q in v)) for k, v in self.cfg["presets"].items()],
-            palettes=[dict(name=k, colors=v) for k, v in self.cfg["palettes"].items()], palettes_max=PALETTES,
+            palettes=[dict(name=k, colors=v) for k, v in self.cfg["palettes"].items()], palettes_max=PALETTES, stages=self.stages.rev,
             colours=(np.clip(self.show.scene.pal[:6], 0, 1) * 255).astype(int).tolist() if hasattr(self.show, "scene") else [], rising=bool(c.run),
             music=dict(path=self.lib.music or "", ok=bool(self.lib.music) and os.path.isdir(self.lib.music)),
             track=md.track() if md else sp.track and {k: sp.track[k] for k in ("id", "name", "artist", "art", "dur")}, playing=md.cur["playing"] if md else sp.playing,
@@ -1352,7 +1355,7 @@ async def export(req):
         raise RuntimeError("Unknown export")
     d = dict(app="licht-show", version=VERSION, settings={}, presets=core.cfg["presets"], palettes=core.cfg["palettes"])
     if what == "keys":
-        d.update(settings={k: v for k, v in core.whole().items() if k not in ("running", "panic")}, keys=the_keys())
+        d.update(settings={k: v for k, v in core.whole().items() if k not in ("running", "panic")}, stages=core.stages.all, keys=the_keys())
     return web.json_response(d, headers={"Cache-Control": "no-store"})
 
 
@@ -1392,16 +1395,53 @@ async def take_keys(d):
             pass
 
 
+async def body(req, most):
+    """De inhoud van een verzoek dat groter mag zijn dan de rest, maar nooit groter dan most bytes."""
+    raw = b""
+    async for part in req.content.iter_chunked(1 << 16):
+        raw += part
+        if len(raw) > most:
+            raise RuntimeError("This file is too large")
+    return raw
+
+
+@routes.get("/api/stages")
+async def stages_get(req):
+    """De eigen podia. De pagina haalt ze op zodra stages in de toestand verandert."""
+    return web.json_response(dict(rev=core.stages.rev, max=stages.MAX, stages=core.stages.all), headers={"Cache-Control": "no-store"})
+
+
+@routes.post("/api/stages")
+async def stages_put(req):
+    """Bewaart een podium uit de bouwer of uit een bestand van iemand anders, na controle. ?id= vervangt een bestaand podium."""
+    id = core.stages.put(stages.read(await body(req, stages.SIZE)), req.query.get("id"))
+    return web.json_response(dict(id=id, rev=core.stages.rev, stage=core.stages.all[id]))
+
+
+@routes.post("/api/stages/remove")
+async def stages_remove(req):
+    d = stages.read(await body(req, 1000))
+    id = d.get("id") if isinstance(d, dict) and isinstance(d.get("id"), str) else ""
+    core.stages.remove(id)
+    if core.s["stage"]["set"] == id:            # het podium dat er stond is weg: terug naar de club
+        core.s["stage"] = {**core.s["stage"], "set": "club"}
+        core.save()
+    return web.json_response(dict(rev=core.stages.rev))
+
+
 @routes.get("/api/backup")
 async def backup(req):
     """Instellingen en stemmingen, zonder sleutels of koppelingen."""
-    d = dict(app="licht-show", version=VERSION, settings={k: v for k, v in core.whole().items() if k not in ("running", "panic", "device")}, presets=core.cfg["presets"], palettes=core.cfg["palettes"])
+    d = dict(app="licht-show", version=VERSION, settings={k: v for k, v in core.whole().items() if k not in ("running", "panic", "device")}, presets=core.cfg["presets"], palettes=core.cfg["palettes"], stages=core.stages.all)
     return web.json_response(d, headers={"Content-Disposition": 'attachment; filename="licht-show-settings.json"'})
 
 
 @routes.post("/api/backup")
 async def restore(req):
-    d = await req.json()
+    try:
+        d = json.loads(await body(req, 1 << 21))     # met twintig eigen podia erin past het niet meer in de gewone grens
+    except (ValueError, RecursionError):
+        d = None
     if not isinstance(d, dict) or d.get("app") != "licht-show" or not isinstance(d.get("settings"), dict):
         raise RuntimeError("This is not a settings file of this app")
     if isinstance(d.get("keys"), dict):
@@ -1415,6 +1455,7 @@ async def restore(req):
         if isinstance(p, dict) and str(name).strip():
             core.cfg["presets"][str(name).strip()[:30]] = {**LOOK, **{k: v for k, v in clean(p).items() if k in LOOK}}
     core.cfg["palettes"] = palettes({**core.cfg["palettes"], **palettes(d.get("palettes"))})
+    core.stages.merge(d.get("stages"))
     core.save()
     return web.json_response({})
 

@@ -6,6 +6,7 @@ import * as look from "./look.js";
 import * as songs from "./songs.js";
 import * as settings from "./settings.js";
 import * as setup from "./setup.js";
+import * as builder from "./builder.js";
 import "./sound.js";
 
 let page = "show", S = null, kick = 0;
@@ -23,7 +24,7 @@ async function connect() {
     return view(false);
   }
   const {build} = await r.json().catch(() => ({}));
-  if (live.build && build && build !== live.build) return location.reload();      // the app was updated while this page was open
+  if (live.build && build && build !== live.build) return location.reload();      // the app was updated while this page was open; what you were building is kept as a draft
   live.build = build;
   view(true);
   if (page === "songs") songs.load();      // just signed in, or the server is back
@@ -32,7 +33,7 @@ async function connect() {
     const m = JSON.parse(e.data);
     if (m.modes) live.modes = m.modes;
     if (m.lamps) { live.now = m.lamps[m.lamps.length - 1]; stage.push(m.lamps, m.fx, m.sp, m.lz); spectrum.set(m.sp, m.k); kick = m.k; }
-    look.frame(m); setup.frame(m);
+    look.frame(m); setup.frame(m); builder.frame(m);
     if (m.state) draw(m.state);
   };
   ws.onopen = () => watch(true);
@@ -185,6 +186,7 @@ function loop(now) {
   if (now - shown < 14) return;          // 60 pictures a second are enough, also on a screen that can show 120
   shown = now;
   if (document.hidden) return;
+  if (builder.opened()) return builder.draw(now);
   if (page === "show" && $("#setup").hidden) { stage.draw(now, kick, !!S && !S.settings.running); glow(); wave(); if (!S || !S.settings.focus) { spectrum.draw(now); $("#pulse").style.setProperty("--k", (spectrum.kick || 0).toFixed(2)); } }
   if (page === "look") look.draw(now);
   setup.draw(now); tick(now);
