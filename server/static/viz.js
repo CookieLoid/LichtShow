@@ -34,7 +34,7 @@ function graph(g, w, h, u, f, c = P[1]) { const W = w - h - 10; curve(g, W, h, f
 
 const VIZ = {
   mode: (g, w, h, t, v) => {
-    if (live.S && live.S.settings.focus) return row(g, 0, w, h / 2, Math.min(h * .42, w / 12), 6, i => [mix(P[(i + v) % 4], WHITE, .42), .3 + .11 * v * (1 + Math.sin(i * 2.1))]);      // Focus mode: a picture that stands still
+    if (live.S && live.S.settings.focus) return row(g, 0, w, h / 2, Math.min(h * .42, w / 12), 6, i => [mix(calm[i], WHITE, .15), .3 + .11 * v * (1 + Math.sin(i * 2.1))]);      // Focus mode: a picture that stands still, in the colours of your lights
     const s = live.S && live.S.settings, mine = s && s.running && Math.abs(MODES[v][1] - s.intensity) < .02 && live.now && live.now.length;       // the one you chose shows your own lights
     let L = mine ? live.trial || live.now : live.modes && live.modes[v] || Array(6).fill([0, 0, 0]);
     if (L.length > 8) L = Array.from({length: 8}, (_, i) => L[Math.round(i * (L.length - 1) / 7)]);
@@ -59,9 +59,15 @@ const VIZ = {
   size: (g, w, h, t, v) => { const n = {auto: 1 + Math.floor(t / 2) % 3, 1: 1, 25: 2, 50: 3, 100: 6}[v], k = Math.floor(t / .5); row(g, 0, w, h / 2, Math.min(h * .42, w / 12), 6, i => { let on = n === 6; for (let j = 0; j < n; j++) on = on || PERM[(k * n + j) % 12] === i || PERM[(k * n + j + 6) % 12] === i && n > 1 && j === 0 && false; return [P[k % 3], .1 + (on ? .9 * env(t % .5, .02, .2) : 0)]; }); },
 };
 
+// The colours of your lights for Focus mode, without how bright they are: they flow along slowly, and a light that is dark keeps its last one
+const calm = Array(6).fill([200, 205, 220]); let calmT = 0;
+function follow(now) {
+  const L = live.now || [], k = calmT ? 1 - Math.exp(-Math.min(500, now - calmT) / 900) : 1; if (!L.length) return; calmT = now;
+  calm.forEach((c, i) => { const p = L[Math.round(i * (L.length - 1) / 5)], m = Math.max(...p); if (m > 3) calm[i] = c.map((x, j) => x + (p[j] / m * 255 - x) * k); });
+}
 const seen = new Set(), io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? seen.add(e.target) : seen.delete(e.target)));
 export function show(canvas, kind, value) {            // value(): the current value of the setting
   canvas.viz = [VIZ[kind], value]; canvas.setAttribute("aria-hidden", "true"); io.observe(canvas); return canvas;
 }
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-export function tick(now) { const focus = live.S && live.S.settings.focus; for (const c of seen) { const [g, w, h] = fit(c); if (w) c.viz[0](g, w, h, still.matches || focus ? 1.3 : now / 1000, c.viz[1]()); } }
+export function tick(now) { const focus = live.S && live.S.settings.focus; if (focus) follow(now); for (const c of seen) { const [g, w, h] = fit(c); if (w) c.viz[0](g, w, h, still.matches || focus ? 1.3 : now / 1000, c.viz[1]()); } }

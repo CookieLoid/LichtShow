@@ -35,7 +35,7 @@ async function connect() {
     if (m.lamps) { live.now = m.lamps[m.lamps.length - 1]; stage.push(m.lamps, m.fx, m.sp, m.lz); spectrum.set(m.sp, m.k); kick = m.k; }
     if (m.act) live.act = stage.set.cast = m.act;         // who plays: comes only when it changes
     look.frame(m); setup.frame(m); builder.frame(m);
-    if (m.state) draw(m.state);
+    if (m.state) try { draw(m.state); } finally { document.body.classList.remove("waiting"); }        // before this there is nothing true to show
   };
   ws.onopen = () => watch(true);
   ws.onclose = () => setTimeout(connect, 1500);
@@ -62,7 +62,7 @@ function watch(again) {
   watching = on; send({cmd: "modes", on});
 }
 const BASIS = {plan: "Follows Spotify's own analysis, because I can't hear it", bestand: "Based on your own music file", spotify: "Based on what I learned from earlier plays", gehoord: "Based on what I heard just now"};
-let lampK = "", lampT = 0;
+let lampK = "", lampT = 0, lampAll = false;
 let dots = [];                           // the small live lights in the list: [element, channel, colour shown]
 function lamps(L) {                      // one button per light, with its own live light in it: tap it to switch the light on or off
   const groups = [];                     // a gradient strip has several channels, but it is one light with one switch
@@ -70,6 +70,7 @@ function lamps(L) {                      // one button per light, with its own l
   const off = groups.filter(g => !g.q.on).length, k = JSON.stringify(L);
   stage.on = L.map(q => q.on);
   put("#lampnote span", off ? `${groups.length - off} of ${groups.length} lights in the show` : "Tap a light to switch it on or off"); $("#allon").hidden = !off;
+  const many = groups.length > 12; $("#lamps").classList.toggle("swipe", many && !lampAll); $("#lampmore").hidden = !many; if (many) put("#lampmore", lampAll ? "Show fewer" : "Show all lights");      // a long list becomes two rows to swipe through
   if (k === lampK || Date.now() - lampT < 700) return;
   lampK = k; dots = [];
   $("#lamps").replaceChildren(...groups.map(({q, at}) => el("button", {type: "button", "aria-pressed": q.on, title: q.name, onclick: e => {
@@ -119,6 +120,7 @@ function details(st) {                    // Debug: what the algorithm measures 
 }
 $("#focuschip").prepend(icon("lock")); $("#focuschip").onclick = () => open("set");
 $("#run").onclick = () => send({cmd: "toggle"});
+$("#lampmore").onclick = () => { lampAll = !lampAll; if (S) lamps(S.hue.lamps); };
 $("#allon").onclick = () => { lampK = ""; send({cmd: "lamp", id: "all", on: true}); };
 $("#pairok").onclick = () => api("/api/pair", {ok: true}); $("#pairno").onclick = () => api("/api/pair", {ok: false});
 $("#bands").append(...BANDS.map(([n, w, c]) => el("span", {style: `flex:${w};color:${c}`}, n)));

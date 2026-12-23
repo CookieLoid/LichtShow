@@ -107,9 +107,9 @@ export const STAGES = {
     {"type": "tube", "x": 0.905, "y": 0.35, "w": 0.0075, "h": 0.5, "pair": true, "lamp": true},
     {"type": "ring", "x": 0.5, "y": 0.23, "w": 0.158, "h": 0.28, "count": 2},
     {"type": "spot", "x": 0.5, "y": 0.045, "w": 0.036, "h": 0.064},
-    {"type": "spot", "x": 0.4, "y": 0.745, "w": 0.04, "h": 0.07, "turn": 176, "pair": true},
-    {"type": "spot", "x": 0.27, "y": 0.745, "w": 0.04, "h": 0.07, "turn": 170, "pair": true},
-    {"type": "spot", "x": 0.14, "y": 0.745, "w": 0.04, "h": 0.07, "turn": 164, "pair": true}]}
+    {"type": "spot", "x": 0.3875, "y": 0.8, "w": 0.04, "h": 0.07, "turn": 176, "pair": true},
+    {"type": "spot", "x": 0.215, "y": 0.8, "w": 0.04, "h": 0.07, "turn": 170, "pair": true},
+    {"type": "spot", "x": 0.11, "y": 0.8, "w": 0.04, "h": 0.07, "turn": 164, "pair": true}]}
 };
 export const PARTS = {"name": "Club", "author": "Licht Show", "ground": "gloss", "items": [
     {"type": "curtain", "x": 0.5, "y": 0.345, "w": 1, "h": 0.57, "count": 30},

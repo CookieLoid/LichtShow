@@ -21,7 +21,7 @@ export class Lasers {
   place(w, top, floor, edge, gap, s, small) {
     const H = this.H = floor - top; this.cx = w / 2; this.eye = floor - EYE * H;
     this.at = Array.from({length: N}, (_, i) => {
-      const up = i < SIDE, x = edge + gap * (up ? FLOOR[i] : TRUSS[i - SIDE]), y = up ? floor + (small ? 0 : 3) : top + (small ? 2 : 6), oy = small ? y : up ? y - 9.5 * s : y + 9.5 * s;      // the light leaves through the window at the open side of the box
+      const up = i < SIDE, x = edge + gap * (up ? FLOOR[i] : TRUSS[i - SIDE]), y = up ? floor + (small ? 0 : 13 * s) : top + (small ? 2 : 6), oy = small ? y : up ? y - 9.5 * s : y + 9.5 * s;      // the light leaves through the window at the open side of the box
       return {x, y, Z: 0, ox: x, oy, X: (x - this.cx) / H, Y: EYE + (this.eye - oy) / H};
     });
   }
