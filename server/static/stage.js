@@ -109,7 +109,7 @@ export class Stage {
       g.fillStyle = pool; g.beginPath(); g.arc(0, 0, rx * 1.4, 0, 7); g.fill(); g.restore();
     });
     g.globalCompositeOperation = "source-over";
-    if (!small) e.booth(g, w / 2, floor - 6 * s, s * 1.42, off);
+    if (!small) e.perform(g, {x: w / 2, y: floor - 6 * s, w: w - 160 * s, h: 130 * s}, off);
     const low = small ? h : floor + 6 * s, half = Math.round(low / 2);      // the beams behind the edge of the stage; what goes over the crowd comes later
     g.globalCompositeOperation = "lighter"; g.drawImage(this.layer, 0, 0, bw, half, 0, 0, bw * 2, half * 2); g.globalCompositeOperation = "source-over";
 
