@@ -48,6 +48,10 @@ export class Podium {
       still.list.push(p);
     }
     for (const r of this.runs) if (r.list) this.bake(r);
+    // What stands in front gets its light on a canvas of its own, no larger than needed: drawing twice a picture on the same one makes a browser copy it each time.
+    let x0 = w, y0 = h, x1 = 0, y1 = 0; for (const r of this.runs) if (r.front && !r.off) { const p = r.p, a = p ? Math.hypot(p.W, p.H) + r.m : 0, [x, y, W, H] = p ? [p.X - a, p.Y - a, 2 * a, 2 * a] : [r.x, r.y, r.w, r.h]; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + W); y1 = Math.max(y1, y + H); }
+    x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); const A = this.area = {x: x0, y: y0, w: Math.min(w, Math.ceil(x1)) - x0, h: Math.min(h, Math.ceil(y1)) - y0};
+    if (A.w > 0 && A.h > 0 && !(this.near && this.near.width === Math.round(A.w * q) && this.near.height === Math.round(A.h * q))) this.near = make(A.w * q, A.h * q);
     this.soil();
     this.places = all.filter(p => p.K.spot || p.K.glow && p.o.lamp).sort((a, b) => a.X - b.X || a.Y - b.Y); this.spots = this.places.filter(p => p.K.spot);
     for (const p of this.places) if (!p.K.spot) { p.light = lightOf(p.o, p.W, p.H, G.H / 100); if (p.K.over) p.over = new Path2D(p.K.over(p.W, p.H)); if (p.K.facet) p.facet = new Path2D(p.K.facet(p.W, p.H)); }
@@ -121,7 +125,8 @@ export class Podium {
     g.rotate(R); g.scale(p.flip ? -s : s, s); g.translate(0, -y);
   }
   draw(g, e, front, dim = 0) {            // the back and the middle of the stage, or what stands at the front
-    const {lit, q, w, h} = this, c = lit.getContext("2d"), runs = this.runs.filter(r => r.front === front && !r.off); if (front && !runs.length) return this.glow(g, front);
+    const {q, w, h} = this, runs = this.runs.filter(r => r.front === front && !r.off), A = front ? this.area : {x: 0, y: 0, w, h}; if (front && (!runs.length || A.w <= 0 || A.h <= 0)) return this.glow(g, front, dim);
+    const lit = front ? this.near : this.lit, c = lit.getContext("2d");
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "source-over"; c.globalAlpha = 1;
     if (!front) {                         // first the floor, with the stage of a moment ago mirrored in it
       const {y, h: H, base, mask} = this.ground, much = {gloss: .34, wood: .16, grass: .03, dark: .2}[this.D.ground || "gloss"], z = (this.floor - y) * 1.7;
@@ -129,7 +134,7 @@ export class Podium {
       if (z > 4) { g.save(); g.beginPath(); g.rect(0, y, w, this.floor - y + 6); g.clip(); g.globalCompositeOperation = "lighter"; g.globalAlpha = much; g.translate(0, y * 2); g.scale(1, -1); g.drawImage(lit, 0, 0, lit.width, y * q, 0, y - z, w, z); if (this.wall && e.led) g.drawImage(e.led, e.wx, y - z * .9, e.ww, z * .8); g.restore(); }
       c.fillStyle = "#000"; c.fillRect(0, 0, lit.width, lit.height); c.drawImage(mask, 0, y * q, lit.width, H * q);
     } else { c.fillStyle = "#000"; c.fillRect(0, 0, lit.width, lit.height); }
-    c.setTransform(q, 0, 0, q, 0, 0);
+    c.setTransform(q, 0, 0, q, -A.x * q, -A.y * q);
     for (const r of runs) {
       if (r.list) { g.drawImage(r.base, r.x, r.y, r.w, r.h); c.drawImage(r.mask, r.x, r.y, r.w, r.h); continue; }
       const {p, m} = r;
@@ -137,8 +142,8 @@ export class Podium {
       for (const [t, pic] of [[g, r.base], [c, r.mask]]) { t.save(); this.pose(t, r); t.drawImage(pic, -p.W / 2 - m, -p.H / 2 - m, p.W + 2 * m, p.H + 2 * m); t.restore(); }
       if (p.K.flow) this.flow(c, p, e);
     }
-    c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "multiply"; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high"; c.drawImage(this.map, 0, 0, lit.width, lit.height);
-    g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = 1 - dim; g.drawImage(lit, 0, 0, w, h); g.restore();
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "multiply"; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high"; c.drawImage(this.map, A.x / w * 96, A.y / h * 54, A.w / w * 96, A.h / h * 54, 0, 0, lit.width, lit.height);
+    g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = 1 - dim; g.drawImage(lit, A.x, A.y, A.w, A.h); g.restore();
     this.glow(g, front, dim);
   }
   flow(c, p, e) {

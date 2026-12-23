@@ -85,6 +85,9 @@ Repeat step 2 after every update of the code. Dockge's Update button only fetche
 Under **Stage** on the Look page you choose what stands on the stage in the picture: the crowd, the performers, lasers, LED wall, smoke, speakers and moving spots, and how much it all moves (*Still*, *Gentle* or *Full*).
 This changes only the picture; your lights always stay in it.
 
+Who performs follows the music: a DJ for dance music, a band with the instruments that suit the genre, an orchestra, or one or two people with a guitar or a piano. The app hears whether there are drums; the other
+instruments are a guess from the genre.
+
 **Which stage** is up to you: the club, a fairy-tale festival stage, a concert hall, a clearing in the forest, or only light. See *Making and sharing stages* below.
 
 **Focus mode**, at the top of Settings, is for whoever finds all of this too much. Nothing flashes, the colours turn pastel, every change is slow, the stage is quiet and the page shows less. It starts at Calm; you may raise
@@ -100,7 +103,7 @@ Choose a stage under **Look > Stage** and press **Build your own from this one**
 - Tap a part under **Add** (lights, buildings, plants, technique, backgrounds) and drag it to its place. The square handles change the size, the round one at the end of the line turns it. It works with a mouse and with a finger.
 - **Part** has the rest: mirror it, show it on both sides, bring it forward, give it a colour, let it turn, sway or breathe. Lanterns, windows, gems and other lights can **show one of your lights**; so does every moving spot. The app shares your lights out over those places from left to right, whether you have 1 or 50.
 - **Stage** has the floor, the edge of the stage and the dashed boxes for the performers and the lasers.
-- **Play demo light** and **Try it with** show how it looks with music and with another number of lights.
+- **Play demo light** and **Try it with** show how it looks with music, with another number of lights, and with a DJ, a band, an orchestra or a singer.
 - Keys: arrows move (with Shift in larger steps), Delete removes, Ctrl+Z and Ctrl+Y undo and redo, Ctrl+D duplicates, Ctrl+S saves.
 
 You can keep 20 stages of your own. **Export** makes a small file that you can give to somebody else, and **Import a stage** adds theirs. A stage file is a plain list of parts and numbers. The server checks it and

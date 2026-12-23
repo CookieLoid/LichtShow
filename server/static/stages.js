@@ -46,7 +46,7 @@ export const STAGES = {
     {"type": "tree", "x": 0.015, "y": 0.46, "w": 0.2, "h": 0.72, "pair": true, "layer": 2, "color": "#7fb8a8", "count": 11},
     {"type": "lantern", "x": 0.06, "y": 0.36, "w": 0.03, "h": 0.085, "pair": true, "layer": 2, "move": "sway", "lamp": true},
     {"type": "mushroom", "x": 0.07, "y": 0.735, "w": 0.045, "h": 0.075, "pair": true, "layer": 2, "color": "#ff9ecf"}]},
-"theatre": {"name": "Concert hall", "author": "Licht Show", "ground": "wood", "floor": 0.77, "back": 0.64, "band": {"x": 0.5, "y": 0.735, "w": 0.57, "h": 0.31}, "low": {"x": 0.5, "y": 0.775, "w": 0.6}, "high": {"x": 0.5, "y": 0.08, "w": 0.56}, "items": [
+"theatre": {"name": "Concert hall", "author": "Licht Show", "ground": "wood", "floor": 0.77, "back": 0.64, "band": {"x": 0.5, "y": 0.735, "w": 0.545, "h": 0.31}, "low": {"x": 0.5, "y": 0.775, "w": 0.6}, "high": {"x": 0.5, "y": 0.08, "w": 0.56}, "items": [
     {"type": "curtain", "x": 0.5, "y": 0.34, "w": 1, "h": 0.64, "color": "#b3202f", "count": 26},
     {"type": "panel", "x": 0.5, "y": 0.4, "w": 0.115, "h": 0.38, "count": 2, "color": "#c08a55", "layer": 0},
     {"type": "panel", "x": 0.391, "y": 0.415, "w": 0.092, "h": 0.35, "count": 2, "color": "#c08a55", "layer": 0, "pair": true},
