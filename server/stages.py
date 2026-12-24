@@ -21,7 +21,7 @@ KINDS = dict(sky=(0, 30), hills=(1, 4), woods=(3, 30), curtain=(4, 60), drape=(1
              stairs=(2, 16), riser=(1, 20), book=(0, 14), panel=(1, 5), balcony=(2, 14), tree=(4, 16), pine=(2, 9), petal=None, leaf=None, flower=(4, 18), vine=(2, 24), mushroom=(0, 12),
              waterfall=None, tusk=None, fountain=None, ruin=(2, 8), digger=None, shell=None, ferris=(8, 36), hall=(3, 40), spire=(2, 14), torch=None, rock=(1, 10), screen=None, archscreen=None, roundscreen=None, truss=None, mast=None, speakers=(2, 16), subs=(1, 8), wheel=(4, 20), ring=(1, 5),
              vault=(0, 6), passage=None, terrace=(0, 12), flight=(4, 24), minaret=(0, 6), kiosk=(3, 9), canopy=None, face=(1, 5), statue=None, cloud=(1, 8), cliff=(2, 10), dove=None, butterfly=None, balloon=None, lily=(3, 8), hoist=None, array=(6, 30),
-             spot=None, window=None, rose=(5, 16), gem=None, crystal=None, lantern=None, orb=None, star=(4, 12), tube=None, bulbs=(3, 40), chandelier=(6, 26), moon=None)
+             spot=None, window=None, rose=(5, 16), gem=None, crystal=None, lantern=None, orb=None, star=(4, 12), tube=None, bulbs=(3, 40), bar=(4, 20), strobe=None, blinder=(1, 8), balls=(2, 24), chandelier=(6, 26), moon=None)
 LAMPS = ("spot", "window", "rose", "gem", "crystal", "lantern", "orb", "star", "tube", "bulbs", "chandelier", "moon")
 DAMAGED = "This stage file is damaged"
 

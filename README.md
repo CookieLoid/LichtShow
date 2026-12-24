@@ -82,6 +82,16 @@ Repeat step 2 after every update of the code. Dockge's Update button only fetche
 - **Look:** the intensity, which colours (you can save up to twelve sets of your own), how bright, and moods to save. Small pictures show what each setting does; the four intensity buttons show the real algorithm with the music of that moment.
 - **Settings:** sound, music folder, lights, Spotify, automatic start and stop, and a backup: **Export** leaves out all keys, and the arrow next to it makes a full copy with your Hue and Spotify connection, encrypted in your browser with a PIN you choose (AES-256). Learned songs are not part of it.
 
+**Style of the lights** decides how the same music looks. *Free* gives every light its own part, in all the colours of the song. *Festival* works like the main stage
+of a big festival at night: a song is one colour, with a neighbour beside it. Lights work in groups that hold a picture for a whole phrase, quiet parts are nearly dark,
+and everything is held back for the drop, where nearly white light bursts out of the middle over a contrasting colour. What happens when, and how wild it may get, still comes from the
+same algorithm. You can save the style in a mood.
+
+**The other lights on the stage** each have a job of their own, just like on a real one. LED bars, whose heads shine and tilt one by one, make curtains, waves and
+running lights. Strobes only join at the end of a build-up, in the first beats of a drop and for a short burst at the end of a phrase. Blinders open for a moment when a
+drop lands, or slowly and warmly when a chorus starts. LED bulbs glow when the music is quiet and sparkle along in a drop. They are only in the picture; with *Flashing
+lights* off none of them flashes. You can add them to a stage of your own in the builder.
+
 Under **Stage** on the Look page you choose what stands on the stage in the picture: the crowd, the performers, lasers, LED wall, smoke, speakers and moving spots, and how much it all moves (*Still*, *Gentle* or *Full*). The server decides where the spots point: every part of a song gets its own figures, they change on whole phrases, and they never move faster than real moving heads can. On High your own lights feel that movement too: a light pulses when its spot whips past on the beat, and swells while it turns towards the room.
 This changes only the picture; your lights always stay in it.
 

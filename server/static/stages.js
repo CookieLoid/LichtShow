@@ -51,7 +51,12 @@ export const STAGES = {
     {"type": "spot", "x": 0.118, "y": 0.36, "w": 0.04, "h": 0.07, "turn": 184, "pair": true},
     {"type": "tree", "x": 0.015, "y": 0.46, "w": 0.2, "h": 0.72, "pair": true, "layer": 2, "color": "#7fb8a8", "count": 11},
     {"type": "lantern", "x": 0.06, "y": 0.36, "w": 0.03, "h": 0.085, "pair": true, "layer": 2, "move": "sway", "lamp": true},
-    {"type": "mushroom", "x": 0.07, "y": 0.735, "w": 0.045, "h": 0.075, "pair": true, "layer": 2, "color": "#ff9ecf"}]},
+    {"type": "mushroom", "x": 0.07, "y": 0.735, "w": 0.045, "h": 0.075, "pair": true, "layer": 2, "color": "#ff9ecf"},
+    {"type": "bar", "x": 0.36, "y": 0.729, "w": 0.1, "h": 0.034, "pair": true, "count": 10},
+    {"type": "bar", "x": 0.24, "y": 0.729, "w": 0.1, "h": 0.034, "pair": true, "count": 10},
+    {"type": "strobe", "x": 0.29, "y": 0.087, "w": 0.036, "h": 0.042, "pair": true},
+    {"type": "blinder", "x": 0.44, "y": 0.092, "w": 0.036, "h": 0.05, "pair": true, "count": 2},
+    {"type": "blinder", "x": 0.19, "y": 0.18, "w": 0.036, "h": 0.05, "pair": true, "count": 2}]},
 "theatre": {"name": "Concert hall", "author": "Licht Show", "style": "concert", "ground": "wood", "floor": 0.77, "back": 0.64, "band": {"x": 0.5, "y": 0.735, "w": 0.545, "h": 0.31}, "low": {"x": 0.5, "y": 0.775, "w": 0.6}, "high": {"x": 0.5, "y": 0.08, "w": 0.56}, "items": [
     {"type": "curtain", "x": 0.5, "y": 0.34, "w": 1, "h": 0.64, "color": "#b3202f", "count": 26},
     {"type": "panel", "x": 0.5, "y": 0.4, "w": 0.115, "h": 0.38, "count": 2, "color": "#c08a55", "layer": 0},
@@ -78,7 +83,9 @@ export const STAGES = {
     {"type": "chandelier", "x": 0.5, "y": 0.155, "w": 0.17, "h": 0.27, "count": 18, "lamp": true},
     {"type": "orb", "x": 0.27, "y": 0.752, "w": 0.013, "h": 0.023, "pair": true, "layer": 2, "lamp": true},
     {"type": "orb", "x": 0.35, "y": 0.752, "w": 0.013, "h": 0.023, "pair": true, "layer": 2, "lamp": true},
-    {"type": "orb", "x": 0.43, "y": 0.752, "w": 0.013, "h": 0.023, "pair": true, "layer": 2, "lamp": true}]},
+    {"type": "orb", "x": 0.43, "y": 0.752, "w": 0.013, "h": 0.023, "pair": true, "layer": 2, "lamp": true},
+    {"type": "blinder", "x": 0.2917, "y": 0.12, "w": 0.036, "h": 0.05, "pair": true, "count": 2},
+    {"type": "bar", "x": 0.155, "y": 0.736, "w": 0.09, "h": 0.0306, "pair": true, "count": 8}]},
 "forest": {"name": "Forest clearing", "author": "Licht Show", "style": "forest", "ground": "grass", "band": {"x": 0.5, "y": 0.655, "w": 0.26, "h": 0.26}, "low": {"x": 0.5, "y": 0.735, "w": 0.5}, "high": {"x": 0.5, "y": 0.3, "w": 0.24}, "items": [
     {"type": "sky", "x": 0.5, "y": 0.33, "w": 1, "h": 0.68, "color": "#1f4f7a", "count": 22},
     {"type": "moon", "x": 0.8, "y": 0.15, "w": 0.07, "h": 0.124, "color": "#ffe9c4", "layer": 0},
@@ -93,7 +100,7 @@ export const STAGES = {
     {"type": "spot", "x": 0.4, "y": 0.315, "w": 0.034, "h": 0.06, "pair": true},
     {"type": "spot", "x": 0.455, "y": 0.3, "w": 0.034, "h": 0.06, "pair": true},
     {"type": "bulbs", "x": 0.235, "y": 0.2, "w": 0.33, "h": 0.1, "turn": 8, "pair": true, "count": 11, "lamp": true},
-    {"type": "bulbs", "x": 0.17, "y": 0.36, "w": 0.3, "h": 0.08, "turn": -6, "pair": true, "count": 10, "lamp": true},
+    {"type": "balls", "x": 0.192, "y": 0.41, "w": 0.23, "h": 0.17, "pair": true, "count": 9},
     {"type": "lantern", "x": 0.29, "y": 0.42, "w": 0.03, "h": 0.085, "pair": true, "move": "sway", "lamp": true},
     {"type": "lantern", "x": 0.135, "y": 0.5, "w": 0.036, "h": 0.1, "pair": true, "move": "sway", "lamp": true},
     {"type": "lantern", "x": 0.045, "y": 0.43, "w": 0.04, "h": 0.11, "pair": true, "move": "sway", "layer": 2, "lamp": true},
@@ -101,7 +108,8 @@ export const STAGES = {
     {"type": "mushroom", "x": 0.3, "y": 0.735, "w": 0.03, "h": 0.06, "pair": true, "color": "#ffb37d", "flip": true},
     {"type": "rock", "x": 0.19, "y": 0.745, "w": 0.1, "h": 0.05, "pair": true, "count": 4},
     {"type": "crystal", "x": 0.165, "y": 0.725, "w": 0.04, "h": 0.075, "pair": true, "lamp": true},
-    {"type": "tree", "x": 0.0, "y": 0.42, "w": 0.22, "h": 0.78, "pair": true, "layer": 2, "color": "#6fae8c", "count": 11}]},
+    {"type": "tree", "x": 0.0, "y": 0.42, "w": 0.22, "h": 0.78, "pair": true, "layer": 2, "color": "#6fae8c", "count": 11},
+    {"type": "bar", "x": 0.395, "y": 0.736, "w": 0.08, "h": 0.0272, "pair": true, "count": 8}]},
 "lines": {"name": "Only light", "author": "Licht Show", "style": "lines", "ground": "dark", "band": {"x": 0.5, "y": 0.74, "w": 0.4, "h": 0.3}, "low": {"x": 0.5, "y": 0.81, "w": 0.9}, "high": {"x": 0.5, "y": 0.02, "w": 0.8}, "items": [
     {"type": "tube", "x": 0.527, "y": 0.535, "w": 0.0075, "h": 0.13, "pair": true, "lamp": true},
     {"type": "tube", "x": 0.581, "y": 0.5203, "w": 0.0075, "h": 0.1595, "pair": true, "lamp": true},
@@ -115,7 +123,9 @@ export const STAGES = {
     {"type": "spot", "x": 0.5, "y": 0.045, "w": 0.036, "h": 0.064},
     {"type": "spot", "x": 0.3875, "y": 0.8, "w": 0.04, "h": 0.07, "turn": 176, "pair": true},
     {"type": "spot", "x": 0.215, "y": 0.8, "w": 0.04, "h": 0.07, "turn": 170, "pair": true},
-    {"type": "spot", "x": 0.11, "y": 0.8, "w": 0.04, "h": 0.07, "turn": 164, "pair": true}]}
+    {"type": "spot", "x": 0.11, "y": 0.8, "w": 0.04, "h": 0.07, "turn": 164, "pair": true},
+    {"type": "bar", "x": 0.29, "y": 0.784, "w": 0.12, "h": 0.0408, "pair": true, "count": 14},
+    {"type": "strobe", "x": 0.44, "y": 0.064, "w": 0.036, "h": 0.042, "pair": true}]}
 };
 export const PARTS = {"name": "Club", "author": "Licht Show", "ground": "gloss", "items": [
     {"type": "curtain", "x": 0.5, "y": 0.345, "w": 1, "h": 0.57, "count": 30},
@@ -127,7 +137,11 @@ export const PARTS = {"name": "Club", "author": "Licht Show", "ground": "gloss",
     {"type": "spot", "x": 0.5487, "y": 0.0645, "w": 0.05, "h": 0.089, "pair": true},
     {"type": "spot", "x": 0.6462, "y": 0.0645, "w": 0.05, "h": 0.089, "pair": true},
     {"type": "spot", "x": 0.7438, "y": 0.0645, "w": 0.05, "h": 0.089, "pair": true},
-    {"type": "spot", "x": 0.8413, "y": 0.0645, "w": 0.05, "h": 0.089, "pair": true}]};
+    {"type": "spot", "x": 0.8413, "y": 0.0645, "w": 0.05, "h": 0.089, "pair": true},
+    {"type": "bar", "x": 0.35, "y": 0.694, "w": 0.12, "h": 0.0408, "pair": true, "count": 10},
+    {"type": "bar", "x": 0.2, "y": 0.694, "w": 0.12, "h": 0.0408, "pair": true, "count": 10},
+    {"type": "strobe", "x": 0.375, "y": 0.082, "w": 0.036, "h": 0.042, "pair": true},
+    {"type": "blinder", "x": 0.2, "y": 0.084, "w": 0.036, "h": 0.05, "pair": true, "count": 2}]};
 
 // The stages somebody made or imported here live on the server; they come in once and again when something changed.
 export const mine = new Map();

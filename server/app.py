@@ -46,7 +46,7 @@ BUILD = hashlib.sha256(b"".join(open(os.path.join(HERE, "static", f), "rb").read
 
 # Hoe de show eruitziet; hier bestaat ook een opgeslagen stemming uit. De regelaars uit TUNE staan in show.py uitgelegd.
 LOOK = dict(TUNE, energy=0.7, size="auto", strobe=True, lasers=True, strobe_level=0.6, bright=[0.05, 1.0], palette="art",
-            custom=["#ff0040", "#00c8ff", "#7a00ff"], saturation=1.0)
+            custom=["#ff0040", "#00c8ff", "#7a00ff"], saturation=1.0, lighting="own")
 # Wat er op het podium van de pagina staat. Dit verandert niets aan de echte lampen, dus het hoort niet bij een stemming.
 STAGE = dict(crowd=True, performers=True, lasers=True, wall=True, smoke=True, decor=True, moving=True, motion="full", set="club")          # set: welk podium, van de app of een eigen (zie stages.py)
 MOTION = ("still", "gentle", "full")
@@ -105,7 +105,7 @@ def clean(d):
     out = {}
     num = dict(intensity=(0, 1.3), softness=(0, 1), white=(0, 1), genre=(0, 1), beat=(0, 2), flow=(0.4, 2), builds=(0, 2), drops=(0, 2), contrast=(0, 2), voice=(0, 2),
                energy=(0, 1), strobe_level=(0.1, 1), saturation=(0, 1), latency_ms=(-500, 1000), delay_ms=(0, 1500), stop_after=(0, 240))
-    opt = dict(size=("auto", "1", "25", "50", "100"), palette=("auto", "art", "custom"), source=("auto", "pc", "gsm"), idle=("glow", "dim", "off"), lang=("en", "nl", "fr", "de"))
+    opt = dict(lighting=("own", "festival"), size=("auto", "1", "25", "50", "100"), palette=("auto", "art", "custom"), source=("auto", "pc", "gsm"), idle=("glow", "dim", "off"), lang=("en", "nl", "fr", "de"))
     for k, v in d.items():
         if k in num and number(v) is not None:
             out[k] = min(max(number(v), num[k][0]), num[k][1])
@@ -133,12 +133,12 @@ HUSH = 60                   # zo lang na het laatste geluid geldt stilte als dee
 PARTS = {"break": 0, "build": 1, "groove": 2, "drop": 3, "stil": 4}
 
 
-def scene(cue, picture=""):
+def scene(cue, picture="", extra=None):
     """Wat het podium op de pagina naast de lampen nodig heeft: welk deel, hoe ver de opbouw is, de plaats in de maat, hoe lang de drop
     geleden is, hoe voluit de show mag, het tempo, of het een grote drop was, het beeld dat bij de tekst van dit moment hoort, en hoe luid het nu is
-    tegenover de luide stukken van het nummer (zo weet het orkest wie er meespeelt)."""
+    tegenover de luide stukken van het nummer (zo weet het orkest wie er meespeelt), en wat de andere lampen op het podium doen (fixtures.py)."""
     return [PARTS.get(cue.section, 2), round(100 * min(1.0, max(cue.progress, cue.run))), round(cue.beat + cue.phase, 2), round(min(cue.since_drop, 99.0), 2),
-            round(100 * cue.heat), round(cue.bpm), int(cue.big), picture, round(100 * min(1.0, max(0.0, float(cue.level))))]
+            round(100 * cue.heat), round(cue.bpm), int(cue.big), picture, round(100 * min(1.0, max(0.0, float(cue.level)))), extra]
 
 
 class Demo:
@@ -169,7 +169,7 @@ class Demo:
             out.append((np.clip(self.show.render(cue, 6, dict(s, panic=False), None), 0, 1) * 255).astype(int).tolist())
             lasers.append(self.show.beam)
         self.aim = self.show.motion.aim
-        return out, self.show.doing(cue), scene(cue), lasers if any(lasers) else None
+        return out, self.show.doing(cue), scene(cue, extra=self.show.extra.now), lasers if any(lasers) else None
 
 
 class Examples:
@@ -783,7 +783,7 @@ class Core:
             except Exception as e:
                 self.rescue(e, now, n)
             on = self.s["running"] and not self.s["panic"]
-            self.scenes.append((now, scene(self.cue, self.picture(now)), self.show.beam if on else None, self.show.motion.aim if on and self.moving() else None))
+            self.scenes.append((now, scene(self.cue, self.picture(now), self.show.extra.now if on and not self.s["focus"] else None), self.show.beam if on else None, self.show.motion.aim if on and self.moving() else None))
             self.odd = not self.odd
             if self.viewers and self.odd:
                 try:
@@ -1119,7 +1119,7 @@ class Core:
             self.by_hand = self.s["running"]
             self.s.update(running=not self.s["running"], panic=False)
         elif k == "defaults":                       # het algoritme weer zoals het bedoeld is; kleuren en helderheid blijven
-            self.take({q: v for q, v in LOOK.items() if q not in ("palette", "custom", "bright", "saturation", "intensity")})
+            self.take({q: v for q, v in LOOK.items() if q not in ("palette", "custom", "bright", "saturation", "intensity", "lighting")})
         elif k == "setup" and isinstance(m.get("done"), bool):
             self.cfg["setup"] = m["done"]
         elif k == "demo":                           # een zelfgemaakt nummer op de Look-pagina, zonder de echte lampen

@@ -14,6 +14,8 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+from festival import Festival
+from fixtures import Fixtures
 from laser import Lasers
 from motion import Motion, of
 
@@ -253,8 +255,9 @@ class Scene:
 class Show:
     def __init__(self, seed=None, rig=True):
         self.rng = random.Random(seed)
+        self.extra = Fixtures(seed or 0)                              # ledbars, stroboscopen, blinders en ledbollen op het podium
         self.rig, self.motion = rig, Motion(seed=seed or 0)        # de bewegende spots; zonder `rig` enkel als de lampen ermee meedoen
-        self.lim = FlashLimiter()
+        self.lim, self.fest = FlashLimiter(), Festival(seed or 0)
         self.pal_step, self.pal_key = 0, None
         self.song, self.pals, self.looks, self.pal0 = None, {}, {}, self.rng.randrange(1000)
         self.prev, self.prev_t, self.lag = None, 0.0, None
@@ -264,6 +267,7 @@ class Show:
         self.brake, self.mild, self.mild_t = Brake(), None, -99.0       # Focus: het licht na de verzachting
 
     def reset(self, n):
+        self.fest.reset(n)
         self.bl_t, self.bl_a, self.bl_c = np.full(n, -99.0), np.zeros(n), np.zeros((n, 3))       # bijzondere momenten
         self.dw_t, self.dw_k, self.dw_p, self.dw_v, self.dw_to, self.dw_part, self.sw_now = 0.0, 0.0, 0.2, 1.0, 1, None, np.zeros((n, 3))
         self.bl_last, self.bl_n, self.bl_order, self.top, self.mo_t = -99.0, 0, list(range(n)), 0.0, 0.0
@@ -309,8 +313,8 @@ class Show:
         self.heat, self.frise = 1.0, np.full(n, 0.02)       # hoe traag elke lamp aangaat
         self.peak, self.peak_t, self.soft, self.tint = np.zeros(n), np.full(n, -9.0), np.zeros(n), np.zeros((n, 3))       # zachte overgangen: piek per lamp, en wat er nu brandt
 
-    def colours(self, cue, s, art):
-        """De eerste kleur is de hoofdkleur, de tweede het accent. Ze wisselen per frase, niet per beat."""
+    def colours(self, cue, s, art, whole=False):
+        """De eerste kleur is de hoofdkleur, de tweede het accent. Ze wisselen per frase, niet per beat. `whole`: alle kleuren van het nummer, zonder wissel."""
         if cue.look is not None:  # dezelfde muziek krijgt dezelfde kleuren terug, met een vaste wissel per 16 maten
             step = self.pals.setdefault(cue.look, 3 * len(self.pals)) + (cue.inpart // 16) % 3
         else:
@@ -325,6 +329,8 @@ class Show:
         fixed = art if s["palette"] == "art" and art else None
         if s["palette"] == "custom" and s["custom"]:
             fixed = [tuple(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)) for c in s["custom"]]
+        if whole:
+            return list(fixed or auto_palette(self.pal0, s["saturation"]))
         if fixed:
             k = self.pal_step % len(fixed)
             return list(fixed[k:]) + list(fixed[:k])
@@ -336,7 +342,7 @@ class Show:
             return np.zeros((0, 3))
         if s.get("focus"):
             return self.focused(cue, n, s, art)
-        self.beam = None
+        lit, self.beam = self.beam is not None, None
         if n != self.n:
             self.reset(n)
         if s["panic"]:
@@ -387,12 +393,17 @@ class Show:
         if cue.look is not None:  # frasen tellen vanaf het echte begin van dit deel
             self.first = cue.beat // 4 - cue.inpart
         pal = np.array(self.colours(cue, s, art))
+        fest = s.get("lighting") == "festival" and sec != "stil" and not hold
+        if fest:                                # de belichting van een festival: een kleurwereld per nummer, en groepen die samen een beeld vormen
+            wash = self.fest.light(cue, self.colours(cue, s, art, whole=True), s, self.first)
+            pal, self.pal_key = self.fest.new, ("festival", cue.song, self.fest.step)
         self.pal = pal
         strobe, black, fast = s["strobe"], False, True
         if self.scene is None:
             self.new_scene(cue, pal)
         if self.rig or wild:
-            self.motion.step(cue, self.first)
+            self.motion.step(cue, self.first, fest)
+        self.extra.step(cue, s, self.first, self.laser.lead if lit else 0.0)
         if wild:                                # onthoud tot de volgende tel welke spots net voorbij zoeven of keren
             hit = self.motion.hits[self.mv_of]
             self.mv_h = np.where((hit > 0) | (cue.t - self.mv_w > 18 / cue.bpm) | (cue.t < self.mv_w), hit, self.mv_h)
@@ -418,29 +429,33 @@ class Show:
             if cue.held is not None and strobe and cue.heat >= 0.55:
                 out, black = self.hush(cue, n, pal), True
             elif not gentle and (sec == "build" and strobe and cue.club > 0.25 and (cue.progress > 0.3 or near or cue.dark or cue.run) or cue.run and sec == "break" and strobe):
-                glow = self.stream(cue, n, brightest(self.calm(cue, n, 1.0), self.accent(cue, n, pal)))
+                if fest:                        # vanuit het midden komen er steeds meer lampen bij, zonder tegenkleur: die hoort bij de drop
+                    glow, pal, self.order = wash, pal[:2], [int(i) for i in np.argsort(self.fest.mid, kind="stable")]
+                else:
+                    glow = self.stream(cue, n, brightest(self.calm(cue, n, 1.0), self.accent(cue, n, pal)))
                 out, black = self.build(cue, n, pal, s, glow, max_hz, strikes)
             else:
                 club = strobe         # stijl Ambient flitst nooit, ook niet bij een drop
                 if sec == "drop" and not self.opened and club and cue.since_drop < 0.3 and s["drops"] > 0.15:
                     self.open(cue, n, pal, s)
                 loose = gentle and (cue.riff < 0.3 or cue.heat < 0.05)       # alleen een loopje geeft daar nog zachte pulsen
+                loose = loose or fest and not gentle and not white       # op een festival slaan de groepen zelf op de tel; losse flitsen horen bij het begin van de drop
                 flash = self.shine(cue.t, s) if loose else self.flashes(cue, n, pal, s, max_hz, strikes is not None, white)
                 flash = flash if strikes is None else np.maximum(strikes, 0.5 * flash)
-                glow = self.calm(cue, n, 1.0 if gentle else self.glowing(cue, white > 0 or strikes is not None))
-                if self.g > 0.5 and sec != "drop":
+                glow = wash * (0.5 if strikes is not None else 0.7 if white else 1.0) if fest else self.calm(cue, n, 1.0 if gentle else self.glowing(cue, white > 0 or strikes is not None))
+                if fest:
+                    pass
+                elif self.g > 0.5 and sec != "drop":
                     glow = brightest(glow, self.accent(cue, n, pal))
-                glow = self.stream(cue, n, glow)
-                if not gentle:
-                    glow = self.follow(cue, n, pal, glow, quiet)
-                if gentle:
-                    glow = self.drift(cue, n, pal, self.sway(cue, n, pal, glow))
+                if not fest:
+                    glow = self.stream(cue, n, glow)
+                    glow = self.drift(cue, n, pal, self.sway(cue, n, pal, glow)) if gentle else self.follow(cue, n, pal, glow, quiet)
                 if gentle:
                     extra = self.moments(cue, n, pal)
                     glow = brightest(glow * (1 - 0.5 * self.solo), extra)         # tijdens een drumsolo wijkt de gloed voor de slagen
                 if gentle and sec == "build":       # rustig genre: de opbouw is gewoon licht dat langzaam groeit, zonder hartslag
                     glow = glow * (0.7 + 0.3 * cue.progress)
-                out, black = brightest(brightest(flash, glow), self.falling(cue, n)), strobe and (self.g < 0.5 or white > 0)
+                out, black = brightest(brightest(flash, glow), self.falling(cue, n)), strobe and (self.g < 0.5 or white > 0 or fest and not gentle)
             if cue.boom and strobe and (quiet or sec == "groove" and cue.drive < 0.5) and not cue.dark:
                 out = self.boom(cue, n, pal, np.clip(out, 0, 1))
             if wild > 0.5 and strobe and s.get("lasers", True) and cue.held is None:
@@ -579,7 +594,7 @@ class Show:
             self.mild = np.array(was)[np.round(np.linspace(0, len(was) - 1, n)).astype(int)]
             self.brake.last = self.mild.copy()
         cue = replace(cue, dark=False, held=None, hit=None, boom=None, drum=None, to_drop=None, run=0.0, climb=None, flash=False)
-        out = self.render(cue, n, {**s, "focus": False, "strobe": False, "lasers": False, "white": 0.0, "bright": [0.0, 1.0],
+        out = self.render(cue, n, {**s, "focus": False, "lighting": "own", "strobe": False, "lasers": False, "white": 0.0, "bright": [0.0, 1.0],
                                    "intensity": float(np.interp(s["intensity"], (0, 0.1, 0.4, 1.0, 1.3), (0, 0.1, 0.2, 0.32, 0.4)))}, art)
         if not s["panic"]:
             lum = out.max(1, keepdims=True)

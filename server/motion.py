@@ -139,7 +139,7 @@ class Motion:
         self.r = self.start.copy()
 
     # --- een beeld verder --------------------------------------------------------
-    def step(self, cue, first=0):
+    def step(self, cue, first=0, together=False):
         """Zet elke spot een beeld verder. Wat er ook gevraagd wordt, sneller dan de motoren gaat het nooit."""
         dt = float(np.clip(cue.t - self.t, 0, 0.1)) if self.t is not None else 0.0
         self.t = cue.t
@@ -152,7 +152,7 @@ class Motion:
         self.loud += (0.6 * cue.power + 0.4 * cue.level - self.loud) * (1 - math.exp(-dt / 2.0))
         self.level += (cue.level - self.level) * (1 - math.exp(-dt / 1.5))
         self.hard += (cue.drive - self.hard) * (1 - math.exp(-dt / 1.5))
-        self.alone += (self.apart(cue) - self.alone) * (1 - math.exp(-dt / 2.5))
+        self.alone += (self.apart(cue) * (0.2 if together else 1) - self.alone) * (1 - math.exp(-dt / 2.5))
         self.quiet = self.loud < (0.42 if self.quiet else 0.3)
         left = cue.to_drop * cue.bpm / 60 if cue.to_drop is not None else None
         part = self.part(cue)

@@ -56,6 +56,7 @@ export function marks() {
 export const locked = (e, ...more) => { e.classList.add("lockable"); e.append(el("p.locknote", {}, icon("lock"), "Focus mode locks this"), ...more); return e; };
 export const locks = on => $$(".lockable").forEach(b => { if (b.off !== on) { b.off = on; $$("input, button", b).forEach(q => q.disabled = on); } });
 
+const LIGHTING = [["own", "Free", "Every light plays its own part, in all the colours of the song."], ["festival", "Festival", "Like the main stage of a big festival at night: one colour for the whole song, lights that work in groups, and everything held back for the drop."]];
 const ON_STAGE = [["crowd", "Crowd"], ["performers", "DJ, band or orchestra"], ["lasers", "Lasers in the picture"], ["wall", "LED wall"], ["smoke", "Smoke and haze"], ["decor", "Speakers and decor"], ["moving", "Moving spots"]];
 const MOTION = [["still", "Still", "Nothing moves, and flashes look soft"], ["gentle", "Gentle", "Everything moves slowly"], ["full", "Full", "The whole show, as wild as the music"]];
 function staging() {                           // the section Stage: what stands on it and how much it moves
@@ -67,6 +68,7 @@ function staging() {                           // the section Stage: what stands
     el("div.lab", {}, el("b", {id: "motlab"}, "Motion"), el("span.mut", {id: "mottxt"})),
     el("div.seg", {role: "group", "aria-labelledby": "motlab", id: "motion"}, ...MOTION.map(([v, name]) => Object.assign(el("button", {type: "button", onclick: () => { try { localStorage.setItem("motion", v); } catch {} put({motion: v}); }}, name), {v})))));
 }
+function lit(v) { $$("#lighting button").forEach(b => b.setAttribute("aria-pressed", b.v === v)); say($("#ligtxt"), LIGHTING.find(m => m[0] === v)[2]); }
 function onstage() {
   $$("#staging input").forEach(i => i.checked = view[i.part]);
   $$("#motion button").forEach(b => b.setAttribute("aria-pressed", b.v === view.motion)); say($("#mottxt"), MOTION.find(m => m[0] === view.motion)[2]);
@@ -82,6 +84,7 @@ export function build(box) {
     el("div.head", {}, el("h1", {}, "Look"), advSwitch()),
     el("div", {id: "preview"}, el("canvas", {id: "mini"}), el("div.row", {}, el("span", {id: "premsg", className: "mut"}), el("button.small", {id: "demo", type: "button", onclick: () => play(!demo)}, "Play demo"))),
     el("h2", {}, "Intensity: how wild may it get?"), el("p.mut.nofocus", {}, "The four pictures move with the music of the stage above. A calm song stays calm in every step."), el("p.mut.onlyfocus", {}, "Focus mode keeps every step soft: a higher one only moves more, and nothing ever flashes."), el("div", {id: "lookmodes", className: "modes"}), el("div.adv", {}, range("intensity", true)),
+    el("h2", {id: "liglab"}, "Style of the lights"), locked(el("div.ctl.wide", {}, el("div.seg", {role: "group", "aria-labelledby": "liglab", id: "lighting"}, ...LIGHTING.map(([v, name]) => Object.assign(el("button", {type: "button", onclick: () => { set({lighting: v}); lit(v); }}, name), {v}))), el("p.mut", {id: "ligtxt"}))),
     locked(el("div.ctl.wide", {id: "laserbox"}, el("label.between", {}, el("b", {}, "Lasers"), el("input.switch", {type: "checkbox", id: "lasers", onchange: e => set({lasers: e.target.checked})})),
       el("p.mut", {}, "Only at High, and only when the song asks for it: mostly in build-ups, breakdowns and grooves. The lasers follow the beat and the melody, and your lights move along with them."))),
     el("h2", {}, "Stage"), locked(pick.picker(leave)), staging(),
@@ -126,6 +129,7 @@ export function state(st) {
   $$("input[data-k]").forEach(i => { const k = i.dataset.k; if (fresh(k === "lo" || k === "hi" ? "bright" : k)) i.value = val(k); paint(i); });
   if (fresh("strobe")) $("#strobe").checked = s.strobe;
   if (fresh("lasers")) $("#lasers").checked = s.lasers !== false;
+  if (fresh("lighting")) lit(s.lighting);
   if (fresh("size") && !s.focus) $$("[data-seg=size] button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === s.size));
   colours(st); moods(st.presets);
 }

@@ -65,7 +65,7 @@ export class Scene {
     const g = this.edge.getContext("2d"); g.scale(1, .5); const q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, "#000"); q.addColorStop(.45, "#000b"); q.addColorStop(1, "#0000"); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
   }
   hear(fx, bars) {
-    if (fx) { [this.part, , this.beat, this.since, , this.bpm, this.big] = fx; this.song = PICS[fx[7]] ? fx[7] : ""; this.loud = (fx[8] ?? fx[4]) / 100; this.goal = fx[1] / 100; this.heat += (fx[4] / 100 - this.heat) * .1; this.at = performance.now(); }
+    if (fx) { [this.part, , this.beat, this.since, , this.bpm, this.big] = fx; this.song = PICS[fx[7]] ? fx[7] : ""; this.rig = fx[9] || null; this.loud = (fx[8] ?? fx[4]) / 100; this.goal = fx[1] / 100; this.heat += (fx[4] / 100 - this.heat) * .1; this.at = performance.now(); }
     if (bars) this.bars = bars;
   }
   picture(look) { return Object.assign(Object.create(this), {look, draw: FX[look], run: 0, seed: 1 + (Math.random() * 90 | 0), dir: this.part === BUILD ? -1 : this.part === DROP || Math.random() < .5 ? 1 : -1, turn: Math.random() < .5 ? 1 : -1}); }     // every picture runs in its own way, also while it fades out
