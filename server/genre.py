@@ -65,6 +65,18 @@ def named(*names):
 WIN = 10 * A.FPS
 
 
+def loops(F, per):
+    """Hoe precies herhaalt de muziek zich na een en twee maten, voor slagen, klank en toon? Een drumcomputer speelt elke maat hetzelfde, een band nooit helemaal."""
+    out = []
+    for Z in (F[:, 5:9], F[:, 1:5], F[:, 9:21]):
+        Z = Z - Z.mean(0)
+        S = np.r_[0, np.cumsum((Z ** 2).sum(1))]
+        for b in (4, 8):
+            gaps = [g for g in range(int(b * per) - 2, int(b * per) + 4) if 20 < g < len(Z) - 60]
+            out.append(max((float((Z[g:] * Z[:-g]).sum() / (np.sqrt((S[-1] - S[g]) * S[len(Z) - g]) + 1e-6)) for g in gaps), default=-1.0))
+    return out
+
+
 def traits(F):
     """Klank van een stuk van ongeveer tien seconden, los van volume en titel."""
     F = np.asarray(F, np.float32)
@@ -111,10 +123,10 @@ def traits(F):
     mix = np.r_[lv.T, r[None]] + 1e-6 * np.random.default_rng(0).random((5, n))
     slow = np.array([lv[i:i + 100].mean(0) for i in range(0, n - 99, 100)]).std(0)
     return np.nan_to_num(np.concatenate([a, V.ravel(), np.percentile(lv, [10, 50, 90], axis=0).ravel(), R[:3] - R[3],
-                                         np.corrcoef(mix)[np.triu_indices(5, 1)], slow, fl.mean(0) / top, (fl > 0.5 * top).mean(0)])).astype(np.float64)
+                                         np.corrcoef(mix)[np.triu_indices(5, 1)], slow, fl.mean(0) / top, (fl > 0.5 * top).mean(0), loops(F, per)])).astype(np.float64)
 
 
-KINDS = ["hardcore", "hardstyle", "industrial techno", "techno", "drum & bass", "dubstep", "house", "pop", "party music", "calm music"]
+KINDS = ["hardcore", "hardstyle", "industrial techno", "techno", "drum & bass", "dubstep", "house", "pop", "party music", "calm music", "rock"]
 _f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "genre.npz")
 M = {k: v.astype(np.float64) for k, v in np.load(_f).items()} if os.path.exists(_f) else None
 

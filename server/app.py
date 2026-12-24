@@ -407,6 +407,7 @@ class Core:
                     tid = self.sp.track and song_key(self.sp.track["name"], self.sp.track["artist"])
                     if tid and tid != self.trail_id:  # een nieuw nummer begint aan een nieuw verhaal
                         self.trail_id = tid
+                        self.jump_t = now       # wat er net nog klonk, was het vorige nummer
                         for lv in self.live.values():
                             lv.trail = Trail(lv.trail.song + 1)
                             lv.fresh(min(max(self.sp.position(now), 0), 10), new=True)
@@ -473,7 +474,10 @@ class Core:
                     self.lock = self.clock() if ent and now - self.heard > 2 else None
                     continue
                 lv = self.live[src]
-                span = min(10.0, now - self.jump_t - 0.5) if ent else 10.0
+                span = min(10.0, now - self.jump_t - 0.5)
+                if span < 6 and not ent:
+                    self.lock = None             # te kort na een wissel: anders herkent de app het nummer van daarnet opnieuw
+                    continue
                 if span < 6 and self.lock and self.lock[2] == "klok" and not lv.silent(now):
                     self.lock = self.clock()     # nog te weinig gehoord sinds het spoelen om te vergelijken
                     continue
