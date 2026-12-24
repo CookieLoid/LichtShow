@@ -182,7 +182,8 @@ def parts(F, drive):
 def ceiling(vim, like):
     """Meer energie dan dit verdient een nummer niet dat nergens stampt: galmende gitaren of brede synths klinken vaak even vol als dansmuziek.
     Klinkt het duidelijk als een hard genre, dan geldt dat niet: een beat van drum & bass valt nu eenmaal nooit gelijk op de tel."""
-    return 0.45 + 1.1 * vim + 0.6 * float(np.clip((max(like[:6]) - 0.25) / 0.3, 0, 1) if like is not None else 0)
+    hard = float(np.clip((max(like[:6]) - 0.25) / 0.3, 0, 1)) if like is not None else 0.0
+    return 0.45 + 1.1 * vim + 0.6 * hard * min(1.0, vim / 0.12)          # zonder kick, noten of slagen is ook een donkere brom geen techno
 
 
 def song(F, drive, *names, done=None, vim=1.0):

@@ -122,7 +122,7 @@ class Wissel(unittest.TestCase):
             asyncio.run(speel(3.3))
             self.assertEqual(gezocht, [])
             self.assertIsNone(c.lock)
-            c.jump_t -= 20                      # een tijdje later mag het weer
+            c.new_t -= 20                      # een tijdje later mag het weer
             asyncio.run(speel(1.8))
             self.assertTrue(gezocht)
 

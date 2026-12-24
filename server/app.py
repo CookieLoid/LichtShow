@@ -261,6 +261,7 @@ class Core:
         self.spot = None     # (nummer, positie, moment, speelt) van de vorige keer, om spoelen te merken
         self.part, self.part_t = None, -99.0  # wat er al gehoord is van een nummer dat nog niet helemaal gekend is
         self.jump_t = -99.0  # wanneer er het laatst gespoeld werd, of een ander nummer begon
+        self.new_t = -99.0   # wanneer Spotify het laatst naar een ander nummer ging
         self.agent = {}         # wat het pc-programma beluistert
         self.fail, self.wrong, self.mine = 0, False, (None, 0, None)
         self.taught = -99.0  # laatste keer dat een plan bijleerde
@@ -407,7 +408,7 @@ class Core:
                     tid = self.sp.track and song_key(self.sp.track["name"], self.sp.track["artist"])
                     if tid and tid != self.trail_id:  # een nieuw nummer begint aan een nieuw verhaal
                         self.trail_id = tid
-                        self.jump_t = now       # wat er net nog klonk, was het vorige nummer
+                        self.jump_t = self.new_t = now       # wat er net nog klonk, was het vorige nummer
                         for lv in self.live.values():
                             lv.trail = Trail(lv.trail.song + 1)
                             lv.fresh(min(max(self.sp.position(now), 0), 10), new=True)
@@ -474,7 +475,7 @@ class Core:
                     self.lock = self.clock() if ent and now - self.heard > 2 else None
                     continue
                 lv = self.live[src]
-                span = min(10.0, now - self.jump_t - 0.5)
+                span = min(10.0, now - (self.jump_t if ent else self.new_t) - 0.5)
                 if span < 6 and not ent:
                     self.lock = None             # te kort na een wissel: anders herkent de app het nummer van daarnet opnieuw
                     continue
