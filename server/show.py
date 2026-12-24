@@ -885,7 +885,7 @@ class Show:
         deep = 0.58 * v + (0.15 + 0.15 * brisk if kick else 0.1 * x + 0.12 * g) + 0.3 * max(0.0, -self.li)
         bed = glow * (1 - min(0.96, deep * (0.25 + 0.75 * s["contrast"])))
         k = env[:, None]
-        light = np.maximum(bed.max(1, keepdims=True), k) * (1 - 0.42 * s["contrast"] ** 0.5 * (1 - self.pw))      # stille stukken zacht, luide voluit
+        light = np.minimum(1.0, np.maximum(bed.max(1, keepdims=True), k) * (1.1 - 0.68 * s["contrast"] ** 0.5 * (1 - self.pw)))      # stille stukken zacht, luide voluit
         mix = bed * (1 - k) + self.sw_c * k
         return mix / np.maximum(mix.max(1, keepdims=True), 1e-6) * light
 
