@@ -62,7 +62,7 @@ const VIZ = {
 // The colours of your lights for Focus mode, without how bright they are: they flow along slowly, and a light that is dark keeps its last one
 const calm = Array(6).fill([200, 205, 220]); let calmT = 0;
 function follow(now) {
-  const L = live.now || [], k = calmT ? 1 - Math.exp(-Math.min(500, now - calmT) / 900) : 1; if (!L.length) return; calmT = now;
+  const L = live.now || [], k = calmT ? 1 - Math.exp(-Math.min(500, Math.max(0, now - calmT)) / 900) : 1; if (!L.length) return; calmT = now;
   calm.forEach((c, i) => { const p = L[Math.round(i * (L.length - 1) / 5)], m = Math.max(...p); if (m > 3) calm[i] = c.map((x, j) => x + (p[j] / m * 255 - x) * k); });
 }
 const seen = new Set(), io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? seen.add(e.target) : seen.delete(e.target)));
