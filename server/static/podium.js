@@ -3,6 +3,7 @@
 import {KINDS, has, paint, lightOf, depth} from "./decor.js";
 import {Style, styleOf} from "./style.js";
 import {flame} from "./blaze.js";
+import {Block, faces} from "./block.js";
 const make = (w, h) => Object.assign(document.createElement("canvas"),
     {width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h))});
 const keep = (w, h) => {
@@ -41,7 +42,7 @@ export class Podium {
   constructor() {
     Object.assign(this,
         {key: "", runs: [], places: [], spots: [], turn: 0, open: .5, pull: 0, speed: 0, t: 0, map: make(96, 54),
-        live: -1, style: new Style()});
+        live: -1, style: new Style(), block: new Block()});
   }        // live: the part that is being edited; it stands still and is drawn on its own
 
   // Where everything comes: the design is as wide as the screen, but never wider than fits its height. Large shapes stretch along, small round ones keep their form.
@@ -216,6 +217,10 @@ export class Podium {
         p.near = Math.round(2 * (p.layer > 1 ? 1 : p.layer < 1 ? foot * .5 : foot));
       }      // how close: a foot high up in the picture stands far away
     }
+    // seen from above the crowd stands round the LED block and runs on to the bottom of the picture
+    const B = D.above && all.find(p => p.K.block), f = B && faces(B.W, B.H).front;
+    this.field = !D.above ? null : f ? {key: this.key, x0: B.X + f[0] - f[3] * .3, x1: B.X + f[0] + f[2], y0: B.Y + f[1] - f[3] * .05,
+        y1: B.Y + f[1] + f[3]} : {key: this.key, x0: 0, x1: 0, y0: G.floor, y1: G.floor};
     this.box = {x: G.X(b.x), y: G.Y(b.y), w: b.w * G.W, h: b.h * G.U};
     const mid = D.heart
         || (D.items || []).find(o => !o.pair && ["ring", "roundscreen", "rose", "flower"].includes(o.type))
@@ -454,7 +459,8 @@ export class Podium {
     c.globalAlpha = 1;
     if (!front) {                         // first the floor, with the stage of a moment ago mirrored in it
       const {y, h: H, base, mask} = this.ground,
-          much = {gloss: .34, wood: .16, grass: .03, dark: .2}[this.D.ground || "gloss"], z = (this.floor - y) * 1.7;
+          much = {gloss: .34, wood: .16, grass: .03, dark: .2}[this.D.ground || "gloss"], 
+              z = this.D.above ? 0 : (this.floor - y) * 1.7;
       g.drawImage(base, 0, y, w, H);
       if (z > 4) {
         g.save();
@@ -491,7 +497,7 @@ export class Podium {
       }
       const {p, m} = r;
       if (r.path) {
-        e.tile(g, p, r.path);
+        if (p.K.block) this.block.draw(g, p, e, this.lamps); else e.tile(g, p, r.path);
         c.save();
         this.put(c, p);
         c.fillStyle = "#000";

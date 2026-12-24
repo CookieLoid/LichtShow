@@ -2,6 +2,7 @@
 // lamps some spots share one; with more, every lamp still lights up its part of the wall.
 import {Scene} from "./scene.js";
 import {Lasers} from "./laser.js";
+import {Masses} from "./masses.js";
 import {STYLES, styleOf} from "./style.js";
 import {Podium} from "./podium.js";
 import {design} from "./stages.js";
@@ -58,7 +59,7 @@ export class Stage {
   constructor(canvas, small = false, own = null) {
     Object.assign(this,
         {c: canvas, small, own, podium: null, q: [], cur: [], soft: [], acc: 0, last: performance.now(), on: [],
-        set: new Scene(), lasers: new Lasers(), rig: new Rig(), heads: [], to: undefined, from: null, toT: 0,
+        set: new Scene(), lasers: new Lasers(), masses: new Masses(), rig: new Rig(), heads: [], to: undefined, from: null, toT: 0,
         meet: 0, zoom: 1});
   }
 
@@ -480,7 +481,8 @@ export class Stage {
     if (P && V.decor && !V.focus && !off)
       P.style.air(kind, g, e, w, h, floor, s, move);        // what floats through the air of this stage
     if (fire) fire.over(g, this.fire);
-    if (V.crowd) e.crowd(g, w, h, s, !!look.seats);
+    if (V.crowd && P && P.field) this.masses.draw(g, e, w, h, P.field);
+    else if (V.crowd) e.crowd(g, w, h, s, !!look.seats);
     g.globalCompositeOperation = "lighter";
     if (V.crowd)
       // the light reaches the first heads softly, not at one straight line

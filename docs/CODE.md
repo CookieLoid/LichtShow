@@ -40,6 +40,7 @@ sound (PC program or phone) ──> features.py   21 numbers, 50 times a second
 | when lasers join in, and which figure they draw | `server/laserist.py` (when), `server/laser.py` (figures) |
 | how the spots on the stage move | `server/motion.py` |
 | who plays on the stage | `server/band.py` (who), `server/static/act.js` and `orchestra.js` (drawing) |
+| the LED block and the crowd of a stage seen from above | `server/static/block.js` and `masses.js` |
 | a stage, or a part to build stages from | `server/static/stages.js`, `decor.js`, and `KINDS` in `server/stages.py` |
 | the pictures on the LED wall | `server/static/fx.js` and `pics.js`, words in `server/lyrics.py` |
 | a text or a translation | `server/static/words.js` |

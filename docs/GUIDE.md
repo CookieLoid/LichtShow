@@ -88,6 +88,8 @@ How softly a flash rises and fades is up to the algorithm: a hard drop snaps, a 
 
 The colours come from the cover of the song, or you choose them yourself. You can save up to twelve sets of your own.
 
+**Camera** puts you in the crowd or high above it. From above the crowd runs on into the dark, and *LED block seen from above* shows a wall with a front, a top and an end, with shows of its own that fold over the edges.
+
 **Style of the lights** decides how the same music looks:
 
 - *Free* gives every light its own part, in all the colours of the song.

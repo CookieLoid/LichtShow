@@ -96,6 +96,15 @@ class Controle(unittest.TestCase):
             self.assertNotIn("spread",
                     stages.tidy(dict(items=[], low=dict(x=0.5, y=0.6, w=0.7, spread=wrong)))["low"])
 
+    def test_camera_van_bovenaf(self):
+        """A stage can be seen from above; the LED block that belongs to it carries every show it names."""
+        q = tidy(dict(podium(deel("ledblock")), above=True))
+        self.assertIs(q["above"], True)
+        self.assertNotIn("above", tidy(dict(podium(deel("ledblock")), above="yes")))
+        js = open(os.path.join(os.path.dirname(stages.__file__), "static", "block.js"), encoding="utf8").read()
+        plan = set(re.findall(r'"(\w+)"', js[js.index("export const PLAN"):js.index("export class Block")])) - {"dark"}
+        self.assertEqual(plan, set(re.findall(r"^  (\w+)\(g, b", js, re.M)))
+
     def test_alleen_wat_de_app_kent(self):
         d = tidy(podium(deel(onclick="alert(1)", src="http://kwaad.example/x.png", html="<b>"), script="x", rev=5,
                 __proto__={}))

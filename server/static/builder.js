@@ -708,6 +708,9 @@ function panel() {
         D.ground || "gloss", v => change(() => {
       D.ground = v;
     })),
+      seg("Camera", [["", "In the crowd"], ["above", "From above"]], D.above ? "above" : "", v => change(() => {
+        if (v) D.above = true; else delete D.above;
+      })),
       seg("Style of the light",
           [["club", "Club"], ["festival", "Festival"], ["bloom", "Flower"], ["concert", "Concert"],
           ["forest", "Forest"], ["lines", "Clean"]],

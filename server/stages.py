@@ -26,7 +26,8 @@ KINDS = dict(sky=(0, 30), hills=(1, 4), woods=(3, 30), curtain=(4, 60), drape=(1
                  petal=None, leaf=None, flower=(4, 18), vine=(2, 24), mushroom=(0, 12),
              waterfall=None, tusk=None, fountain=None, ruin=(2, 8), digger=None, shell=None, ferris=(8, 36),
                  hall=(3, 40), spire=(2, 14), torch=None, rock=(1, 10), screen=None, archscreen=None,
-                 roundscreen=None, truss=None, mast=None, speakers=(2, 16), subs=(1, 8), wheel=(4, 20), ring=(1, 5),
+                 roundscreen=None, ledblock=None,
+                 truss=None, mast=None, speakers=(2, 16), subs=(1, 8), wheel=(4, 20), ring=(1, 5),
              vault=(0, 6), passage=None, terrace=(0, 12), flight=(4, 24), minaret=(0, 6), kiosk=(3, 9), canopy=None,
                  face=(1, 5), statue=None, cloud=(1, 8), cliff=(2, 10), dove=None, butterfly=None, balloon=None,
                  lily=(3, 8), hoist=None, array=(6, 30),
@@ -142,6 +143,8 @@ def tidy(d, inner=False):
                     out[k]["spread"] = [[number(p[0], -1, 1), number(p[1], -1, 1)] for p in q["spread"]]
                 if q.get("stand") is True:
                     out[k]["stand"] = True
+    if d.get("above") is True:  # the camera hangs above the crowd
+        out["above"] = True
     if d.get("keep") is True:  # locked: this stage cannot be deleted by accident
         out["keep"] = True
     q = d.get("after")

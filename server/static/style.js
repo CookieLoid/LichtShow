@@ -198,7 +198,8 @@ export class Style {
   behind(name, g, e, P) {
     if (name !== "festival")
       return;
-    const {G, lamps, lz} = P, n = 11, base = G.H * .7, H = G.H, on = lamps && lamps.length;
+    const {G, lamps, lz} = P, n = 11, high = P.D.above,
+        base = high ? G.Y(.45) : G.H * .7, wide = high ? .24 : .4, H = G.H, on = lamps && lamps.length;
     if (!on)
       return;
     this.works.draw(g, G, P.heart);
@@ -211,7 +212,7 @@ export class Style {
           v = q.v * (.4 + .6 * lim(this.is(GROOVE) + this.is(DROP) + .6 * near + .35 * this.is(CALM)));
       if (v < .02)
         continue;
-      const x = P.heart.x + u * G.W * .4,
+      const x = P.heart.x + u * G.W * wide,
           a = u * (.5 + .22 * wild) * (1 - 1.5 * near * e.q)
           + (.1 + .2 * wild) * Math.sin(wave + i * (i % 2 ? 1.1 : .6)),
           l = H * (.72 + .12 * Math.sin(i * 2.3)), ex = x + Math.sin(a) * l, ey = base - Math.cos(a) * l,
@@ -232,7 +233,7 @@ export class Style {
     if (lz && lz.level > .03)
       for (const s of [-1, 0, 1])
         for (let j = 0; j < 9; j++) {              // straight, thin and slow, as real ones
-          const x = P.heart.x + s * G.W * .3,
+          const x = P.heart.x + s * G.W * wide * .75,
               a = s * .25 + (j - 4) * (.05 + .05 * this.is(DROP) + .035 * Math.sin(this.beat * Math.PI / 16 + s))
               + .12 * Math.sin(this.beat * Math.PI / 24 + s),
               l = H * 1.2, ex = x + Math.sin(a) * l, ey = base - Math.cos(a) * l,

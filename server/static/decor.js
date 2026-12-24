@@ -1,6 +1,7 @@
 // The parts a stage is built from. Every part draws itself inside its own box with the middle at 0, 0, and it draws twice: once as it looks in
 // the dark, and once as a mask that says how much light it gives back. The light of your lamps is laid over that mask, so a whole castle
 // colours along for the price of a few pictures, however many parts it has. Nothing in here is a photo or a file: a stage is only numbers.
+import {outline} from "./block.js";
 const rnd = i => {
   const x = Math.sin(i * 127.1 + 11.7) * 43758.5453;
   return x - Math.floor(x);
@@ -1097,6 +1098,8 @@ export const KINDS = {
       {screen: true, path: (w, h) => round(w, h) + "Z"}),
   roundscreen: kind("Round LED wall", "tech", .2, .36, (p, w, h) => p.dark(oval(0, 0, w / 2, h / 2)),
       {screen: true, rigid: true, path: (w, h) => oval(0, 0, w / 2, h / 2)}),
+  ledblock: kind("LED block seen from above", "tech", .57, .24, (p, w, h) => p.dark(outline(w, h)),
+      {screen: true, block: true, path: outline}),
   truss: kind("Truss", "tech", 1, .025, (p, w, h) => {boom(p, w, h);}, {wide: true}),
   mast: kind("Truss tower", "tech", .02, .66, (p, w, h) => {
     p.g.save();
