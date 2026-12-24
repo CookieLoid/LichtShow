@@ -7,7 +7,8 @@ import numpy as np
 import analysis as A
 from library import Entry
 
-# Spotify's analyse is sterk in positie en vooruitkijken, maar hoort in platgecomprimeerde muziek amper verschil tussen
+# Spotify's analyse is sterk in positie en vooruitkijken, maar hoort in platgecomprimeerde muziek amper verschil
+# tussen
 # een break en een drop. Daarom leert een plan tijdens het nummer uit het echte geluid wat hier hard en rustig klinkt.
 
 
@@ -15,9 +16,12 @@ def valid(a):
     """Controleert vorm en grootte van een binnengekomen analyse."""
     try:
         S, b = a["segments"], a["beats"]
-        ok = 20 <= float(a["dur"]) <= 1800 and 30 <= float(a["tempo"]) <= 300 and 16 <= len(b) <= 12000 and 10 <= len(S) <= 12000
-        return ok and all(len(s) == 7 and len(s[5]) == 12 and len(s[6]) == 12 for s in S) and all(len(x) == 2 for x in b) \
-            and np.isfinite(np.array([s[:5] + s[5] + s[6] for s in S], float)).all() and np.isfinite(np.array(b, float)).all()
+        ok = (20 <= float(a["dur"]) <= 1800 and 30 <= float(a["tempo"]) <= 300 and 16 <= len(b) <= 12000
+                and 10 <= len(S) <= 12000)
+        return ok and all(len(s) == 7 and len(s[5]) == 12 and len(s[6]) == 12 for s in S) and all(len(x) == 2
+                for x in b) \
+            and np.isfinite(np.array([s[:5] + s[5] + s[6] for s in S], float)).all() and np.isfinite(np.array(b,
+                float)).all()
     except (KeyError, TypeError, ValueError):
         return False
 
@@ -99,7 +103,8 @@ class Song:
         self.g = g = np.minimum(10 ** ((dB - ref) / 20), 1.4)
         att = np.clip((L1 - L0 - 2) / 10, 0, 1.2) * np.clip((L1 - ref + 18) / 14, 0, 1)
         on = np.abs(st[:, None] - beats[None]).min(1) < 0.055
-        self.first = np.abs(beats[:, None] - bars[None]).min(1) < 0.03 if len(bars) else np.arange(len(beats)) % 4 == 0
+        self.first = (np.abs(beats[:, None] - bars[None]).min(1) < 0.03 if len(bars)
+                else np.arange(len(beats)) % 4 == 0)
         # per beat: hoe luid, en slaat er iets in?
         self.hit, self.loud = np.zeros(len(beats)), np.full(len(beats), -60.0)
         k = np.abs(st[:, None] - beats[None]).argmin(1)
@@ -209,8 +214,10 @@ def outline(song, hard, learned=False):
     kracht = 1.0 if learned else np.clip((song.total + 14) / 5, 0, 1)  # een stille ballad is nergens echt hard
     club = float(np.clip((bpm - 90) / 20, 0.35, 1) * np.clip(share / 0.25, 0, 1) * kracht)
     kicks = beats[(song.hit > 0.3) & (beats >= 0)]
-    return F, dict(bpm=bpm, clarity=1.0, club=club, dur=n / A.FPS, beats=beats.round(3).tolist(), kicks=kicks.round(3).tolist(),
-                   drops=drops, builds=[], breaks=[], level=lev[::5].round(3).tolist(), hi=float(np.percentile(F[:, 8], 97)) + 1e-6), drive
+    return F, dict(bpm=bpm, clarity=1.0, club=club, dur=n / A.FPS, beats=beats.round(3).tolist(),
+            kicks=kicks.round(3).tolist(),
+                   drops=drops, builds=[], breaks=[], level=lev[::5].round(3).tolist(),
+                       hi=float(np.percentile(F[:, 8], 97)) + 1e-6), drive
 
 
 class Plan(Entry):
@@ -232,7 +239,8 @@ class Plan(Entry):
             start = np.searchsorted(b, bars - 0.03)
             idx = np.arange(len(b)) - np.where(k > 0, start[np.maximum(k - 1, 0)], 0)
             lead = int((k == 0).sum())
-            self.num = np.where(k > 0, 4 * (k - 1 + (lead + 3) // 4) + np.minimum(idx, 3), np.arange(len(b)) + -lead % 4)
+            self.num = np.where(k > 0, 4 * (k - 1 + (lead + 3) // 4) + np.minimum(idx, 3),
+                    np.arange(len(b)) + -lead % 4)
         else:
             self.num = np.arange(len(b))
         self.at = {int(n): i for i, n in reversed(list(enumerate(self.num)))}
@@ -278,7 +286,8 @@ class Plan(Entry):
     def cue(self, pos):
         c = super().cue(pos)
         i = c["beat"]
-        c["beat"] = int(self.num[i]) if 0 <= i < len(self.num) else i if i < 0 else int(self.num[-1]) + i - len(self.num) + 1
+        c["beat"] = (int(self.num[i]) if 0 <= i < len(self.num)
+                else i if i < 0 else int(self.num[-1]) + i - len(self.num) + 1)
         return c
 
     def pattern(self, bar):

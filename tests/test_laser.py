@@ -35,8 +35,11 @@ def run(sec="drop", secs=8.0, n=6, intensity=1.3, bpm=130, heat=0.95, start=0.0,
     for i in range(int(secs * 50)):
         t = i / 50
         x = (start + t) * bpm / 60
-        c = Cue(t=100 + t, club=1.0, section=sec, beat=int(x), phase=x % 1, bpm=bpm, level=0.9, since_kick=(x % 1) * 60 / bpm, since_drop=t if sec == "drop" else 99.0,
-                to_drop=drop - t if drop else None, progress=min(1.0, t / drop) if drop else 0.0, heat=heat, song="x", look=1, inpart=int(x) // 4, pattern=lambda b: beat(pattern), **dict(dict(flash=sec != "break", drive=0.9, pulse=True), **over))
+        c = Cue(t=100 + t, club=1.0, section=sec, beat=int(x), phase=x % 1, bpm=bpm, level=0.9,
+                since_kick=(x % 1) * 60 / bpm, since_drop=t if sec == "drop" else 99.0,
+                to_drop=drop - t if drop else None, progress=min(1.0, t / drop) if drop else 0.0, heat=heat,
+                    song="x", look=1, inpart=int(x) // 4, pattern=lambda b: beat(pattern),
+                    **dict(dict(flash=sec != "break", drive=0.9, pulse=True), **over))
         L.append(np.asarray(sh.render(c, n, s, [tuple(p) for p in PAL], None)).max(1))
         B.append(sh.beam)
     return np.array(L), B, sh
@@ -48,7 +51,8 @@ class Wanneer(unittest.TestCase):
         for v in (0.1, 0.4, 1.0):
             self.assertFalse(any(run("build", 5, drop=8.0, intensity=v)[1]), v)
         self.assertFalse(any(run("build", 5, drop=8.0, settings={"lasers": False})[1]))
-        self.assertFalse(any(run("build", 5, drop=8.0, settings={"strobe": False})[1]), "wie geen flitsen wil, krijgt ook geen lasers")
+        self.assertFalse(any(run("build", 5, drop=8.0, settings={"strobe": False})[1]),
+                "wie geen flitsen wil, krijgt ook geen lasers")
 
     def test_zwart_vlak_voor_de_drop(self):
         _, B, _ = run("build", 8, drop=8.0)
@@ -60,7 +64,8 @@ class Wanneer(unittest.TestCase):
 
     def test_de_drop_is_eerst_voor_de_lampen(self):
         for p in ("four", "riff"):
-            self.assertFalse(self.aan("drop", 3.4, pattern=p).any(), "de eerste acht tellen zijn nooit voor de lasers")
+            self.assertFalse(self.aan("drop", 3.4, pattern=p).any(),
+                    "de eerste acht tellen zijn nooit voor de lasers")
         self.assertFalse(self.aan("drop", 16).any(), "een gewone drop vraagt niet om lasers")
         self.assertTrue(self.aan("drop", 16, pattern="riff").any(), "een drop met een duidelijk loopje wel")
 
@@ -84,7 +89,9 @@ class Wanneer(unittest.TestCase):
             sh = Show(1)
             m = sh.laser.mind
             for i in range(0, 60 * 50, 5):
-                c = Cue(t=i / 50, beat=int(i / 50 * 13 / 6), phase=i / 50 * 13 / 6 % 1, bpm=130, section="build", progress=i / 3000, to_drop=60 - i / 50, song="y%d" % x, pattern=lambda b: beat("riff" if b % 8 < 4 else "four"))
+                c = Cue(t=i / 50, beat=int(i / 50 * 13 / 6), phase=i / 50 * 13 / 6 % 1, bpm=130, section="build",
+                        progress=i / 3000, to_drop=60 - i / 50, song="y%d" % x,
+                        pattern=lambda b: beat("riff" if b % 8 < 4 else "four"))
                 q = m.decide(c, c.beat + c.phase, 0)
                 if q:
                     namen.add(q[0])
@@ -169,7 +176,8 @@ class Echt(unittest.TestCase):
         L.choose = lambda c, x, f: (kind, 1.0, 0.9, 1)
         for i in range(int(secs * 50)):
             x = 64 + i / 50 * bpm / 60
-            c = Cue(t=i / 50, beat=int(x), phase=x % 1, bpm=bpm, section=sec, since_kick=x % 1 * 60 / bpm, song="x", heat=1.0, pattern=lambda b: beat("riff"))
+            c = Cue(t=i / 50, beat=int(x), phase=x % 1, bpm=bpm, section=sec, since_kick=x % 1 * 60 / bpm, song="x",
+                    heat=1.0, pattern=lambda b: beat("riff"))
             yield x, L, L.step(c, np.eye(3), {}, 0)
 
     def test_stralen_glijden_traag(self):
@@ -208,7 +216,10 @@ class Echt(unittest.TestCase):
 
     def test_figuren_verschillen(self):
         """Geen twee figuren geven hetzelfde beeld."""
-        beeld = {k: np.array([np.r_[L.a * L.g, L.w * L.g, L.d * L.g, L.g, L.lines / 10, L.round, L.sheet] for _, L, _ in self.speel(k, 130, 8)][5::20]) for k in FIGURES}
+        beeld = {k: np.array(
+                [np.r_[L.a * L.g, L.w * L.g, L.d * L.g, L.g, L.lines / 10, L.round, L.sheet]
+                for _, L, _ in self.speel(k, 130, 8)][5::20])
+                for k in FIGURES}
         for i, a in enumerate(FIGURES):
             for b in list(FIGURES)[i + 1:]:
                 self.assertGreater(np.abs(beeld[a] - beeld[b]).mean(), 0.04, f"{a} {b}")
@@ -221,7 +232,9 @@ class Echt(unittest.TestCase):
             L.choose = lambda c, x, f: (names[int(x // 16) % len(names)], 1.0, 0.5, int(x // 16))
             for i in range(50 * 60):
                 x = i / 50 * 130 / 60
-                z = L.step(Cue(t=i / 50, beat=int(x), phase=x % 1, bpm=130, section=sec, song="x", heat=1.0, pattern=lambda b: beat("riff")), np.eye(3), {}, 0)
+                z = L.step(Cue(t=i / 50, beat=int(x), phase=x % 1, bpm=130, section=sec, song="x", heat=1.0,
+                        pattern=lambda b: beat("riff")),
+                        np.eye(3), {}, 0)
                 now = (L.kind, L.a.copy(), L.g * (z[0] / 100 if z else 0))
                 if old and now[0] != old[0]:
                     wissels += 1
@@ -230,13 +243,16 @@ class Echt(unittest.TestCase):
             self.assertGreater(wissels, 6)
 
     def test_een_figuur_duurt_een_muzikale_zin(self):
-        for sec, k in (("groove", dict(pattern="riff")), ("build", dict(drop=62.0)), ("break", dict(wall=0.9, bloom=0.8, pulse=False, drive=0.1)), ("drop", dict(pattern="riff"))):
+        for sec, k in (("groove", dict(pattern="riff")), ("build", dict(drop=62.0)),
+                ("break", dict(wall=0.9, bloom=0.8, pulse=False, drive=0.1)), ("drop", dict(pattern="riff"))):
             for hit in (None, (3, 0.1, 1.0, 0.1, 4)):
                 m, was, n, last = laser.Laserist(), None, 0, 0.0
                 over = {q: v for q, v in k.items() if q not in ("pattern", "drop")}
                 for i in range(0, 60 * 50, 5):
                     t, x = i / 50, i / 50 * 13 / 6
-                    c = Cue(**dict(dict(t=t, beat=int(x), phase=x % 1, bpm=130, section=sec, since_drop=t, to_drop=62 - t if sec == "build" else None, progress=t / 62 if sec == "build" else 0.0,
+                    c = Cue(
+                            **dict(dict(t=t, beat=int(x), phase=x % 1, bpm=130, section=sec, since_drop=t,
+                            to_drop=62 - t if sec == "build" else None, progress=t / 62 if sec == "build" else 0.0,
                                         song="z", hit=hit, pattern=lambda b: beat(k.get("pattern", "four"))), **over))
                     q = m.decide(c, x, 0)
                     if q and was and q[0] != was:
@@ -284,7 +300,8 @@ class Lampen(unittest.TestCase):
                     self.assertLess((b > 0.5).all(1).mean(), 0.12 if n == 2 else 0.03, f"{kind} {n}")
                 up = b[2:] - b[:-2] > 0.25
                 up &= ~np.vstack([np.zeros((1, n), bool), up[:-1]])
-                self.assertLessEqual(max(up[i:i + 50].sum(0).max() for i in range(0, len(up) - 50, 10)), 6, f"{kind} {n}")
+                self.assertLessEqual(max(up[i:i + 50].sum(0).max() for i in range(0, len(up) - 50, 10)), 6,
+                        f"{kind} {n}")
 
     def test_nooit_allemaal_samen(self):
         for n in (2, 3, 4, 6, 10, 20):
@@ -317,8 +334,10 @@ class Opbouw(unittest.TestCase):
         self.assertIsNotNone(got)
         self.assertGreater(got[0] * per, 18)
         self.assertGreaterEqual(got[1], d - 32 * per - 0.01)
-        self.assertIsNone(A.surge(raw, rate, np.full(600, 0.2), d, 600, 60 - 64 * per, per), "een stil stuk is geen opbouw")
-        self.assertIsNone(A.surge(raw, np.full(600, 8.0), np.full(600, 0.5), d, 600, 60 - 64 * per, per), "enkel luider ook niet")
+        self.assertIsNone(A.surge(raw, rate, np.full(600, 0.2), d, 600, 60 - 64 * per, per),
+                "een stil stuk is geen opbouw")
+        self.assertIsNone(A.surge(raw, np.full(600, 8.0), np.full(600, 0.5), d, 600, 60 - 64 * per, per),
+                "enkel luider ook niet")
 
     def test_eerste_flitsen_zijn_zacht(self):
         L, _, _ = run("build", 12, drop=12.5, intensity=1.0, run=1.0)
@@ -330,14 +349,19 @@ class Tekst(unittest.TestCase):
     ZIN = "[00:10.00] we walked beside a waterfall that night\n[00:14.00] nothing here\n[00:20.00] and the rain came down\n[00:40.00] my heart is slow\n[01:30.00] under a million stars in the sky"
 
     def test_titels_in_vijf_talen(self):
-        for t, p in (("Waterfalls", "waterfall"), ("A Sky Full of Stars", "stars"), ("Als de sterren stralen", "stars"), ("Feuer frei!", "fire"), ("Sous la pluie", "rain"), ("Mariposa", "butterflies"), ("Clocks - Remastered 2011", "clock"), ("Als Een Leeuw In Een Kooi", "lion"), ("Ta fête", "party"), ("Demons", "skull"), ("99 Luftballons", "balloons"), ("Wolves", "wolf")):
+        for t, p in (("Waterfalls", "waterfall"), ("A Sky Full of Stars", "stars"),
+                ("Als de sterren stralen", "stars"), ("Feuer frei!", "fire"), ("Sous la pluie", "rain"),
+                ("Mariposa", "butterflies"), ("Clocks - Remastered 2011", "clock"),
+                ("Als Een Leeuw In Een Kooi", "lion"), ("Ta fête", "party"), ("Demons", "skull"),
+                ("99 Luftballons", "balloons"), ("Wolves", "wolf")):
             self.assertEqual(lyrics.title(t), p, t)
         for t in ("Yellow", "Sunday", "Reign", "Trainer", "Boom", "Breakaway", "Starboy", ""):
             self.assertEqual(lyrics.title(t), "", t)
 
     def test_beelden_op_het_juiste_moment(self):
         c = lyrics.cues(self.ZIN)
-        self.assertEqual([p for _, p in c], ["waterfall", "stars"], "een hart dat maar een keer valt telt niet, en beelden volgen elkaar niet te snel op")
+        self.assertEqual([p for _, p in c], ["waterfall", "stars"],
+                "een hart dat maar een keer valt telt niet, en beelden volgen elkaar niet te snel op")
         self.assertTrue(10 <= c[0][0] < 14)
 
     def test_bewaart_nooit_tekst(self):
@@ -350,15 +374,18 @@ class Tekst(unittest.TestCase):
             c = Cue(t=0, section="groove")
             self.assertEqual(q.at("Band", "Tune", 13.0, c, True), "waterfall")
             self.assertEqual(q.at("Band", "Tune", 60.0, c, True), "")
-            self.assertEqual(q.at("Band", "Tune", 13.0, c, False), "", "staat het opzoeken uit, dan telt enkel de titel")
+            self.assertEqual(q.at("Band", "Tune", 13.0, c, False), "",
+                    "staat het opzoeken uit, dan telt enkel de titel")
 
     def test_kiest_de_tekst_met_de_juiste_duur(self):
-        rows = [{"duration": 100, "syncedLyrics": "a"}, {"duration": 201.5, "syncedLyrics": "b"}, {"duration": 200, "syncedLyrics": None}]
+        rows = [{"duration": 100, "syncedLyrics": "a"}, {"duration": 201.5, "syncedLyrics": "b"},
+                {"duration": 200, "syncedLyrics": None}]
         self.assertEqual(lyrics.Lyrics.pick(200, rows), "b")
         self.assertEqual(lyrics.Lyrics.pick(300, rows), "")
 
     def test_elk_beeld_bestaat_op_de_pagina(self):
-        js = open(os.path.join(os.path.dirname(__file__), "..", "server", "static", "pics.js"), encoding="utf8").read()
+        js = open(os.path.join(os.path.dirname(__file__), "..", "server", "static", "pics.js"),
+                encoding="utf8").read()
         self.assertEqual(set(re.findall(r"^  (\w+)\(g, w, h, t\)", js, re.M)), set(lyrics.WORDS))
 
 

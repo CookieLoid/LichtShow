@@ -13,7 +13,8 @@ from show import Cue, Show
 
 PER = 60 / 150
 HIT = np.array([0.6, 1, 0.7, 0.5, 0.3, 0.2], np.float32)       # zo ziet een aanslag eruit, per 1/50 s
-SET = dict(palette="custom", custom=["#ff2060", "#7a00ff", "#1030ff"], saturation=1, bright=[0, 1], strobe=True, white=1.0,
+SET = dict(palette="custom", custom=["#ff2060", "#7a00ff", "#1030ff"], saturation=1, bright=[0, 1], strobe=True,
+        white=1.0,
            strobe_level=0.7, energy=1.0, size="auto", panic=False)
 
 
@@ -47,7 +48,8 @@ def known(F):
     a = A.analyse_track(F)
     e = Entry(dict(id="x", title="", artist="", source="bestand", genre="techno", analysis=a), None)
     e._F = F
-    e.energy, e.genres, e.like = 0.85, ["techno"], "techno"      # het gaat hier om de valse top, niet om het genre van deze nagemaakte klank
+    # het gaat hier om de valse top, niet om het genre van deze nagemaakte klank
+    e.energy, e.genres, e.like = 0.85, ["techno"], "techno"
     return e.ready()
 
 
@@ -120,7 +122,8 @@ class Bekend(unittest.TestCase):
         self.assertTrue(all(self.e.cue(self.top + b * PER)["boom"] is None for b in range(4, 18)))
 
     def test_twee_keer_op_het_verkeerde_been(self):
-        F = np.concatenate([beat(64), calm(8), calm(32, air=(0.05, 0.5)), calm(12, 0.1), calm(32, air=(0.05, 0.6)), calm(16, 0.1), beat(96)])
+        F = np.concatenate([beat(64), calm(8), calm(32, air=(0.05, 0.5)), calm(12, 0.1), calm(32, air=(0.05, 0.6)),
+                calm(16, 0.1), beat(96)])
         e = known(F)
         self.assertEqual(len(e.teases), 2)
         for q, b in zip(e.teases, (104, 148)):
@@ -151,7 +154,8 @@ class HardeStart(unittest.TestCase):
         """Even luid en evenveel bas, maar de losse slagen steken minder uit: geen rust."""
         F = beat(256)
         i = slice(int(100 * PER * 50), int(120 * PER * 50))
-        F[i, 5:9] = np.maximum(F[i, 5:9], 0.45)                        # een muur van geluid: de mediaan van de aanslagen stijgt mee
+        # een muur van geluid: de mediaan van de aanslagen stijgt mee
+        F[i, 5:9] = np.maximum(F[i, 5:9], 0.45)
         x = A.drive_curve(F)
         w = slice(int(103 * PER * 10), int(117 * PER * 10))
         self.assertLess(x[w].mean(), 0.5)

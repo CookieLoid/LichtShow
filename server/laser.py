@@ -16,15 +16,18 @@ from laserist import Laserist, seed
 
 SIDE = 5                                    # lasers per rij
 N = 2 * SIDE
-U = np.r_[np.linspace(-1, 1, SIDE), -1, -2 / 3, 0, 2 / 3, 1]      # plaats van elke laser, van links naar rechts; aan de truss hangen ze tussen de spots
+# plaats van elke laser, van links naar rechts; aan de truss hangen ze tussen de spots
+U = np.r_[np.linspace(-1, 1, SIDE), -1, -2 / 3, 0, 2 / 3, 1]
 TOP = np.repeat([0.0, 1.0], SIDE)           # 0 = op de vloer, 1 = aan de truss
 ODD = np.tile(np.arange(SIDE) % 2, 2)
 RANK = np.tile(np.arange(SIDE), 2)           # de hoeveelste laser van zijn rij
-NOTES = ("wall", "chase", "blinds", "star", "fingers", "lattice", "bounce")      # figuren die uit zichzelf al op elke noot wisselen
+# figuren die uit zichzelf al op elke noot wisselen
+NOTES = ("wall", "chase", "blinds", "star", "fingers", "lattice", "bounce")
 BOTH = ("burst", "lattice", "bounce", "stairs")   # figuren die zelf kiezen welke rij brandt
 MID = np.abs(U)
 TAU = 2 * math.pi
-WIDE = 0.35                                  # breedste waaier: 60 graden, wat een scanner echt haalt. Nog breder is het werk van een paar lasers naast elkaar
+# breedste waaier: 60 graden, wat een scanner echt haalt. Nog breder is het werk van een paar lasers naast elkaar
+WIDE = 0.35
 GLIDE = math.radians(45)                     # sneller dan dit (per seconde) verschuift een brandende straal nooit
 
 def pure(c):
@@ -68,14 +71,16 @@ class Lasers:
                 except (IndexError, ValueError):
                     P = np.zeros((16, 4))
                 before = self.bars.get(b - 1)
-                self.bars[b] = (before[0] + len(before[1]) if before else 0, [4 * b + i / 4 for i in notes(P, cue.bpm)])
+                self.bars[b] = (before[0] + len(before[1]) if before else 0,
+                        [4 * b + i / 4 for i in notes(P, cue.bpm)])
         if len(self.bars) > 12:
             self.bars = {b: v for b, v in self.bars.items() if abs(b - bar) < 4}
         seq = [(k0 + i, h) for b in (bar - 1, bar, bar + 1) for k0, hs in (self.bars[b],) for i, h in enumerate(hs)]
         was = [q for q in seq if q[1] <= x] or seq[:1]
         nxt = next((q for q in seq if q[1] > x), (was[-1][0] + 1, was[-1][1] + 1))
         k, h = was[-1]
-        move = min(nxt[1] - h, 0.75)        # een lange noot wordt aangehouden; de volgende houding is er precies op tijd
+        # een lange noot wordt aangehouden; de volgende houding is er precies op tijd
+        move = min(nxt[1] - h, 0.75)
         u = min(1.0, max(0.0, (x - (nxt[1] - move)) / max(move, 0.05)))
         p = 1 - 2 * (k % 2)
         return p * math.cos(math.pi * u), k, x - h
@@ -93,27 +98,34 @@ class Lasers:
         self.x0 = x
         want = self.choose(cue, x, first)
         if cue.boom and cue.boom[1] < 0.5 and cue.section == "break" and cue.heat >= 0.5:
-            want = ("burst", 0.9 * cue.boom[2] * math.exp(-cue.boom[1] / 0.18), 0.0, 1)       # een losse zware klap in een rustig stuk
+            # een losse zware klap in een rustig stuk
+            want = ("burst", 0.9 * cue.boom[2] * math.exp(-cue.boom[1] / 0.18), 0.0, 1)
         level, lead = (want[1], want[2]) if want else (0.0, 0.0)
         soft = cue.section == "break" and not cue.run or cue.heat < 0.5
         if want:
             new = (cue.section, want[3], want[0])
-            if new != self.block and self.level > 0.03:             # een andere figuur begint altijd vanuit het donker, zodat geen enkele straal zichtbaar verspringt
+            # een andere figuur begint altijd vanuit het donker, zodat geen enkele straal zichtbaar verspringt
+            if new != self.block and self.level > 0.03:
                 if soft and want[0] != "burst" != self.kind:
-                    level = 0.0                                     # in een rustig stuk dooft de vorige eerst traag uit
+                    # in een rustig stuk dooft de vorige eerst traag uit
+                    level = 0.0
                 else:
                     self.level, self.was = 0.0, None
                     return None
             elif new != self.block:
                 self.block, self.kind, self.start = new, want[0], 4.0 * round(x / 4)
                 self.rnd = random.Random(seed(cue, want[3] + 1))
-                self.dir, self.two, self.high, self.tint = self.rnd.choice((-1, 1)), self.rnd.random() < 0.5, self.rnd.random() < 0.25, self.rnd.random()
+                self.dir, self.two, self.high, self.tint = self.rnd.choice((-1,
+                        1)), self.rnd.random() < 0.5, self.rnd.random() < 0.25, self.rnd.random()
                 two = [c for c in pal[1:] if np.abs(pure(c) - pure(pal[0])).max() > 0.25]
-                self.colour = np.array([pure(pal[0]), pure(two[self.rnd.randrange(len(two))]) if two else pure(np.roll(pal[0], 1))])
+                self.colour = np.array([pure(pal[0]),
+                        pure(two[self.rnd.randrange(len(two))]) if two else pure(np.roll(pal[0], 1))])
             self.draw(cue, x, first)
             self.slow(dt)
         kick = math.exp(-min(cue.since_kick, 2.0) / 0.12) if cue.pulse and cue.heat >= 0.5 else 0.5
-        self.level += (level * (0.74 + 0.26 * kick) - self.level) * (1 - math.exp(-dt / (0.5 if soft and self.kind != "burst" else 0.02 if level > self.level else 0.05)))
+        self.level += ((level * (0.74 + 0.26 * kick) - self.level)
+                * (1
+                - math.exp(-dt / (0.5 if soft and self.kind != "burst" else 0.02 if level > self.level else 0.05))))
         self.lead += (lead * min(1.0, 4 * level) - self.lead) * (1 - math.exp(-dt / 0.06))
         self.name = self.kind if self.level > 0.05 else ""
         if self.level < 0.02:
@@ -121,8 +133,10 @@ class Lasers:
             return None
         r = lambda v, k=100: np.round(np.asarray(v) * k).astype(int).tolist()
         rgb = r(np.clip(self.colour, 0, 1), 255)
-        return [round(100 * self.level), round(100 * self.lead), self.lines, round(100 * self.round), round(100 * self.sheet),
-                round(100 * self.grad), round(100 * (self.flow % 1 if self.grad >= 0.1 else 0.5 * self.pair)), *rgb[0], *rgb[1], *r(self.a), *r(self.w), *r(np.clip(self.g, 0, 1)), *r(np.clip(self.d, 0, 0.95))]
+        return [round(100 * self.level), round(100 * self.lead), self.lines, round(100 * self.round),
+                round(100 * self.sheet),
+                round(100 * self.grad), round(100 * (self.flow % 1 if self.grad >= 0.1 else 0.5 * self.pair)),
+                    *rgb[0], *rgb[1], *r(self.a), *r(self.w), *r(np.clip(self.g, 0, 1)), *r(np.clip(self.d, 0, 0.95))]
 
     # --- de figuren --------------------------------------------------------------
     def draw(self, cue, x, first):
@@ -132,25 +146,30 @@ class Lasers:
         kegel van dunne rechte stralen, en houdt zijn houding vast of glijdt traag naar de volgende. De muziek zit in het licht: op elke noot
         brandt een andere laser, want een straal kan wel in een oogwenk aan of uit."""
         sw, k, age = self.swing(cue, x)
-        roll = cue.hit and cue.section == "groove" and cue.heat >= 0.5 and cue.hit[1] < 0.3          # een roffel: het licht volgt dan elke slag, de figuur zelf blijft
+        # een roffel: het licht volgt dan elke slag, de figuur zelf blijft
+        roll = cue.hit and cue.section == "groove" and cue.heat >= 0.5 and cue.hit[1] < 0.3
         if roll:
             k, age = int(cue.hit[0]), 2 * cue.hit[1]
-        self.sw, self.k, self.age, self.x, self.y = sw, k, age, x, x - self.start          # y = tellen sinds deze figuur begon
+        # y = tellen sinds deze figuur begon
+        self.sw, self.k, self.age, self.x, self.y = sw, k, age, x, x - self.start
         late = cue.section == "build" and cue.progress > 0.6
         self.pose = self.glide(x, 4)
         self.hit = 0.55 + 0.45 * math.exp(-2.2 * age)
         self.lines, self.round, self.sheet, self.flow, self.pair = 10, 0.0, 0.0, x / 32 + self.tint, 0.0
-        self.grad = 1.0 if self.two else 0.0                   # een waaier heeft een kleur, of twee delen die traag opschuiven
+        # een waaier heeft een kleur, of twee delen die traag opschuiven
+        self.grad = 1.0 if self.two else 0.0
         self.w, self.g, self.d = np.full(N, 0.12), np.ones(N), np.full(N, 0.45)
         getattr(self, "f_" + self.kind)(cue, x - 4 * first)
         if roll and self.kind not in NOTES:
             self.g = self.g * np.where(ODD == k % 2, 1.0, 0.35)
-        if self.kind not in BOTH:                  # meestal vanaf de vloer, soms vanaf de truss, en enkel op het einde van een opbouw allebei
+        # meestal vanaf de vloer, soms vanaf de truss, en enkel op het einde van een opbouw allebei
+        if self.kind not in BOTH:
             self.g = self.g * (1.0 if late and x % 16 >= 8 else TOP if self.high else 1 - TOP)
         self.w = np.minimum(self.w, WIDE)
         lit = self.g > 0.03
         rows = [lit & (TOP == r) for r in (0, 1)]
-        if not self.round and all((self.w[r] > 0.11).any() for r in rows):          # twee rijen brede waaiers door elkaar worden een net: de tweede rij maakt er smalle bundels van
+        # twee rijen brede waaiers door elkaar worden een net: de tweede rij maakt er smalle bundels van
+        if not self.round and all((self.w[r] > 0.11).any() for r in rows):
             r = TOP == (0 if self.high else 1)
             self.w = np.where(r, np.minimum(self.w, 0.05), self.w)
 
@@ -161,7 +180,8 @@ class Lasers:
             lit = lit & (self.g * self.level > 0.02)
             move = np.stack((self.a - a, self.d - d)) * 1.3
             k = np.minimum(1, GLIDE * dt / np.maximum(np.hypot(*move), 1e-9))
-            self.a, self.d = np.where(lit, a + move[0] / 1.3 * k, self.a), np.where(lit, d + move[1] / 1.3 * k, self.d)
+            self.a, self.d = np.where(lit, a + move[0] / 1.3 * k, self.a), np.where(lit, d + move[1] / 1.3 * k,
+                    self.d)
             self.w = np.where(lit, w + np.clip(self.w - w, -GLIDE * dt / 1.5, GLIDE * dt / 1.5), self.w)
         self.was = self.a.copy(), self.d.copy(), self.w.copy(), self.g * self.level > 0.02
 
@@ -207,7 +227,8 @@ class Lasers:
     def f_chase(self, cue, at):
         """De waaiers staan stil; op elke noot licht de volgende op, vanuit het midden of van links naar rechts."""
         i = self.k % SIDE if self.dir > 0 else self.k % (SIDE // 2 + 1)
-        d = (i - np.arange(SIDE)) % SIDE if self.dir > 0 else (i - np.abs(np.arange(SIDE) - SIDE // 2)) % (SIDE // 2 + 1)
+        d = ((i - np.arange(SIDE)) % SIDE if self.dir > 0
+                else (i - np.abs(np.arange(SIDE) - SIDE // 2)) % (SIDE // 2 + 1))
         g = np.exp(-(d + 1.6 * self.age) / 0.9)
         self.a, self.g, self.w, self.lines = 0.3 * U, np.r_[g, g[::-1]], np.full(N, 0.24), 13
 
@@ -262,7 +283,8 @@ class Lasers:
         """Bundels met een vaste richting: op elke slag brandt een ander paar, links en rechts gelijk."""
         k, age = self.k, self.age
         on = random.Random(k * 31 + seed(cue, 5)).sample(range(SIDE // 2 + 1), 1 + k % 2)
-        self.a, self.w, self.lines = np.where(ODD > 0, -0.12, 0.34) * np.sign(U) * np.maximum(MID, 0.5), np.full(N, 0.05), 5
+        self.a, self.w, self.lines = np.where(ODD > 0, -0.12, 0.34) * np.sign(U) * np.maximum(MID, 0.5), np.full(N,
+                0.05), 5
         self.g = np.isin(np.round(MID * (SIDE // 2)).astype(int), on) * (0.3 + 0.7 * math.exp(-2.5 * age))
 
     def f_sweep(self, cue, at):
@@ -274,7 +296,8 @@ class Lasers:
     def f_liquid(self, cue, at):
         """Twee brede vlakken in de rook die als een wateroppervlak boven het publiek op en neer deinen."""
         z = TAU * self.y / 32
-        self.a, self.w, self.lines, self.sheet = (0.22 + 0.06 * np.sin(z)) * np.sign(U), 0.32 + 0.03 * np.sin(z + 2 * U), 21, 1.0
+        self.a, self.w, self.lines, self.sheet = (0.22
+                + 0.06 * np.sin(z)) * np.sign(U), 0.32 + 0.03 * np.sin(z + 2 * U), 21, 1.0
         self.g, self.d, self.grad = 1.0 * np.isin(RANK, (1, 3)), 0.72 + 0.14 * np.sin(z + 1.6 * U), 0.6
 
     def f_arc(self, cue, at):
@@ -285,13 +308,15 @@ class Lasers:
 
     def f_pendulum(self, cue, at):
         """Slingers: elke straal zwaait op zijn eigen tempo. Ze vertrekken samen, lopen uiteen, en vinden elkaar terug."""
-        self.a, self.w, self.lines = 0.3 * np.cos(TAU * self.y / 64 * (3 + 0.5 * self.rank)) * self.dir, np.full(N, 0.012), 2
+        self.a, self.w, self.lines = 0.3 * np.cos(TAU * self.y / 64 * (3 + 0.5 * self.rank)) * self.dir, np.full(N,
+                0.012), 2
         self.d, self.g = np.full(N, 0.3), np.full(N, 0.7 + 0.3 * self.hit)
 
     def f_tunnel(self, cue, at):
         """Een grote holle kegel uit het midden die traag in- en uitademt."""
         self.round, self.lines, self.flow, self.grad = 1.0, 30, self.y / 24 * self.dir, 0.0
-        self.w, self.a = np.full(N, 0.24 - 0.13 * math.cos(TAU * self.y / 16)), np.full(N, 0.1 * math.sin(TAU * self.y / 32))
+        self.w, self.a = np.full(N, 0.24 - 0.13 * math.cos(TAU * self.y / 16)), np.full(N,
+                0.1 * math.sin(TAU * self.y / 32))
         self.d, self.g = np.full(N, 0.58), 1.0 * (RANK == SIDE // 2)
 
     def f_gate(self, cue, at):
@@ -318,11 +343,13 @@ class Lasers:
         i = int(self.y % 16 // 4)
         self.lines = (17, 9, 5, 3)[3 - i if cue.section == "build" else i]
         self.a, self.w, self.grad = -0.2 * U + 0.05 * math.sin(TAU * self.y / 32), np.full(N, 0.35), 0.0
-        self.d, self.g = np.full(N, 0.4 + 0.08 * math.sin(TAU * self.y / 16)), np.where(np.isin(RANK, (0, 4)), 0.7 + 0.3 * self.hit, 0.0)
+        self.d, self.g = np.full(N, 0.4 + 0.08 * math.sin(TAU * self.y / 16)), np.where(np.isin(RANK, (0, 4)),
+                0.7 + 0.3 * self.hit, 0.0)
 
     def f_lattice(self, cue, at):
         """Een traliewerk: de rij op de vloer en die aan de truss staan schuin tegen elkaar in, en schuiven traag."""
-        self.a, self.w, self.lines = np.full(N, self.dir * (0.3 + 0.1 * math.sin(TAU * self.y / 16))), np.full(N, 0.045), 3
+        self.a, self.w, self.lines = np.full(N, self.dir * (0.3 + 0.1 * math.sin(TAU * self.y / 16))), np.full(N,
+                0.045), 3
         self.d, self.g = np.full(N, 0.12), np.where(TOP == self.k % 2, self.hit, 0.5)
 
     def f_unfold(self, cue, at):
@@ -356,7 +383,8 @@ class Lasers:
         out = np.abs(u) if n > 2 else i          # van het midden naar buiten; twee lampen wisselen elkaar af
         m = min(n, 8)
         j = i * m // n                            # met veel lampen lopen ze in groepjes door de kamer
-        hit = 0.2 + 0.8 * math.exp(-2.4 * self.age)      # raak op de noot, op het moment dat de lasers hun houding bereiken, en dan uitdoven
+        # raak op de noot, op het moment dat de lasers hun houding bereiken, en dan uitdoven
+        hit = 0.2 + 0.8 * math.exp(-2.4 * self.age)
         if n == 1:
             b = np.array([0.55 + 0.45 * self.sw])
         elif kind == "wall":                # links op de ene noot, rechts op de volgende
@@ -367,27 +395,34 @@ class Lasers:
         elif kind == "chase":
             to = (self.k % m) if self.dir > 0 else m - 1 - self.k % m
             b = np.exp(-((to - j) * self.dir % m + 1.2 * self.age) / 0.8)
-        elif kind in ("sweep", "arc", "domino"):                # een lichtvlek die met de stralen mee door de kamer trekt
-            c = self.dir * (math.cos(math.pi * ((self.x / 8) % 2)) if kind == "sweep" else math.sin(TAU * self.y / 16) if kind == "arc" else -math.cos(TAU * (self.y - 1) / 32))
+        elif kind in ("sweep", "arc", "domino"):
+            # een lichtvlek die met de stralen mee door de kamer trekt
+            c = (self.dir
+                    * (math.cos(math.pi * ((self.x / 8) % 2)) if kind == "sweep"
+                    else math.sin(TAU * self.y / 16) if kind == "arc" else -math.cos(TAU * (self.y - 1) / 32)))
             b = np.exp(-((u - c) / (0.45 if n > 4 else 0.6)) ** 2)
         elif kind == "breathe":             # van het midden naar buiten en terug
             b = np.exp(-((out - self.z) / 0.33) ** 2)
-        elif kind in ("gate", "tunnel"):        # links en rechts gespiegeld, van het midden naar buiten zoals de stralen
+        elif kind in ("gate", "tunnel"):
+            # links en rechts gespiegeld, van het midden naar buiten zoals de stralen
             b = np.exp(-((out - (0.5 - 0.5 * math.cos(TAU * self.y / 16))) / 0.36) ** 2)
         elif kind == "liquid":
             b = (0.5 + 0.5 * np.sin(TAU * (self.y / 16 * self.dir - i / n))) ** 2
         elif kind == "pendulum":
             b = (0.5 + 0.5 * np.cos(TAU * (self.y / 64 * (6 + 4 * i / n) + 0.5 * i))) ** 4
         elif kind == "unfold":                  # lamp na lamp erbij en weer weg, zoals de waaiers
-            b = np.clip(1.5 - np.abs((self.y / 16 - (i if self.dir > 0 else n - 1 - i) / n + 0.5) % 1 - 0.5) * 5, 0, 1)
+            b = np.clip(1.5 - np.abs((self.y / 16 - (i if self.dir > 0 else n - 1 - i) / n + 0.5) % 1 - 0.5) * 5, 0,
+                    1)
         elif kind == "stairs":
             to = int(self.y // 2)
             b = np.exp(-((to - (j if self.dir > 0 else m - 1 - j)) % m + 0.5 * (self.y % 2)) / 0.9)
-        elif kind == "bounce":                  # heen en weer: een lamp links, een lamp rechts, telkens een plaats verder
+        elif kind == "bounce":
+            # heen en weer: een lamp links, een lamp rechts, telkens een plaats verder
             b = (j == (self.k // 2 % m if self.k % 2 == 0 else m - 1 - self.k // 2 % m)) * hit
         elif kind in ("lattice", "comb"):
             b = ((i // 2 if n > 3 else i) % 2 == self.k % 2) * hit
-        elif kind == "snap":                    # elke maat een andere helft, die blijft hangen en net voor de volgende dooft
+        elif kind == "snap":
+            # elke maat een andere helft, die blijft hangen en net voor de volgende dooft
             r = random.Random(int((self.y + 0.5) // 4) * 17 + n)
             b = np.isin(i, r.sample(range(n), max(1, n // 2))) * self.g.max()
         elif kind == "cone":
@@ -399,6 +434,7 @@ class Lasers:
             r = random.Random(self.k * 13 + n)
             on = r.sample(range(n), max(1, round(n / 3)))
             b = np.isin(i, on) * (0.3 + 0.7 * math.exp(-2.2 * self.age))
-        mix = np.full(n, self.pair) if self.grad < 0.1 else 0.5 + 0.5 * np.sin(TAU * (self.flow + 0.5 * i / max(n, 1)))
+        mix = (np.full(n, self.pair) if self.grad < 0.1
+                else 0.5 + 0.5 * np.sin(TAU * (self.flow + 0.5 * i / max(n, 1))))
         mix = np.where(mix > 0.5, 1.0, 0.0)[:, None]         # zuivere kleuren, geen mengsel
         return (self.colour[0] * (1 - mix) + self.colour[1] * mix) * b[:, None]

@@ -17,7 +17,8 @@ import spotify
 
 
 def song(title="Een", artist="De Band, Gast", **k):
-    return {**dict(id="w" + title, title=title, artist=artist, album="Plaat", pos=10.0, dur=200.0, playing=True, shuffle=True, repeat="track"), **k}
+    return {**dict(id="w" + title, title=title, artist=artist, album="Plaat", pos=10.0, dur=200.0, playing=True,
+            shuffle=True, repeat="track"), **k}
 
 
 class Antwoord:
@@ -36,7 +37,8 @@ class Antwoord:
 
 class Lokaal(unittest.TestCase):
     def setUp(self):
-        self.s, self.vragen, self.antwoord = spotify.Spotify(dict(refresh="r", client_id="c"), lambda: None), [], Antwoord(204)
+        self.s, self.vragen, self.antwoord = spotify.Spotify(dict(refresh="r", client_id="c"),
+                lambda: None), [], Antwoord(204)
         self.s.exp = time.monotonic() + 999
         test = self
 
@@ -61,12 +63,14 @@ class Lokaal(unittest.TestCase):
         for i, naam in enumerate(("Een", "Twee", "Drie", "Vier")):
             now = time.monotonic()
             s.local(song(naam, pos=float(i)), now)
-            self.assertEqual((s.track["name"], s.track["lead"], s.playing, round(s.position(now))), (naam, "De Band", True, i))
+            self.assertEqual((s.track["name"], s.track["lead"], s.playing, round(s.position(now))),
+                    (naam, "De Band", True, i))
             self.assertIsNone(s.track["art"])
             s.set_art("w" + naam, naam.encode(), [(1, 0, 0)])
             self.assertTrue(s.track["art"].startswith("/api/cover?v="))
             s.exact("a" * 21 + str(i), float(i), True, now)          # de extensie geeft het echte id door
-            s.exact("a" * 21 + str(i), float(i) + 1.3, True, now + 1.3)       # pas als titel en id even stilstaan, horen ze zeker samen
+            # pas als titel en id even stilstaan, horen ze zeker samen
+            s.exact("a" * 21 + str(i), float(i) + 1.3, True, now + 1.3)
             self.assertEqual(s.track["real"], "a" * 21 + str(i))
             asyncio.run(s.poll())
         self.assertEqual((self.vragen, s.shuffle, s.repeat, s.status), ([], True, "track", "gekoppeld"))
@@ -78,7 +82,8 @@ class Lokaal(unittest.TestCase):
     def test_blokkade(self):
         """Zegt Spotify "wacht 40 seconden", dan komt er in die tijd geen enkele vraag meer, wat er ook gebeurt."""
         s, self.antwoord = self.s, Antwoord(429, headers={"Retry-After": "40"})
-        s.track, s.playing, s.pos, s.pos_t = dict(id="oud", name="Oud", artist="x", dur=100.0, art=None), True, 50.0, time.monotonic()
+        s.track, s.playing, s.pos, s.pos_t = dict(id="oud", name="Oud", artist="x", dur=100.0,
+                art=None), True, 50.0, time.monotonic()
         asyncio.run(s.poll())
         self.assertEqual(len(self.vragen), 1)
         for i in range(20):
@@ -89,7 +94,8 @@ class Lokaal(unittest.TestCase):
             asyncio.run(s.control("next"))
         self.assertEqual(len(self.vragen), 1)
         self.assertEqual(s.track["name"], "Oud")
-        s.pos = 110.0                                                 # voorbij het einde: niet blijven hangen op het oude nummer
+        # voorbij het einde: niet blijven hangen op het oude nummer
+        s.pos = 110.0
         asyncio.run(s.poll())
         self.assertIsNone(s.track)
         s.block = 0.0
@@ -101,15 +107,20 @@ class Lokaal(unittest.TestCase):
         s = self.s
         s.local(song("Een"), time.monotonic())
         s.local(song("Een", playing=False), time.monotonic())
-        self.antwoord = Antwoord(200, dict(is_playing=True, progress_ms=5000, item=dict(type="track", id="g" * 22, uri="u", name="Gsm", duration_ms=180000,
-                                                                                        artists=[dict(name="Ander")], album=dict(name="A", images=[]))))
+        self.antwoord = Antwoord(200,
+                dict(is_playing=True, progress_ms=5000,
+                item=dict(type="track", id="g" * 22, uri="u", name="Gsm", duration_ms=180000,
+                                                                                        artists=[dict(name="Ander")],
+                                                                                            album=dict(name="A",
+                                                                                            images=[]))))
         asyncio.run(s.poll())
         self.assertEqual((s.track["name"], s.track["id"], s.playing), ("Gsm", "g" * 22, True))
         s.local(song("Een", playing=False), time.monotonic())
         self.assertEqual(s.track["name"], "Gsm")
 
     def test_rommel(self):
-        for m in ({}, dict(title=5), dict(title="x", pos="a", dur=float("nan"), playing=1), dict(title="y", artist=None, repeat=[1], id=None)):
+        for m in ({}, dict(title=5), dict(title="x", pos="a", dur=float("nan"), playing=1),
+                dict(title="y", artist=None, repeat=[1], id=None)):
             self.s.local(m, time.monotonic())
 
 

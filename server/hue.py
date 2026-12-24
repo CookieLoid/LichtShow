@@ -35,7 +35,8 @@ class Hue:
         fp = aiohttp.Fingerprint(bytes.fromhex(self.cfg["cert"]))  # vastgezet bij het koppelen
         hdr = {"hue-application-key": self.cfg["user"]} if self.cfg.get("user") else {}
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6)) as s:
-            async with s.request(method, f"https://{self.cfg['ip']}:{self.https}{path}", json=body, headers=hdr, ssl=fp) as r:
+            async with s.request(method, f"https://{self.cfg['ip']}:{self.https}{path}", json=body, headers=hdr,
+                    ssl=fp) as r:
                 if r.status >= 400:
                     raise HueError(f"The Hue Bridge replied with error {r.status}")
                 return await r.json(content_type=None), r.headers
@@ -82,11 +83,14 @@ class Hue:
         self.lamps = []
         for i, c in enumerate(a["channels"] if a else []):
             m = c.get("members") or []
-            rid = m[0].get("service", {}).get("rid") if m else None         # een ledstrip met meer kanalen blijft een lamp
-            self.lamps.append({"id": rid or f"{a['id']}:{c['channel_id']}", "name": self.names.get(rid) or f"Light {i + 1}"})
+            # een ledstrip met meer kanalen blijft een lamp
+            rid = m[0].get("service", {}).get("rid") if m else None
+            self.lamps.append({"id": rid or f"{a['id']}:{c['channel_id']}",
+                    "name": self.names.get(rid) or f"Light {i + 1}"})
 
     async def _action(self, action, area=None):
-        await self._req("PUT", f"/clip/v2/resource/entertainment_configuration/{area or self.cfg['area']}", {"action": action})
+        await self._req("PUT", f"/clip/v2/resource/entertainment_configuration/{area or self.cfg['area']}",
+                {"action": action})
 
     @property
     def streaming(self):
@@ -120,7 +124,8 @@ class Hue:
         try:
             data, _ = await self._req("GET", f"/clip/v2/resource/entertainment_configuration/{self.cfg['area']}")
             lost = data["data"][0].get("status", "active") != "active"
-        except (aiohttp.ClientError, HueError, OSError, asyncio.TimeoutError, KeyError, IndexError, TypeError, ValueError):
+        except (aiohttp.ClientError, HueError, OSError, asyncio.TimeoutError, KeyError, IndexError, TypeError,
+            ValueError):
             return                              # even geen antwoord zegt niets over de lampen
         if lost:
             async with self.lock:
@@ -150,7 +155,8 @@ class Hue:
             self.status = f"no connection: {e or type(e).__name__}"
 
     async def connect(self):
-        if os.name == "nt":                          # openssl for Windows holds packets back: the lights would stutter
+        # openssl for Windows holds packets back: the lights would stutter
+        if os.name == "nt":
             from dtls import Dtls
             try:
                 self.proc = await Dtls.connect(self.cfg["ip"], self.port, self.cfg["app_id"], self.cfg["clientkey"])

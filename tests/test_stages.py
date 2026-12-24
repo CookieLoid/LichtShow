@@ -25,7 +25,8 @@ def ingebouwd():
     """De podia van de app zelf, uit stages.js: na het isgelijkteken staat gewone JSON."""
     js, uit = bron("stages.js"), {}
     for naam in ("STAGES", "PARTS"):
-        uit[naam] = json.JSONDecoder().raw_decode(js, js.index(f"export const {naam} = ") + len(f"export const {naam} = "))[0]
+        uit[naam] = json.JSONDecoder().raw_decode(js,
+                js.index(f"export const {naam} = ") + len(f"export const {naam} = "))[0]
     return {**uit["STAGES"], "club in delen": uit["PARTS"]}
 
 
@@ -60,7 +61,8 @@ class Controle(unittest.TestCase):
     def test_zelfde_onderdelen_als_de_pagina(self):
         js = bron("decor.js")
         js = js[js.index("export const KINDS"):]
-        soorten = {m[1]: m[2] for m in re.finditer(r"^  (\w+): (?:kind|glow|lamp)?\(?(.*?)(?=^  \w+: |^\};)", js, re.M | re.S)}
+        soorten = {m[1]: m[2]
+                for m in re.finditer(r"^  (\w+): (?:kind|glow|lamp)?\(?(.*?)(?=^  \w+: |^\};)", js, re.M | re.S)}
         self.assertEqual(set(soorten), set(stages.KINDS))
         for k, tekst in soorten.items():
             m = re.search(r"count: \[(\d+), \d+, (\d+)\]", tekst)
@@ -81,17 +83,20 @@ class Controle(unittest.TestCase):
     def test_lasers_op_hun_eigen_plaats(self):
         """Vijf lasers mogen elk ergens anders staan; iets onleesbaars valt weg en de rij blijft gewoon recht."""
         five = [[-0.5, 0], [-0.1, 0.1], [0, 5], [0.1, -0.1], [0.5, 0]]
-        d = stages.tidy(dict(items=[], low=dict(x=0.5, y=0.6, w=0.7, spread=five), high=dict(x=0.5, y=0.2, w=0.7, stand=True)))
+        d = stages.tidy(dict(items=[], low=dict(x=0.5, y=0.6, w=0.7, spread=five),
+                high=dict(x=0.5, y=0.2, w=0.7, stand=True)))
         self.assertEqual(d["low"]["spread"][2], [0, 1])                 # binnen de grenzen
         self.assertEqual(d["low"]["spread"][1], [-0.1, 0.1])
         self.assertNotIn("stand", d["low"])
         self.assertTrue(d["high"]["stand"])
         self.assertEqual(stages.tidy(d), d)
         for wrong in (five[:4], "abcde", [[0, 0]] * 4 + [[0]], None):
-            self.assertNotIn("spread", stages.tidy(dict(items=[], low=dict(x=0.5, y=0.6, w=0.7, spread=wrong)))["low"])
+            self.assertNotIn("spread",
+                    stages.tidy(dict(items=[], low=dict(x=0.5, y=0.6, w=0.7, spread=wrong)))["low"])
 
     def test_alleen_wat_de_app_kent(self):
-        d = tidy(podium(deel(onclick="alert(1)", src="http://kwaad.example/x.png", html="<b>"), script="x", rev=5, __proto__={}))
+        d = tidy(podium(deel(onclick="alert(1)", src="http://kwaad.example/x.png", html="<b>"), script="x", rev=5,
+                __proto__={}))
         self.assertEqual(set(d), {"name", "author", "ground", "floor", "back", "items"})
         self.assertEqual(set(d["items"][0]), {"type", "x", "y", "w", "h"})
         for kind in ("img", "script", "__proto__", "constructor", "", "Gem"):
@@ -108,8 +113,12 @@ class Controle(unittest.TestCase):
         self.assertEqual(tidy(podium(ground={"a": 1}))["ground"], "gloss")
 
     def test_namen(self):
-        for naam, goed in (("  Mijn \x00 <img src=x onerror=alert(1)> podium\n", "Mijn img src=x onerror=alert(1) podium"), ("Zie https://kwaad.example/a nu", "Zie nu"), ("javascript:alert(1)", "My stage"),
-                           ("\u202eomgekeerd", "omgekeerd"), ("a" * 500, "a" * 40), ("", "My stage"), (None, "My stage"), ({"a": 1}, "My stage"), ("Bühne 舞台 été", "Bühne 舞台 été"), ("\ud800x", "x")):
+        for naam, goed in (("  Mijn \x00 <img src=x onerror=alert(1)> podium\n",
+                "Mijn img src=x onerror=alert(1) podium"),
+                ("Zie https://kwaad.example/a nu", "Zie nu"), ("javascript:alert(1)", "My stage"),
+                           ("\u202eomgekeerd", "omgekeerd"), ("a" * 500, "a" * 40), ("", "My stage"),
+                               (None, "My stage"), ({"a": 1}, "My stage"), ("Bühne 舞台 été", "Bühne 舞台 été"),
+                               ("\ud800x", "x")):
             d = tidy({**podium(), "name": naam})
             self.assertEqual(d["name"], goed)
             json.dumps(d, ensure_ascii=False).encode()
@@ -126,7 +135,8 @@ class Controle(unittest.TestCase):
         d = tidy(podium())
         self.assertEqual(tidy(dict(app="licht-show-stage", v=1, stage=d)), d)
         self.fout(dict(app="licht-show-stage", v=2, stage=d), "newer version")
-        for x in (None, 5, "tekst", [], {}, dict(app="licht-show-stage"), dict(items="x"), dict(items={}), dict(app="licht-show", settings={}), podium(None), podium([]), podium(band=5)):
+        for x in (None, 5, "tekst", [], {}, dict(app="licht-show-stage"), dict(items="x"), dict(items={}),
+                dict(app="licht-show", settings={}), podium(None), podium([]), podium(band=5)):
             self.fout(x)
         for ruw in (b"", b"{", b"\xff\xfe\x00", b"[" * 50000, b"GIF89a", b'{"items":[' + b"9" * 5000 + b"]}"):
             with self.assertRaises(StageError):
@@ -134,7 +144,11 @@ class Controle(unittest.TestCase):
         with self.assertRaises(StageError) as e:
             stages.read(b" " * (stages.SIZE + 1))
         self.assertIn("too large", str(e.exception))
-        vol = json.dumps(dict(app="licht-show-stage", v=1, stage=podium(*[deel("chandelier", x=0.1234, y=0.1234, w=0.1234, h=0.1234, turn=-123.4, flip=True, color="#ffffff", layer=2, count=12)] * stages.ITEMS)))
+        vol = json.dumps(dict(app="licht-show-stage", v=1,
+                stage=podium(
+                *[deel("chandelier", x=0.1234, y=0.1234, w=0.1234, h=0.1234, turn=-123.4, flip=True, color="#ffffff",
+                layer=2, count=12)]
+                * stages.ITEMS)))
         self.assertLess(len(vol), stages.SIZE)                 # het grootste podium past ruim in een bestand
 
     def test_teksten_zijn_vertaald(self):
@@ -222,7 +236,8 @@ class Webadressen(unittest.IsolatedAsyncioTestCase):
         self.map.cleanup()
 
     async def post(self, p, d, **kw):
-        r = await self.web.post(p, headers={**self.ik, **kw.pop("kop", {})}, **(dict(data=d) if isinstance(d, bytes) else dict(json=d)), **kw)
+        r = await self.web.post(p, headers={**self.ik, **kw.pop("kop", {})},
+                **(dict(data=d) if isinstance(d, bytes) else dict(json=d)), **kw)
         return r.status, (await r.json() if r.content_type == "application/json" else await r.text())
 
     async def test_toegang(self):
@@ -244,10 +259,13 @@ class Webadressen(unittest.IsolatedAsyncioTestCase):
         self.c.command(dict(cmd="set", values=dict(stage=dict(set=id, crowd=False))), "ik")
         self.assertEqual(self.c.s["stage"]["set"], id)
         self.assertEqual((await self.post("/api/stages/remove", dict(id=id)))[0], 200)
-        self.assertEqual((self.c.stages.all, self.c.s["stage"]), ({}, {**app.STAGE, "crowd": False}))        # het gekozen podium is weg: terug naar de club, de schakelaars blijven
+        # het gekozen podium is weg: terug naar de club, de schakelaars blijven
+        self.assertEqual((self.c.stages.all, self.c.s["stage"]), ({}, {**app.STAGE, "crowd": False}))
 
     async def test_kapotte_bestanden(self):
-        for d in (b"", b"{", b"\x00\x01", b"[" * 40000, b"[]", b"null", b'{"items":[{"type":"gem","x":NaN,"y":0,"w":1,"h":1}]}', b'{"items":[{"type":"gem","x":1e999,"y":0,"w":1,"h":1}]}', b" " * 70000, b"9" * 50000):
+        for d in (b"", b"{", b"\x00\x01", b"[" * 40000, b"[]", b"null",
+                b'{"items":[{"type":"gem","x":NaN,"y":0,"w":1,"h":1}]}',
+                b'{"items":[{"type":"gem","x":1e999,"y":0,"w":1,"h":1}]}', b" " * 70000, b"9" * 50000):
             st, r = await self.post("/api/stages", d)
             self.assertEqual(st, 400, d[:20])
             self.assertTrue(r["error"])
@@ -258,7 +276,8 @@ class Webadressen(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.c.stages.all, {})
 
     async def test_reservekopie(self):
-        groot = podium(*[deel("chandelier", x=i / 200, turn=i, color="#abcdef", count=12) for i in range(stages.ITEMS)])
+        groot = podium(
+                *[deel("chandelier", x=i / 200, turn=i, color="#abcdef", count=12) for i in range(stages.ITEMS)])
         ids = [self.c.stages.put({**groot, "name": f"Podium {i}"}) for i in range(stages.MAX)]
         self.c.command(dict(cmd="set", values=dict(stage=dict(set=ids[4]))), "ik")
         kopie, alles = await (await self.web.get("/api/backup", headers=self.ik)).json(), dict(self.c.stages.all)
@@ -269,7 +288,8 @@ class Webadressen(unittest.IsolatedAsyncioTestCase):
         kopie["stages"]["kwaad"] = podium()
         self.assertEqual((await self.post("/api/backup", kopie))[0], 200)
         self.assertEqual((self.c.stages.all, self.c.s["stage"]["set"]), (alles, ids[4]))
-        self.assertEqual((await self.post("/api/backup", {k: v for k, v in kopie.items() if k != "stages"}))[0], 200)         # een oude kopie zonder podia laat ze staan
+        # een oude kopie zonder podia laat ze staan
+        self.assertEqual((await self.post("/api/backup", {k: v for k, v in kopie.items() if k != "stages"}))[0], 200)
         self.assertEqual(self.c.stages.all, alles)
 
 

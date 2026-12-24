@@ -11,17 +11,28 @@ import unicodedata
 
 VERSION = 1
 MAX = 20                    # zoveel eigen podia kun je bewaren
-ITEMS, PLACES, SPOTS, MOVERS = 220, 60, 24, 32      # hoogstens zoveel onderdelen, plaatsen voor lampen, spots en bewegende delen: anders wordt tekenen te traag
+# hoogstens zoveel onderdelen, plaatsen voor lampen, spots en bewegende delen: anders wordt tekenen te traag
+ITEMS, PLACES, SPOTS, MOVERS = 220, 60, 24, 32
 SIZE = 60_000               # zo groot mag een podiumbestand zijn, in bytes
 GROUNDS = ("gloss", "wood", "grass", "dark")
 MOVES = ("turn", "sway", "breathe")
-STYLES = ("club", "festival", "bloom", "concert", "forest", "lines")        # hoe het licht over het decor loopt; zie style.js
-# Elk onderdeel dat decor.js kan tekenen, met hoeveel er van iets in zit (minste, meeste). "lamp": het geeft licht en kan dus voor een lamp staan.
-KINDS = dict(sky=(0, 30), hills=(1, 4), woods=(3, 30), curtain=(4, 60), drape=(1, 20), arch=(1, 3), gothic=(1, 3), tower=(0, 8), column=None, castle=(1, 20), dome=(2, 12), roof=(2, 30),
-             stairs=(2, 16), riser=(1, 20), book=(0, 14), panel=(1, 5), balcony=(2, 14), tree=(4, 16), pine=(2, 9), petal=None, leaf=None, flower=(4, 18), vine=(2, 24), mushroom=(0, 12),
-             waterfall=None, tusk=None, fountain=None, ruin=(2, 8), digger=None, shell=None, ferris=(8, 36), hall=(3, 40), spire=(2, 14), torch=None, rock=(1, 10), screen=None, archscreen=None, roundscreen=None, truss=None, mast=None, speakers=(2, 16), subs=(1, 8), wheel=(4, 20), ring=(1, 5),
-             vault=(0, 6), passage=None, terrace=(0, 12), flight=(4, 24), minaret=(0, 6), kiosk=(3, 9), canopy=None, face=(1, 5), statue=None, cloud=(1, 8), cliff=(2, 10), dove=None, butterfly=None, balloon=None, lily=(3, 8), hoist=None, array=(6, 30),
-             spot=None, window=None, rose=(5, 16), gem=None, crystal=None, lantern=None, orb=None, star=(4, 12), tube=None, bulbs=(3, 40), bar=(4, 20), strobe=None, blinder=(1, 8), balls=(2, 24), chandelier=(6, 26), moon=None)
+# hoe het licht over het decor loopt; zie style.js
+STYLES = ("club", "festival", "bloom", "concert", "forest", "lines")
+# Elk onderdeel dat decor.js kan tekenen, met hoeveel er van iets in zit (minste, meeste). "lamp": het geeft licht en
+# kan dus voor een lamp staan.
+KINDS = dict(sky=(0, 30), hills=(1, 4), woods=(3, 30), curtain=(4, 60), drape=(1, 20), arch=(1, 3), gothic=(1, 3),
+        tower=(0, 8), column=None, castle=(1, 20), dome=(2, 12), roof=(2, 30),
+             stairs=(2, 16), riser=(1, 20), book=(0, 14), panel=(1, 5), balcony=(2, 14), tree=(4, 16), pine=(2, 9),
+                 petal=None, leaf=None, flower=(4, 18), vine=(2, 24), mushroom=(0, 12),
+             waterfall=None, tusk=None, fountain=None, ruin=(2, 8), digger=None, shell=None, ferris=(8, 36),
+                 hall=(3, 40), spire=(2, 14), torch=None, rock=(1, 10), screen=None, archscreen=None,
+                 roundscreen=None, truss=None, mast=None, speakers=(2, 16), subs=(1, 8), wheel=(4, 20), ring=(1, 5),
+             vault=(0, 6), passage=None, terrace=(0, 12), flight=(4, 24), minaret=(0, 6), kiosk=(3, 9), canopy=None,
+                 face=(1, 5), statue=None, cloud=(1, 8), cliff=(2, 10), dove=None, butterfly=None, balloon=None,
+                 lily=(3, 8), hoist=None, array=(6, 30),
+             spot=None, window=None, rose=(5, 16), gem=None, crystal=None, lantern=None, orb=None, star=(4, 12),
+                 tube=None, bulbs=(3, 40), bar=(4, 20), strobe=None, blinder=(1, 8), balls=(2, 24),
+                 chandelier=(6, 26), moon=None)
 LAMPS = ("spot", "window", "rose", "gem", "crystal", "lantern", "orb", "star", "tube", "bulbs", "chandelier", "moon")
 DAMAGED = "This stage file is damaged"
 
@@ -32,7 +43,8 @@ class StageError(RuntimeError):
 
 def text(v, n=40):
     """Een naam als gewone tekst: geen stuurtekens, geen html, geen webadressen."""
-    v = "".join(c if unicodedata.category(c)[0] != "C" else " " for c in unicodedata.normalize("NFC", v[:400])) if isinstance(v, str) else ""
+    v = ("".join(c if unicodedata.category(c)[0] != "C" else " " for c in unicodedata.normalize("NFC", v[:400]))
+            if isinstance(v, str) else "")
     v = re.sub(r"(?i)\b(?:[a-z][a-z0-9+.-]*://|www\.|(?:javascript|data):)\S*|[<>]", " ", v)
     return " ".join(v.split())[:n].strip()
 
@@ -62,7 +74,8 @@ def item(d):
     kind = d["type"]
     if kind not in KINDS:
         raise StageError("This stage has parts that this app does not know. Update the app and try again")
-    o = dict(type=kind, x=number(d.get("x"), -0.5, 1.5), y=number(d.get("y"), -0.5, 1.5), w=number(d.get("w"), 0.005, 1.5), h=number(d.get("h"), 0.005, 1.5))
+    o = dict(type=kind, x=number(d.get("x"), -0.5, 1.5), y=number(d.get("y"), -0.5, 1.5),
+            w=number(d.get("w"), 0.005, 1.5), h=number(d.get("h"), 0.005, 1.5))
     turn = (number(d.get("turn", 0), -3600, 3600, 1) + 180) % 360 - 180
     if turn:
         o["turn"] = round(turn, 1)
@@ -107,7 +120,8 @@ def tidy(d, inner=False):
         raise StageError(f"A stage can hold {PLACES} places for lights at most")
     if times(lambda q: "move" in q) > MOVERS:
         raise StageError(f"A stage can hold {MOVERS} moving parts at most")
-    out = dict(name=text(d.get("name")) or "My stage", author=text(d.get("author")), ground=d["ground"] if d.get("ground") in GROUNDS else "gloss",
+    out = dict(name=text(d.get("name")) or "My stage", author=text(d.get("author")),
+            ground=d["ground"] if d.get("ground") in GROUNDS else "gloss",
                floor=number(d.get("floor", 0.76), 0.6, 0.94), back=number(d.get("back", 0.63), 0.35, 0.93))
     if d.get("style") in STYLES[1:]:
         out["style"] = d["style"]
@@ -117,16 +131,21 @@ def tidy(d, inner=False):
         if q is not None:
             if not isinstance(q, dict):
                 raise StageError(DAMAGED)
-            out[k] = dict(x=number(q.get("x"), 0, 1), y=number(q.get("y"), 0, 1), **{a: number(q.get(a), 0.05, 1) for a in size})
-            if k in ("low", "high"):                # lasers mogen elk hun eigen plaats hebben, ten opzichte van het midden van hun rij, en ergens op staan in plaats van hangen
-                if isinstance(q.get("spread"), list) and len(q["spread"]) == 5 and all(isinstance(p, list) and len(p) == 2 for p in q["spread"]):
+            out[k] = dict(x=number(q.get("x"), 0, 1), y=number(q.get("y"), 0, 1),
+                    **{a: number(q.get(a), 0.05, 1) for a in size})
+            # lasers mogen elk hun eigen plaats hebben, ten opzichte van het midden van hun rij, en ergens op staan in
+            # plaats van hangen
+            if k in ("low", "high"):
+                if (isinstance(q.get("spread"), list) and len(q["spread"]) == 5
+                        and all(isinstance(p, list) and len(p) == 2 for p in q["spread"])):
                     out[k]["spread"] = [[number(p[0], -1, 1), number(p[1], -1, 1)] for p in q["spread"]]
                 if q.get("stand") is True:
                     out[k]["stand"] = True
     if d.get("keep") is True:                   # op slot: dit podium kan niet per ongeluk verwijderd worden
         out["keep"] = True
     q = d.get("after")
-    if q is not None and not inner:             # na zoveel uur show maakt dit podium plaats voor een ander; zie blaze.js
+    # na zoveel uur show maakt dit podium plaats voor een ander; zie blaze.js
+    if q is not None and not inner:
         if not isinstance(q, dict):
             raise StageError(DAMAGED)
         out["after"] = dict(hours=number(q.get("hours"), 0.01, 24), stage=tidy(q.get("stage"), True))

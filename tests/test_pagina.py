@@ -16,7 +16,8 @@ class Indeling(unittest.TestCase):
     def test_niets_tonen_voor_de_eerste_stand(self):
         self.assertIn('<body class="simple waiting">', bron("index.html"))
         self.assertRegex(bron("style.css"), r"\.waiting #app \{ visibility: hidden")
-        self.assertRegex(bron("app.js"), r'finally \{ document\.body\.classList\.remove\("waiting"\)')         # ook als er iets misgaat bij het tekenen
+        # ook als er iets misgaat bij het tekenen
+        self.assertRegex(bron("app.js"), r'finally \{ document\.body\.classList\.remove\("waiting"\)')
 
     def test_spots_op_de_vloer_staan_niet_voor_de_artiesten(self):
         js = bron("stages.js")
@@ -25,12 +26,15 @@ class Indeling(unittest.TestCase):
         for naam, d in podia.items():
             b = d["band"]
             for o in d["items"]:
-                if o["type"] == "spot" and 90 < o.get("turn", 0) % 360 < 270 and abs(o["x"] - 0.5) < b["w"] / 2 and o["y"] > b["y"] - b["h"]:
-                    self.assertGreaterEqual(o["y"] - 0.87 * o["h"], b["y"] - 0.005, naam)         # de bovenkant van de spot blijft onder hun voeten
+                if (o["type"] == "spot" and 90 < o.get("turn", 0) % 360 < 270 and abs(o["x"] - 0.5) < b["w"] / 2
+                        and o["y"] > b["y"] - b["h"]):
+                    # de bovenkant van de spot blijft onder hun voeten
+                    self.assertGreaterEqual(o["y"] - 0.87 * o["h"], b["y"] - 0.005, naam)
 
     def test_plaatsen_in_de_bouwer_zijn_vertaald(self):
         woorden = bron("words.js")
-        for w in ("top", "middle", "bottom", "left", "right", "top left", "top right", "bottom left", "bottom right", "Show all lights", "Show fewer"):
+        for w in ("top", "middle", "bottom", "left", "right", "top left", "top right", "bottom left", "bottom right",
+                "Show all lights", "Show fewer"):
             self.assertIn(f'["{w}", ', woorden)
         self.assertEqual(len(re.findall(r'"Bosplek"', woorden)), 1)
 

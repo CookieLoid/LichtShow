@@ -109,7 +109,8 @@ class Vooruit(unittest.TestCase):
         r = np.random.default_rng(1)
         for i in range(ahead.LONGEST + 400):
             hard = (i // 60) % 2
-            a.add(np.full((25, 16), 0.15 + 0.7 * hard, np.float32) + r.random((25, 16)).astype(np.float32) * 0.02, hard, hard)
+            a.add(np.full((25, 16), 0.15 + 0.7 * hard, np.float32) + r.random((25, 16)).astype(np.float32) * 0.02,
+                    hard, hard)
             self.assertEqual(a.turns.n, a.n)
         self.assertTrue(a.turns.at)
         for t in a.turns.at:
@@ -152,13 +153,15 @@ class Vooruit(unittest.TestCase):
 
 
 class Kracht(unittest.TestCase):
-    S = dict(palette="auto", custom=[], saturation=1.0, panic=False, mode="auto", energy=1.0, size="auto", strobe=True, strobe_white=True, strobe_level=0.7, bright=[0.05, 1.0])
+    S = dict(palette="auto", custom=[], saturation=1.0, panic=False, mode="auto", energy=1.0, size="auto",
+            strobe=True, strobe_white=True, strobe_level=0.7, bright=[0.05, 1.0])
 
     def lamps(self, power, n=6, heat=0.1):
         sh, out = Show(1), []
         for i in range(1000):
             t = i / 50
-            c = Cue(t=t, song="x", section="groove", beat=int(t * 1.6), phase=(t * 1.6) % 1, bpm=96, level=0.6, force=0.5, power=power(t), heat=heat)
+            c = Cue(t=t, song="x", section="groove", beat=int(t * 1.6), phase=(t * 1.6) % 1, bpm=96, level=0.6,
+                    force=0.5, power=power(t), heat=heat)
             out.append(sh.render(c, n, self.S).max(1))
         return np.array(out)[200:]
 

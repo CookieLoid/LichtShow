@@ -43,7 +43,8 @@ class Dtls:
         return bytes([kind]) + V12 + num + struct.pack(">H", len(body)) + body
 
     def message(self, kind, body, log=True):
-        m = bytes([kind]) + len(body).to_bytes(3, "big") + struct.pack(">H", self.mseq) + b"\0\0\0" + len(body).to_bytes(3, "big") + body
+        m = (bytes([kind]) + len(body).to_bytes(3, "big") + struct.pack(">H", self.mseq) + b"\0\0\0"
+                + len(body).to_bytes(3, "big") + body)
         self.mseq += 1
         if log:
             self.log += m
@@ -59,7 +60,8 @@ class Dtls:
                 if self.rx is None or len(body) < 24:
                     continue
                 try:
-                    body = self.rx[0].decrypt(self.rx[1] + body[:8], body[8:], num + bytes([kind]) + V12 + struct.pack(">H", len(body) - 24))
+                    body = self.rx[0].decrypt(self.rx[1] + body[:8], body[8:],
+                            num + bytes([kind]) + V12 + struct.pack(">H", len(body) - 24))
                 except InvalidTag:
                     continue
             elif self.epoch and self.rx is not None and kind == ALERT:
@@ -104,7 +106,8 @@ class Dtls:
                     self.gather(body)
             while self.next in self.ready:
                 kind, body = self.ready.pop(self.next)
-                m = bytes([kind]) + len(body).to_bytes(3, "big") + struct.pack(">H", self.next) + b"\0\0\0" + len(body).to_bytes(3, "big") + body
+                m = (bytes([kind]) + len(body).to_bytes(3, "big") + struct.pack(">H", self.next) + b"\0\0\0"
+                        + len(body).to_bytes(3, "big") + body)
                 self.next += 1
                 out.append((kind, body, m))
                 if kind in last:
@@ -113,10 +116,12 @@ class Dtls:
     def shake(self, limit=4):
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
         end, rnd = time.monotonic() + limit, os.urandom(32)
-        hello = lambda cookie: V12 + rnd + b"\0" + bytes([len(cookie)]) + cookie + b"\x00\x04\x00\xa8\x00\xff" + b"\x01\x00"
+        hello = lambda cookie: V12 + rnd + b"\0" + bytes(
+                [len(cookie)]) + cookie + b"\x00\x04\x00\xa8\x00\xff" + b"\x01\x00"
         m = self.message(1, hello(b""))
         got = self.talk([(HANDSHAKE, m, 0)], (3, 14), end)
-        if got[0][0] == 3:                            # "prove that you really are at this address": say hello again with the cookie
+        # "prove that you really are at this address": say hello again with the cookie
+        if got[0][0] == 3:
             self.log = b""
             m = self.message(1, hello(got[0][1][3:3 + got[0][1][2]]))
             got = self.talk([(HANDSHAKE, m, 0)], (14,), end)

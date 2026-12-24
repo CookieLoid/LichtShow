@@ -18,7 +18,8 @@ def features(X, k, k0, bref, dur, tension, soft, punch):
     pre = X[max(0, k0 - 150):max(1, k0 - 15)]
     V, S = X[max(0, k - 24):k + 1], X[max(0, k0 - 9):k + 1]
     raw = (np.sort(V[:, 5:9], 0)[-3:].mean(0) - np.median(V[:, 5:9], 0)) @ np.array([1, 0.5, 0.5, 0.25])
-    return np.array([np.log(S[:, 0].mean() / (pre[:, 0].mean() + 1e-3) + 0.05), S[:, 0].mean() / ref, S[:, 1].mean() / bref, raw,
+    return np.array([np.log(S[:, 0].mean() / (pre[:, 0].mean() + 1e-3) + 0.05), S[:, 0].mean() / ref,
+            S[:, 1].mean() / bref, raw,
                      float(punch(V[:, 5:9], V[:, 0].mean() / ref)), S[:, 5].max(),
                      np.log(S[:, 3:5].mean() / (pre[:, 3:5].mean() + 1e-3) + 0.05), min(dur, 30) / 10, tension, soft,
                      X[max(0, k - 9):k + 1, 0].mean() / ref])

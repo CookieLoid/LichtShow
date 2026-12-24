@@ -51,7 +51,8 @@ class Trap(unittest.TestCase):
         roffel, begin = steps.plan(L, b, b[40], 0.0, stil)
         self.assertLess(begin, roffel)
         self.assertLess(roffel, b[33])
-        self.assertIsNone(steps.plan(np.full(64, 2), np.arange(64) * 0.48, 30.0, 0.0, stil), "drums die gewoon doorlopen zijn geen opbouw")
+        self.assertIsNone(steps.plan(np.full(64, 2), np.arange(64) * 0.48, 30.0, 0.0, stil),
+                "drums die gewoon doorlopen zijn geen opbouw")
 
     def test_op_gehoor(self):
         def hoor(plan):
@@ -74,7 +75,8 @@ class Trap(unittest.TestCase):
         s = app.effective(s) if hasattr(app, "effective") else s
         for i in range(secs * 50):
             x = i / 50 * BPM / 60
-            c = Cue(t=100 + i / 50, song="a", section="build", beat=int(x), phase=x % 1, bpm=BPM, progress=0.5, run=0.5, to_drop=12 - i / 50, flash=flash, step=step, heat=1.0, club=1.0, drive=0.3)
+            c = Cue(t=100 + i / 50, song="a", section="build", beat=int(x), phase=x % 1, bpm=BPM, progress=0.5,
+                    run=0.5, to_drop=12 - i / 50, flash=flash, step=step, heat=1.0, club=1.0, drive=0.3)
             out.append(sh.render(c, 6, s, [(1, 0.2, 0.1), (0.1, 0.3, 1)], None))
         return np.array(out).max(2)
 
@@ -134,7 +136,8 @@ class Wissel(unittest.TestCase):
             self.assertEqual(L.alias("Where You Are", "Iemand", 0, "a" * 22), "a" * 22)
             self.assertEqual(L.alias("\u591c\u306b\u99c6\u3051\u308b", "Iemand", 0, "b" * 22), "b" * 22)
             duur = L.items["spotify:" + "a" * 22].a["dur"]
-            self.assertEqual(L.alias("Where You Are", "Iemand", duur, "b" * 22), "a" * 22, "de titel wint van een id dat bij een ander nummer hoort")
+            self.assertEqual(L.alias("Where You Are", "Iemand", duur, "b" * 22), "a" * 22,
+                    "de titel wint van een id dat bij een ander nummer hoort")
             L.close()
 
     def test_nog_te_weinig_gehoord(self):
@@ -192,7 +195,8 @@ class Brand(unittest.TestCase):
         self.assertEqual((uit["after"]["hours"], uit["after"]["stage"]["name"]), (3, "B"))
         self.assertNotIn("after", uit["after"]["stage"], "een keer branden volstaat")
         self.assertNotIn("after", stages.tidy(d))
-        for fout in (3, dict(hours="x", stage=d), dict(hours=2), dict(hours=2, stage=dict(d, items=[dict(type="bom")]))):
+        for fout in (3, dict(hours="x", stage=d), dict(hours=2),
+                dict(hours=2, stage=dict(d, items=[dict(type="bom")]))):
             with self.assertRaises(stages.StageError):
                 stages.tidy(dict(d, after=fout))
 

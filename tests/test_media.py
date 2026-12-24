@@ -17,7 +17,8 @@ from video import choose
 
 
 def msg(**k):
-    return {**dict(cmd="media", id="v1", title="Set", artist="DJ", pos=60.0, dur=3000.0, playing=True, pause=True, seek=True), **k}
+    return {**dict(cmd="media", id="v1", title="Set", artist="DJ", pos=60.0, dur=3000.0, playing=True, pause=True,
+            seek=True), **k}
 
 
 class Video(unittest.TestCase):
@@ -30,7 +31,8 @@ class Video(unittest.TestCase):
 
     def test_lange_break(self):
         """Na minuten muziek mag een break van 100 s, maar praten na een kort deuntje wordt snel stil."""
-        for muziek, video, wacht, wil in ((200, True, 100, False), (200, True, 190, True), (5, True, 40, True), (200, False, 50, False), (200, False, 70, True)):
+        for muziek, video, wacht, wil in ((200, True, 100, False), (200, True, 190, True), (5, True, 40, True),
+                (200, False, 50, False), (200, False, 70, True)):
             with tempfile.TemporaryDirectory() as d:
                 c = self.core(d)
                 now0 = app.time.monotonic()
@@ -56,7 +58,8 @@ class Video(unittest.TestCase):
             self.assertIsNone(c.state()["track"])
             c.command(msg(), 1)
             st = c.state()
-            self.assertEqual((st["track"]["name"], st["track"]["artist"], st["playing"], round(st["pos"])), ("Set", "DJ", True, 60))
+            self.assertEqual((st["track"]["name"], st["track"]["artist"], st["playing"], round(st["pos"])),
+                    ("Set", "DJ", True, 60))
             self.assertFalse(st["control"])  # zonder pc-programma geen knoppen
             c.command(msg(playing=False), 1)
             self.assertEqual((c.state()["track"]["name"], c.state()["playing"]), ("Set", False))
@@ -71,7 +74,8 @@ class Video(unittest.TestCase):
     def test_rommel(self):
         """Onzin van buitenaf mag niets breken."""
         m = media.Media()
-        for x in ({"id": 3}, {"id": "a", "dur": "x", "pos": float("nan"), "title": None}, {"id": "b" * 999, "dur": -5, "pos": 1e30}):
+        for x in ({"id": 3}, {"id": "a", "dur": "x", "pos": float("nan"), "title": None},
+                {"id": "b" * 999, "dur": -5, "pos": 1e30}):
             m.update(x, 1.0)
         self.assertEqual((len(m.cur["id"]), m.cur["dur"], m.cur["pos"]), (40, 0.0, 0.0))
         m.audio(1.0, np.ones((5, 21), np.float32), 50, -99.0)
@@ -106,7 +110,9 @@ class Video(unittest.TestCase):
 
     def test_kiezen(self):
         ff, s = "308046B0AF4A39CB", [("Chrome", True), ("308046B0AF4A39CB", False), ("Spotify.exe", True)]
-        self.assertEqual([choose(s, a, l) for a, l in (("chrome", None), ("firefox", None), ("spotify", None), ("", "Chrome"), ("", None), ("mix", None), ("game", None))],
+        self.assertEqual([choose(s, a, l)
+                for a, l in (("chrome", None), ("firefox", None), ("spotify", None), ("", "Chrome"), ("", None),
+                ("mix", None), ("game", None))],
                          [0, 1, None, 0, None, 0, None])
         self.assertIsNone(choose([("Chrome", True), (ff, True)], "mix", None))
 
@@ -118,7 +124,8 @@ class Samples(unittest.TestCase):
         f = lambda pad, titel, bron="bestand": is_sample(dict(id=f"file:{pad}:1:2", title=titel, source=bron))
         self.assertTrue(f("Soundtracks/Cymatics - Alchemy/x.wav", "Shogun"))
         self.assertTrue(f("a/b.wav", "Shogun - 128 BPM C Min Sweep"))
-        for pad, titel in (("Hardstyle/Heroine.mp3", "Heroine (Pat B Remix)"), ("Techno/150 BPM.mp3", "150 BPM"), ("Rock/One Shot At Glory Days.mp3", "Sample And Hold"), ("Pop/Loops.mp3", "Loops")):
+        for pad, titel in (("Hardstyle/Heroine.mp3", "Heroine (Pat B Remix)"), ("Techno/150 BPM.mp3", "150 BPM"),
+                ("Rock/One Shot At Glory Days.mp3", "Sample And Hold"), ("Pop/Loops.mp3", "Loops")):
             self.assertEqual(f(pad, titel), False, titel)
         self.assertFalse(f("x", "Song 128 BPM C Min", "spotify"))
 
@@ -154,7 +161,8 @@ class NooitBevriezen(unittest.TestCase):
                     return Cue(t=now, arc=math.nan)
                 x = iter(range(10 ** 6))
                 c.make_cue = kapot
-                c.sound_cue = lambda now: (lambda i: Cue(t=now, club=1.0, beat=i // 20, phase=i % 20 / 20, bpm=150))(next(x))
+                c.sound_cue = lambda now: (lambda i: Cue(t=now, club=1.0, beat=i // 20, phase=i % 20 / 20, bpm=150))(
+                        next(x))
 
                 async def even():
                     taak = asyncio.create_task(c.lights())
@@ -177,7 +185,8 @@ class Tussenstand(unittest.TestCase):
         k, first = A.real_build(raw, rustig, d, 338, 80, per)
         self.assertLessEqual(k, 32)
         self.assertGreater(first, 27)
-        self.assertEqual(A.real_build(raw, druk, d, 338, 80, per)[0], 80)   # snelle slagen die doorstuwen: wel een lange opbouw
+        # snelle slagen die doorstuwen: wel een lange opbouw
+        self.assertEqual(A.real_build(raw, druk, d, 338, 80, per)[0], 80)
 
     def speel(self, **kw):
         from show import Cue, Show
@@ -186,7 +195,8 @@ class Tussenstand(unittest.TestCase):
         show, out = Show(1), []
         for i in range(1000):
             t = i / 50
-            c = dict(t=t, club=1.0, drive=0.0, section="break", beat=int(t * 2.5), phase=t * 2.5 % 1, bpm=150, level=0.5, flash=False)
+            c = dict(t=t, club=1.0, drive=0.0, section="break", beat=int(t * 2.5), phase=t * 2.5 % 1, bpm=150,
+                    level=0.5, flash=False)
             c.update({k: v(t) if callable(v) else v for k, v in kw.items()})
             out.append(show.render(Cue(**c), 6, s).max(1))
         return np.array(out)
@@ -249,7 +259,8 @@ class Rustig(unittest.TestCase):
             show.reset(6)
             for i in range(500):
                 x = i / 50 * 120 / 60
-                out = show.build(Cue(t=i / 50, section="build", beat=int(x), phase=x % 1, bpm=120, progress=0.6, flash=flash),
+                out = show.build(Cue(t=i / 50, section="build", beat=int(x), phase=x % 1, bpm=120, progress=0.6,
+                        flash=flash),
                                  6, [np.array([1.0, 0, 0]), np.array([0, 0, 1.0])], s, np.zeros((6, 3)), 8)[0]
                 hi = max(hi, float(out.max()))
             top[flash] = hi
@@ -314,18 +325,22 @@ class Aanloop(unittest.TestCase):
     def speel(self, climb, n=6, heat=0.8, duur=40):
         import numpy as np
         from show import Cue, Show
-        s = dict(palette="custom", custom=["#ff2060", "#7a00ff", "#1030ff"], saturation=1, bright=[0, 1], strobe=True, white=1.0,
+        s = dict(palette="custom", custom=["#ff2060", "#7a00ff", "#1030ff"], saturation=1, bright=[0, 1],
+                strobe=True, white=1.0,
                  strobe_level=0.7, energy=0.9, size="auto", panic=False)
         show, L = Show(2), []
         for i in range(duur * 50):
             t = i / 50
-            L.append(show.render(Cue(t=t, club=1, section="break", beat=int(t * 2.17), phase=t * 2.17 % 1, bpm=130, level=0.6, drive=0.0,
+            L.append(
+                    show.render(Cue(t=t, club=1, section="break", beat=int(t * 2.17), phase=t * 2.17 % 1, bpm=130,
+                    level=0.6, drive=0.0,
                                      flash=False, climb=climb(t / duur) if climb else None, heat=heat), n, s))
         L = np.array(L)
         m = L.max(2)
         kleur = L / np.maximum(m[..., None], 1e-3)
         half = len(L) // 2
-        d = [np.abs(m[a + 50:b] - m[a:b - 50]).mean() + np.abs(kleur[a + 50:b] - kleur[a:b - 50]).max(2).mean() for a, b in ((250, half), (half, len(L)))]
+        d = [np.abs(m[a + 50:b] - m[a:b - 50]).mean() + np.abs(kleur[a + 50:b] - kleur[a:b - 50]).max(2).mean()
+                for a, b in ((250, half), (half, len(L)))]
         samen = ((m[10:] - m[:-10] > 0.15).sum(1) >= n).sum() if n > 2 else 0
         return d[0], d[1], (m[6:] - m[:-6]).max(), samen
 

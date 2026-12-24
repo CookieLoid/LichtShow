@@ -14,7 +14,8 @@ import aiohttp
 import numpy as np
 from PIL import Image
 
-SETTLE = 1.2            # zo lang moeten titel en id allebei stilstaan voor de app ze samenvoegt; bij snel doorklikken lopen ze door elkaar
+# zo lang moeten titel en id allebei stilstaan voor de app ze samenvoegt; bij snel doorklikken lopen ze door elkaar
+SETTLE = 1.2
 HERE = 6            # zo lang (s) geldt een melding van het pc-programma
 AUTH = "https://accounts.spotify.com"
 
@@ -67,7 +68,8 @@ class Spotify:
         self.exact_t, self.ask_t = -99.0, 0.0  # laatste exacte stand van de Spotify-extensie
         self.here, self.here_t, self.new_key = None, -99.0, None      # wat Windows over Spotify op de pc zegt
         self.block = 0.0        # tot dan wil Spotify geen vragen meer
-        self.real, self.real_t, self.track_t = None, -99.0, -99.0        # laatste nummer-id van de Spotify-extensie, sinds wanneer, en sinds wanneer deze titel er staat
+        # laatste nummer-id van de Spotify-extensie, sinds wanneer, en sinds wanneer deze titel er staat
+        self.real, self.real_t, self.track_t = None, -99.0, -99.0
         self.art, self.tag, self.pic = None, "", None       # hoes van Windows, en bij welk nummer die hoort
         self.find = lambda name, artist, dur, real: real     # vindt het id waaronder een nummer al bekend is
         self.wake = asyncio.Event()  # na een knop meteen opnieuw kijken wat er speelt
@@ -78,7 +80,8 @@ class Spotify:
         ch = base64.urlsafe_b64encode(hashlib.sha256(ver.encode()).digest()).rstrip(b"=").decode()
         return f"{AUTH}/authorize?" + urlencode(dict(
             client_id=self.cfg["client_id"], response_type="code", redirect_uri=redirect, state=state,
-            scope="user-read-playback-state user-modify-playback-state", code_challenge_method="S256", code_challenge=ch))
+            scope="user-read-playback-state user-modify-playback-state", code_challenge_method="S256",
+                code_challenge=ch))
 
     async def _token(self, form):
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as s:
@@ -106,7 +109,8 @@ class Spotify:
     # --- wat Windows zegt --------------------------------------------------
     def local(self, m, now):
         """Melding van het pc-programma over de Spotify-app op die pc; zonder titel = Spotify staat daar niet open."""
-        num = lambda k: float(m[k]) if isinstance(m.get(k), (int, float)) and math.isfinite(m[k]) and 0 <= m[k] < 1e5 else 0.0
+        num = lambda k: float(m[k]) if isinstance(m.get(k),
+                (int, float)) and math.isfinite(m[k]) and 0 <= m[k] < 1e5 else 0.0
         name, artist = str(m.get("title") or "")[:200], str(m.get("artist") or "")[:200]
         if not name:
             self.here = None
@@ -117,18 +121,26 @@ class Spotify:
         if not on and not same:
             return              # op pauze op de pc, en er speelt iets anders op een ander toestel
         self.status = "gekoppeld"
-        self.shuffle, self.repeat = m.get("shuffle") is True, m.get("repeat") if m.get("repeat") in ("context", "track") else "off"
+        self.shuffle, self.repeat = m.get("shuffle") is True, m.get("repeat") if m.get("repeat") in ("context",
+                "track") else "off"
         pos, dur = num("pos"), num("dur")
         if not same or abs(self.track["dur"] - dur) > 3 and dur:
-            # titel en id komen los van elkaar binnen. Enkel als het id zeker veranderd is sinds het vorige nummer, hoort het bij deze titel
+            # titel en id komen los van elkaar binnen. Enkel als het id zeker veranderd is sinds het vorige nummer,
+            # hoort het bij deze titel
             old = (self.track or {}).get("real")
-            real, self.track_t = self.real if self.real and (old or not self.track) and self.real != old and now - self.real_t < 3 else None, now
-            self.track = dict(id=self.find(name, artist, dur, real) or "pc" + hashlib.sha256("|".join(key).encode()).hexdigest()[:16], real=real, name=name,
-                              lead=artist.split(",")[0].strip(), album=str(m.get("album") or "")[:200], artist=artist, dur=dur, art=None)
+            real, self.track_t = self.real if self.real and (old
+                    or not self.track) and self.real != old and now - self.real_t < 3 else None, now
+            self.track = dict(
+                    id=self.find(name, artist, dur, real)
+                    or "pc" + hashlib.sha256("|".join(key).encode()).hexdigest()[:16],
+                    real=real, name=name,
+                              lead=artist.split(",")[0].strip(), album=str(m.get("album") or "")[:200],
+                                  artist=artist, dur=dur, art=None)
             self.palette = None
             self.exact_t = -99.0
             self._dress()
-        if on != self.playing or now - self.exact_t > 4:        # de extensie weet de plaats preciezer, maar pauze telt meteen
+        # de extensie weet de plaats preciezer, maar pauze telt meteen
+        if on != self.playing or now - self.exact_t > 4:
             self.playing, self.pos, self.pos_t = on, pos, now
             self.seen += 1
 
@@ -138,12 +150,14 @@ class Spotify:
 
     def _dress(self):
         """Hoes en kleuren bij het nummer, zodra ze er zijn."""
-        if self.track and self.here and self.pic == self.here["id"] and song_key(self.track["name"], self.track["artist"]) == self.here["key"]:
+        if (self.track and self.here and self.pic == self.here["id"]
+                and song_key(self.track["name"], self.track["artist"]) == self.here["key"]):
             self.track["art"], self.palette = "/api/cover?v=" + self.tag, self.pic_pal
 
     def at_pc(self, now):
         """Speelt of pauzeert Spotify op de pc? Dan is de web-API nergens voor nodig."""
-        return self.here is not None and now - self.here_t < HERE and bool(self.track) and song_key(self.track["name"], self.track["artist"]) == self.here["key"]
+        return (self.here is not None and now - self.here_t < HERE and bool(self.track)
+                and song_key(self.track["name"], self.track["artist"]) == self.here["key"])
 
     def linked(self, now):
         """Weten we of Spotify speelt?"""
@@ -164,8 +178,10 @@ class Spotify:
 
     async def control(self, action, value=None):
         """Knoppen van de speler. Geeft een begrijpelijke fout als Spotify weigert."""
-        calls = {"play": ("PUT", "play", {}), "pause": ("PUT", "pause", {}), "next": ("POST", "next", {}), "previous": ("POST", "previous", {})}
-        if action == "seek" and isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < 36000:
+        calls = {"play": ("PUT", "play", {}), "pause": ("PUT", "pause", {}), "next": ("POST", "next", {}),
+                "previous": ("POST", "previous", {})}
+        if (action == "seek" and isinstance(value, (int, float)) and not isinstance(value, bool)
+                and 0 <= value < 36000):
             call = ("PUT", "seek", {"position_ms": int(value * 1000)})
         elif action == "shuffle" and isinstance(value, bool):
             call = ("PUT", "shuffle", {"state": "true" if value else "false"})
@@ -190,7 +206,8 @@ class Spotify:
                 if r.status == 404:
                     raise RuntimeError("Spotify is not open anywhere. Start a song in Spotify first")
                 if r.status == 403:
-                    raise RuntimeError("Spotify does not allow this right now (it needs Premium, or the button does not work here)")
+                    raise RuntimeError(
+                            "Spotify does not allow this right now (it needs Premium, or the button does not work here)")
                 if r.status == 429:
                     self._wait(r)
                     raise RuntimeError("Too many requests, try again in a moment")
@@ -215,7 +232,9 @@ class Spotify:
         new, self.real = tid != self.real, tid
         if new:
             self.real_t = now
-        if self.at_pc(now) and self.track.get("real") is None and now - self.real_t >= SETTLE and now - self.track_t >= SETTLE:      # allebei al even hetzelfde: dan horen ze samen
+        # allebei al even hetzelfde: dan horen ze samen
+        if (self.at_pc(now) and self.track.get("real") is None and now - self.real_t >= SETTLE
+                and now - self.track_t >= SETTLE):
             self.track["real"] = tid
             self.track["id"] = self.find(self.track["name"], self.track["artist"], self.track["dur"], tid) or tid
         if not self.track or tid not in (self.track["id"], self.track.get("real")):
@@ -237,7 +256,8 @@ class Spotify:
                 self.track, self.palette, self.playing, self.status = None, None, False, "not linked"
             return 2
         if now < self.block:
-            if self.track and self.position(now) > self.track["dur"] + 3:      # voorbij het einde: dit nummer is het zeker niet meer
+            # voorbij het einde: dit nummer is het zeker niet meer
+            if self.track and self.position(now) > self.track["dur"] + 3:
                 self.track, self.palette, self.playing = None, None, False
             return min(2, self.block - now)
         if time.monotonic() > self.exp:
@@ -276,8 +296,11 @@ class Spotify:
             self.shuffle, self.repeat = bool(d.get("shuffle_state")), d.get("repeat_state") or "off"
             if not self.track or self.track["id"] != tid:
                 imgs = it["album"].get("images") or []
-                art = next((i["url"] for i in imgs if 200 <= (i.get("width") or 0) <= 400), imgs[0]["url"] if imgs else None)
-                self.track = dict(id=tid, real=it.get("id"), name=it["name"], lead=it["artists"][0]["name"] if it["artists"] else "", album=it["album"].get("name", ""), artist=", ".join(a["name"] for a in it["artists"]),
+                art = next((i["url"] for i in imgs if 200 <= (i.get("width") or 0) <= 400),
+                        imgs[0]["url"] if imgs else None)
+                self.track = dict(id=tid, real=it.get("id"), name=it["name"],
+                        lead=it["artists"][0]["name"] if it["artists"] else "", album=it["album"].get("name", ""),
+                        artist=", ".join(a["name"] for a in it["artists"]),
                                   dur=it["duration_ms"] / 1000, art=art)
                 self.palette = None
                 host = urlparse(art).hostname if art else None

@@ -14,7 +14,8 @@ import vibe
 from show import Cue, Show
 
 PER = 60 / 130 * 50         # beelden per tel
-SET = dict(palette="auto", custom=[], saturation=1.0, panic=False, mode="auto", energy=1.0, size="auto", strobe=True, strobe_white=True, strobe_level=0.7, bright=[0.05, 1.0])
+SET = dict(palette="auto", custom=[], saturation=1.0, panic=False, mode="auto", energy=1.0, size="auto", strobe=True,
+        strobe_white=True, strobe_level=0.7, bright=[0.05, 1.0])
 
 
 def part(sec, vol, bass, high, kick, noise, seed=1, end=None):
@@ -39,7 +40,8 @@ def part(sec, vol, bass, high, kick, noise, seed=1, end=None):
 
 def track(end=None):
     """Hard, rust, een opbouw van zestien seconden en dan de drop. `end`: hoe die opbouw groeit; None: hij blijft gewoon rustig."""
-    return np.concatenate([part(30, 0.8, 0.8, 0.4, 2.0, 0.5), part(20, 0.3, 0.05, 0.1, 0, 0.1, 2), part(16, 0.3, 0.05, 0.1, 0.4, 0.1, 3, end), part(20, 0.9, 0.9, 0.5, 2.5, 0.6, 4)])
+    return np.concatenate([part(30, 0.8, 0.8, 0.4, 2.0, 0.5), part(20, 0.3, 0.05, 0.1, 0, 0.1, 2),
+            part(16, 0.3, 0.05, 0.1, 0.4, 0.1, 3, end), part(20, 0.9, 0.9, 0.5, 2.5, 0.6, 4)])
 
 
 GREAT = (0.7, 0.9, 0.9)
@@ -59,7 +61,8 @@ class Maten(unittest.TestCase):
         np.testing.assert_array_equal(vibe.rows(F)[:80], vibe.rows(G)[:80])
 
     def test_silence_and_short_songs(self):
-        for F in (np.zeros((0, 21)), np.zeros((10, 21)), np.zeros((30, 21)), np.zeros((3000, 21)), np.ones((3000, 21))):
+        for F in (np.zeros((0, 21)), np.zeros((10, 21)), np.zeros((30, 21)), np.zeros((3000, 21)),
+                np.ones((3000, 21))):
             H = vibe.rows(F)
             self.assertEqual(H.shape, (len(F) // 25, 5))
             self.assertTrue(np.isfinite(H).all())
@@ -86,7 +89,8 @@ class Maten(unittest.TestCase):
 
     def test_wall_of_sound(self):
         """Vervormde gitaren zonder losse slagen zijn ook kracht; een stil stuk en losse kicks zijn geen muur."""
-        F = np.concatenate([part(20, 0.3, 0.1, 0.1, 0, 0.1), part(20, 0.9, 0.5, 0.5, 0, 0.9, 2), part(20, 0.9, 0.9, 0.5, 3, 0.9, 3)])
+        F = np.concatenate([part(20, 0.3, 0.1, 0.1, 0, 0.1), part(20, 0.9, 0.5, 0.5, 0, 0.9, 2),
+                part(20, 0.9, 0.9, 0.5, 3, 0.9, 3)])
         H = vibe.rows(F)
         w = vibe.wall(H, vibe.place(H), H[:, 0].max())
         self.assertLess(w[10:38].max(), 0.2)
@@ -112,7 +116,8 @@ class Bekend(unittest.TestCase):
         F = track(GREAT)
         a = A.analyse_track(F)
         a["drops"], a["club"] = [66.0], 0.9
-        e = library.Entry(dict(id="x", title="x", artist="", source="bestand", analysis=a, rev="", genre="techno"), "")
+        e = library.Entry(dict(id="x", title="x", artist="", source="bestand", analysis=a, rev="", genre="techno"),
+                "")
         e._F = F
         e.ready()
         self.assertEqual(len(e.good), len(e.flow[1]))
@@ -123,7 +128,9 @@ class Bekend(unittest.TestCase):
 
     def test_a_plan_without_sound_stays_average(self):
         F = track()
-        e = library.Entry(dict(id="x", title="x", artist="", source="plan", analysis=A.analyse_track(F), rev="", genre="techno"), "")
+        e = library.Entry(dict(id="x", title="x", artist="", source="plan", analysis=A.analyse_track(F), rev="",
+                genre="techno"),
+                "")
         e._F = F
         e.ready()
         self.assertTrue(all(g == 0.5 for g in e.good))
@@ -135,7 +142,9 @@ class Lampen(unittest.TestCase):
         for i in range(400):
             t = i / 25
             b, p = t * 130 / 60, t / 16
-            out.append(sh.render(Cue(t=100 + t, song="x", club=0.95, section="build", beat=int(b), phase=b % 1, bpm=130, level=0.6, progress=p, run=min(1.0, 2 * p), flash=p > 0.5,
+            out.append(
+                    sh.render(Cue(t=100 + t, song="x", club=0.95, section="build", beat=int(b), phase=b % 1, bpm=130,
+                    level=0.6, progress=p, run=min(1.0, 2 * p), flash=p > 0.5,
                                      to_drop=16.2 - t if known else None, heat=heat, good=good), n, SET).max(1))
         return np.array(out)
 
@@ -149,7 +158,8 @@ class Lampen(unittest.TestCase):
             f = [sum(self.flashes(self.lamps(g, known=known, seed=s)) for s in range(3)) for g in (0.1, 0.5, 0.95)]
             self.assertLess(f[0], f[1])
             if known:
-                self.assertGreater(f[0], 5)                 # komt de drop er zeker, dan flitst elke opbouw, ook een zwakke
+                # komt de drop er zeker, dan flitst elke opbouw, ook een zwakke
+                self.assertGreater(f[0], 5)
             else:
                 self.assertLess(f[0], 0.1 * f[1] + 1)       # op gehoor blijft een zwakke een zachte zwelling
             self.assertLess(f[1], f[2])
@@ -161,7 +171,10 @@ class Lampen(unittest.TestCase):
             for i in range(40):
                 t = float(off) + i / 50
                 groove = i < 12
-                sh.render(Cue(t=t, song="x", club=0.95, drive=0.9, level=0.8, section="groove" if groove else "build", beat=np.int64(t * 2), phase=t * 2 % 1, bpm=120, progress=0.8, run=0.0 if groove else 1.0, heat=1.0), 6, SET)
+                sh.render(Cue(t=t, song="x", club=0.95, drive=0.9, level=0.8,
+                        section="groove" if groove else "build", beat=np.int64(t * 2), phase=t * 2 % 1, bpm=120,
+                        progress=0.8, run=0.0 if groove else 1.0, heat=1.0),
+                        6, SET)
 
     def test_weak_one_still_grows(self):
         o = self.lamps(0.05, known=False)

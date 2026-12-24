@@ -14,7 +14,8 @@ import vibe
 FPS, ROW = 50, 25                       # een rij per halve seconde
 AT = (2, 4, 8, 16, 24, 30)              # zoveel seconden vooruit
 SOON = (8, 16, 30)
-OUT = [f"hard{h}" for h in AT] + [f"force{h}" for h in AT] + [f"{k}{h}" for k in ("drop", "rise", "fall") for h in SOON]
+OUT = ([f"hard{h}" for h in AT] + [f"force{h}" for h in AT]
+        + [f"{k}{h}" for k in ("drop", "rise", "fall") for h in SOON])
 WEIGH = {4: 0.2, 8: 0.3, 16: 0.3, 30: 0.2}  # hoe zwaar elke afstand telt in wat het licht al laat merken
 LONGEST = 1200                          # hoogstens tien minuten geheugen
 _f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ahead.npz")
@@ -24,7 +25,8 @@ COURSE = {k: v.astype(np.float32) for k, v in np.load(_c).items()} if os.path.ex
 SPAN = 2                                # het verwachte verloop komt in stukken van zoveel seconden
 _m = os.path.join(os.path.dirname(os.path.abspath(__file__)), "turns.npz")
 MOMENT = {k: v.astype(np.float32) for k, v in np.load(_m).items()} if os.path.exists(_m) else None
-SHOW_IT, DROP_IT, HOLD = 0.35, 0.05, 0.5  # vanaf deze kans een moment tonen, eronder weer weghalen, en hoe zwaar wat het al dacht meetelt
+# vanaf deze kans een moment tonen, eronder weer weghalen, en hoe zwaar wat het al dacht meetelt
+SHOW_IT, DROP_IT, HOLD = 0.35, 0.05, 0.5
 SLOT = (np.arange(60) + 0.5) / 2        # per halve seconde, een halve minuut vooruit
 PIECES = 15                             # samen dertig seconden
 
@@ -70,13 +72,18 @@ class Ahead:
         self.reset()
 
     def reset(self):
-        self.feel, self.tail = vibe.Feel(), np.zeros((0, 21), np.float32)      # hoe vol het klinkt en hoe goed de opbouw is, over de laatste twee seconden
-        self.H = np.zeros((LONGEST + 64, 11), np.float32)      # 9 banden, hoe hard volgens de regel, en volgens het brein
+        # hoe vol het klinkt en hoe goed de opbouw is, over de laatste twee seconden
+        self.feel, self.tail = vibe.Feel(), np.zeros((0, 21), np.float32)
+        # 9 banden, hoe hard volgens de regel, en volgens het brein
+        self.H = np.zeros((LONGEST + 64, 11), np.float32)
         self.C = np.zeros((LONGEST + 65, 11), np.float32)
-        self.n, self.top, self.parts, self.hard, self.since, self.out, self.old = 0, np.full(9, 1e-3), [], False, 0, None, 0
-        self.loud, self.line = 1e-3, None                       # het luidste tot nu toe over twee seconden, en het verwachte verloop
+        self.n, self.top, self.parts, self.hard, self.since, self.out, self.old = 0, np.full(9,
+                1e-3), [], False, 0, None, 0
+        # het luidste tot nu toe over twee seconden, en het verwachte verloop
+        self.loud, self.line = 1e-3, None
         self.turns, self.odds, self.S, self.per = turns.Turns(), np.zeros(len(SLOT)), None, 0.0
-        self.goal, self.sure = None, 0.0                        # wanneer de volgende drop verwacht wordt (in halve seconden sinds het begin), en hoe zeker
+        # wanneer de volgende drop verwacht wordt (in halve seconden sinds het begin), en hoe zeker
+        self.goal, self.sure = None, 0.0
 
     def add(self, rows, raw, hard):
         """`rows`: de laatste halve seconde aan kenmerken."""
@@ -107,7 +114,8 @@ class Ahead:
     def recall(self, q, Z, S):
         """Waar klonk de voorbije q rijen al eens zo, en wat volgde er toen? Per horizon: hoe hard, hoe luid, en hoeveel bewijs."""
         n, m = self.n, len(AT)
-        e = n - 12 - q                                          # een vorige keer moet minstens zes seconden terug liggen
+        # een vorige keer moet minstens zes seconden terug liggen
+        e = n - 12 - q
         if e < 4:
             return np.concatenate([np.full(2 * m, 0.5), np.zeros(m), [1.0]])
         ends = np.arange(q, n - 12)
@@ -121,7 +129,9 @@ class Ahead:
             v = w[:max(0, n - q - 2 * h)]                       # wat toen volgde, moet al te horen geweest zijn
             a = q + 2 * h
             s = float(v.sum())
-            o[i] = (float(v @ hard[a:a + len(v)]) + 0.005) / (s + 0.01), (float(v @ Z[a:a + len(v), 0]) + 0.005) / (s + 0.01), min(s, 3.0)
+            o[i] = (float(v @ hard[a:a + len(v)]) + 0.005) / (s + 0.01), (float(v @ Z[a:a + len(v), 0]) + 0.005) / (s
+                    + 0.01), min(s,
+                    3.0)
         return np.concatenate([o[:, 0], o[:, 1], np.log1p(o[:, 2]), [d.min()]])
 
     def look(self, per, seen, say):
@@ -134,13 +144,18 @@ class Ahead:
             m = self.mean(n - q, n)
             x.append(np.r_[np.log((m[:9] + 0.03 * t) / (now[:9] + 0.03 * t)), m[9:11]])
         for q in (16, 32, 60):                                  # wat stijgt of daalt er langzaam?
-            a, b, c = self.mean(n - q, n - 2 * q // 3), self.mean(n - 2 * q // 3, n - q // 3), self.mean(n - q // 3, n)
-            x.append(np.r_[(c - a)[[0, 1, 3, 4, 7, 8]] / t[[0, 1, 3, 4, 7, 8]], np.minimum(b - a, c - b)[[0, 4, 7]] / t[[0, 4, 7]]])
+            a, b, c = self.mean(n - q, n - 2 * q // 3), self.mean(n - 2 * q // 3, n - q // 3), self.mean(n - q // 3,
+                    n)
+            x.append(
+                    np.r_[(c - a)[[0, 1, 3, 4, 7, 8]] / t[[0, 1, 3, 4, 7, 8]],
+                    np.minimum(b - a, c - b)[[0, 4, 7]] / t[[0, 4, 7]]])
         beat = 2 * per / FPS
         p = [q / beat for q in self.parts[-4:]]
         p = [0.0] * (4 - len(p)) + p
         s = self.since / beat
-        x.append(np.r_[np.log1p(p), np.log1p(s), self.hard, min(len(self.parts), 8) / 4, np.log1p(self.old), s / (p[-2] + 8) if p[-2] else 0.0,
+        x.append(
+                np.r_[np.log1p(p), np.log1p(s), self.hard, min(len(self.parts), 8) / 4, np.log1p(self.old),
+                s / (p[-2] + 8) if p[-2] else 0.0,
                        [f(2 * np.pi * s / k) for k in (16, 32, 64) for f in (np.sin, np.cos)]])
         Z = self.H[:n, :9] / self.top
         S = np.concatenate([np.zeros((1, 9), np.float32), np.cumsum(Z, 0)])
@@ -159,7 +174,8 @@ class Ahead:
         Z = np.log(self.H[:n, :9] / self.top + 0.05)
         S = self.S = np.concatenate([np.zeros((1, 9), np.float32), np.cumsum(Z, 0)])
         for q in (16, 32, 64):
-            e = n - 8 - q                                       # wat volgde, moet minstens vier seconden lang te horen geweest zijn
+            # wat volgde, moet minstens vier seconden lang te horen geweest zijn
+            e = n - 8 - q
             if e < 4:
                 o.append(np.r_[np.full(2 * PIECES, -0.3), 0.0])
                 continue
@@ -198,11 +214,14 @@ class Ahead:
         """Wanneer komt de volgende grote wending (het refrein, de drop)? Het net geeft een kans per twee seconden. Die kansen schuiven met de tijd
         mee en worden met elke nieuwe schatting bijgesteld. Staat er een moment vast, dan telt het gewoon af; het verdwijnt pas als de kans erop echt
         weg is. Op 206 nummers die het net niet kende, kwam ongeveer de helft van wat hier aangekondigd werd ook echt, op 3 s na."""
-        y = np.concatenate([think({k[6:]: v for k, v in MOMENT.items() if k.startswith(g)}, q) for g, q in (("alles", np.concatenate([x, self.turns.feats(self.S, self.per)])), ("basis", x))])
+        y = np.concatenate([think({k[6:]: v for k, v in MOMENT.items() if k.startswith(g)}, q)
+                for g, q in (("alles", np.concatenate([x, self.turns.feats(self.S, self.per)])), ("basis", x))])
         p = np.exp(y - y.max(1, keepdims=True))
         p = (p / p.sum(1, keepdims=True)).mean(0)
-        self.odds = HOLD * np.append(self.odds[1:], self.odds[-1]) + (1 - HOLD) * np.interp(SLOT, 2 * np.arange(PIECES) + 1.0, p[:PIECES]) / 4
-        near = np.convolve(self.odds, np.ones(9), "same")        # de kans dat het binnen twee seconden rond dat moment valt
+        self.odds = (HOLD * np.append(self.odds[1:], self.odds[-1])
+                + (1 - HOLD) * np.interp(SLOT, 2 * np.arange(PIECES) + 1.0, p[:PIECES]) / 4)
+        # de kans dat het binnen twee seconden rond dat moment valt
+        near = np.convolve(self.odds, np.ones(9), "same")
         k = int(near.argmax())
         if self.goal is not None:
             left = self.goal - self.old
@@ -221,7 +240,8 @@ class Ahead:
         if not self.out or self.line is None:
             return None
         pc = lambda v, top: int(round(100 * min(top, max(0.0, float(v)))))
-        return dict(level=[pc(v, 1.3) for v in self.line[:PIECES]], doubt=[pc(1.4 * v, 1.0) for v in self.line[PIECES:]],
+        return dict(level=[pc(v, 1.3) for v in self.line[:PIECES]],
+                doubt=[pc(1.4 * v, 1.0) for v in self.line[PIECES:]],
                     drop=round((self.goal - self.old) / 2, 1) if self.goal else None, sure=round(self.sure, 2))
 
     def lean(self):

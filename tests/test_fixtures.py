@@ -18,8 +18,10 @@ def speel(delen=NUMMER, heat=0.95, bpm=128, donker=0, **s):
         for i in range(int(tellen * 60 / bpm * 50)):
             x = i / 50 * bpm / 60
             hard = naam in ("groove", "drop")
-            c = Cue(t=(start + x) * 60 / bpm, section=naam, beat=int(start + x), phase=(start + x) % 1, bpm=bpm, heat=heat, drive=0.9 if hard else 0.1, power=0.9 if hard else 0.3,
-                    since_drop=x * 60 / bpm if naam == "drop" else 99.0, progress=x / tellen if naam == "build" else 0.0, dark=naam == "build" and x > tellen - donker)
+            c = Cue(t=(start + x) * 60 / bpm, section=naam, beat=int(start + x), phase=(start + x) % 1, bpm=bpm,
+                    heat=heat, drive=0.9 if hard else 0.1, power=0.9 if hard else 0.3,
+                    since_drop=x * 60 / bpm if naam == "drop" else 99.0,
+                        progress=x / tellen if naam == "build" else 0.0, dark=naam == "build" and x > tellen - donker)
             uit.append((naam, x, f.step(c, S)))
         start += tellen
     return uit
@@ -45,7 +47,8 @@ class Taak(unittest.TestCase):
         v = deel(uit, "groove", BLIND)
         self.assertGreater(max(v), 30)
         self.assertLess(max(b - a for a, b in zip(v, v[1:])), 6)
-        self.assertEqual(max(r[BLIND] for _, _, r in speel(heat=0.1)), 0)            # in heel zachte muziek blijft hij dicht
+        # in heel zachte muziek blijft hij dicht
+        self.assertEqual(max(r[BLIND] for _, _, r in speel(heat=0.1)), 0)
 
     def test_stroboscoop_hoort_bij_spanning(self):
         uit = speel()
@@ -84,7 +87,8 @@ class Taak(unittest.TestCase):
         self.assertLess(gem(deel(uit, "break", LICHT, 8)), 0.7 * gem(deel(uit, "groove", LICHT, 8)))
         self.assertGreater(gem(deel(uit, "drop", LICHT, 2)), gem(deel(uit, "groove", LICHT, 8)))
         self.assertEqual({NAMES[k] for k in deel(uit, "build", BAR)}, {"rise"})
-        self.assertGreater(gem(deel(uit, "drop", KANTEL, 4)), 2 * deel(uit, "build", KANTEL)[-1])     # in de opbouw omhoog en dicht, in de drop over het publiek
+        # in de opbouw omhoog en dicht, in de drop over het publiek
+        self.assertGreater(gem(deel(uit, "drop", KANTEL, 4)), 2 * deel(uit, "build", KANTEL)[-1])
         self.assertGreater(len(set(deel(uit, "groove", BAR))), 2)                      # geen stuk lang hetzelfde
 
     def test_koppen_die_hun_eigen_weg_gaan(self):
@@ -94,13 +98,17 @@ class Taak(unittest.TestCase):
             f = Fixtures(z)
             for i in range(0, 64 * 4):
                 for deel_, fel in (("groove", 0.9), ("drop", 0.9)):
-                    r = f.step(Cue(t=i * 0.5 + z * 1000, club=1.0, section=deel_, heat=fel, drive=0.9, beat=i, bpm=120), dict(app.DEFAULTS, running=True))
+                    r = f.step(Cue(t=i * 0.5 + z * 1000, club=1.0, section=deel_, heat=fel, drive=0.9, beat=i,
+                            bpm=120),
+                            dict(app.DEFAULTS, running=True))
                     solo += NAMES[r[0]] == "solo"
                     alles += 1
         self.assertTrue(0.03 < solo / alles < 0.3, solo / alles)
         for deel_, fel in (("break", 0.9), ("build", 0.9), ("groove", 0.3)):
             f = Fixtures(1)
-            namen = {NAMES[f.step(Cue(t=i * 0.5, club=1.0, section=deel_, heat=fel, drive=0.9, beat=i, bpm=120), dict(app.DEFAULTS, running=True))[0]] for i in range(400)}
+            namen = {NAMES[f.step(Cue(t=i * 0.5, club=1.0, section=deel_, heat=fel, drive=0.9, beat=i, bpm=120),
+                    dict(app.DEFAULTS, running=True))[0]]
+                    for i in range(400)}
             self.assertNotIn("solo", namen, deel_)
 
     def test_adem_voor_de_drop(self):

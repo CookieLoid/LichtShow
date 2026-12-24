@@ -62,7 +62,12 @@ class Lampen(unittest.TestCase):
         for i in range(50 * 18):
             t = i / 50
             b, on = t * 2, float(kaal[0] <= t < kaal[1])
-            out.append(sh.render(Cue(t=t, song="x", section=section, beat=int(b), phase=b % 1, bpm=120, heat=heat, club=heat, level=0.6, power=0.7, force=0.5, drive=0.6, since_kick=b % 1 / 2, bare=on, gap=on, **k), n, SET).max(1))
+            out.append(
+                    sh.render(Cue(t=t, song="x", section=section, beat=int(b), phase=b % 1, bpm=120, heat=heat,
+                    club=heat, level=0.6, power=0.7, force=0.5, drive=0.6, since_kick=b % 1 / 2, bare=on, gap=on,
+                    **k),
+                    n, SET).max(
+                    1))
         return np.array(out)
 
     def test_rustig_nummer_dimt_en_een_lamp_ademt_mee(self):

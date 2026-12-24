@@ -39,7 +39,9 @@ LEVELS = {
     0.03: "ambient; dark ambient; drone; new age; classical; klassiek; klassieke muziek; neoclassical; modern classical; baroque; opera; choral; choir; piano; string quartet; chamber music; requiem; gregorian; meditation; yoga; "
           "sleep; slaap; relax; relaxation; healing; nature sounds; white noise; rain; asmr; lullaby; spoken word; podcast; audiobook; comedy; hoorspel",
 }
-LOOSE = {"foute muziek": 0.55, "foute": 0.55, "guilty pleasures": 0.55, "wedding": 0.4, "trouw": 0.4, "bruiloft": 0.4, "girl music": 0.45, "remixes": 0.65, "party": 0.65, "feest": 0.65}   # mappen met van alles door elkaar
+# mappen met van alles door elkaar
+LOOSE = {"foute muziek": 0.55, "foute": 0.55, "guilty pleasures": 0.55, "wedding": 0.4, "trouw": 0.4,
+        "bruiloft": 0.4, "girl music": 0.45, "remixes": 0.65, "party": 0.65, "feest": 0.65}
 
 
 def norm(name):
@@ -73,7 +75,10 @@ def loops(F, per):
         S = np.r_[0, np.cumsum((Z ** 2).sum(1))]
         for b in (4, 8):
             gaps = [g for g in range(int(b * per) - 2, int(b * per) + 4) if 20 < g < len(Z) - 60]
-            out.append(max((float((Z[g:] * Z[:-g]).sum() / (np.sqrt((S[-1] - S[g]) * S[len(Z) - g]) + 1e-6)) for g in gaps), default=-1.0))
+            out.append(
+                    max((float((Z[g:] * Z[:-g]).sum() / (np.sqrt((S[-1] - S[g]) * S[len(Z) - g]) + 1e-6))
+                    for g in gaps),
+                    default=-1.0))
     return out
 
 
@@ -105,15 +110,21 @@ def traits(F):
     tot, cn = lv.mean(0).sum() + 1e-6, ch / (ch.sum(1, keepdims=True) + 1e-6)
     a = [60 * A.FPS / per, clear, best / top[0], lv[:, 0].mean() / tot, lv[:, 1].mean() / tot, lv[:, 3].mean() / tot,
          peaks(k, 0.35 * top[0]), peaks(mid, 0.35 * (top[1] + top[2])), peaks(fl[:, 3], 0.35 * top[3]),
-         np.log(s + 1e-4).std(), (s < 0.35 * np.percentile(s, 90)).mean(), hit.std() / (hit.mean() + 1e-6), between / (best + 1e-6),
+         np.log(s + 1e-4).std(), (s < 0.35 * np.percentile(s, 90)).mean(), hit.std() / (hit.mean() + 1e-6),
+             between / (best + 1e-6),
          cn.max(1).mean(), np.abs(np.diff(cn[::25], axis=0)).sum(1).mean(),
-         np.percentile(lv[:, 0], 20) / (np.percentile(lv[:, 0], 90) + 1e-3), (peak > 0.4 * top[0]).mean(), abs(m[0] + m[2] - m[1] - m[3]) / (m.sum() + 1e-6)]
+         np.percentile(lv[:, 0], 20) / (np.percentile(lv[:, 0], 90) + 1e-3), (peak > 0.4 * top[0]).mean(),
+             abs(m[0] + m[2] - m[1] - m[3]) / (m.sum() + 1e-6)]
     # ritmepatroon van een halve maat in zestienden, uitgelijnd op de sterkste kick
     q = per / 4
     c = np.clip(np.round(np.arange(0, int((n - 4) / q) // 8 * 8) * q).astype(int), 1, n - 3)
     best, V, first = -1.0, np.zeros((8, 4)), 0
     for o in range(int(np.ceil(q))):
-        v = (np.max([fl[c + o - 1], fl[np.minimum(c + o, n - 1)], fl[np.minimum(c + o + 1, n - 1)]], 0) / top).reshape(-1, 8, 4).mean(0)
+        v = (np.max([fl[c + o - 1], fl[np.minimum(c + o, n - 1)], fl[np.minimum(c + o + 1, n - 1)]],
+                0) / top).reshape(
+                -1,
+                8, 4).mean(
+                0)
         sums = [v[j::4, 0].sum() for j in range(4)]
         if max(sums) > best:
             best, V, first = max(sums), v, int(np.argmax(sums))
@@ -123,10 +134,13 @@ def traits(F):
     mix = np.r_[lv.T, r[None]] + 1e-6 * np.random.default_rng(0).random((5, n))
     slow = np.array([lv[i:i + 100].mean(0) for i in range(0, n - 99, 100)]).std(0)
     return np.nan_to_num(np.concatenate([a, V.ravel(), np.percentile(lv, [10, 50, 90], axis=0).ravel(), R[:3] - R[3],
-                                         np.corrcoef(mix)[np.triu_indices(5, 1)], slow, fl.mean(0) / top, (fl > 0.5 * top).mean(0), loops(F, per)])).astype(np.float64)
+                                         np.corrcoef(mix)[np.triu_indices(5, 1)], slow, fl.mean(0) / top,
+                                             (fl > 0.5 * top).mean(0), loops(F, per)])).astype(
+                                             np.float64)
 
 
-KINDS = ["hardcore", "hardstyle", "industrial techno", "techno", "drum & bass", "dubstep", "house", "pop", "party music", "calm music", "rock"]
+KINDS = ["hardcore", "hardstyle", "industrial techno", "techno", "drum & bass", "dubstep", "house", "pop",
+        "party music", "calm music", "rock"]
 _f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "genre.npz")
 M = {k: v.astype(np.float64) for k, v in np.load(_f).items()} if os.path.exists(_f) else None
 
@@ -183,7 +197,8 @@ def ceiling(vim, like):
     """Meer energie dan dit verdient een nummer niet dat nergens stampt: galmende gitaren of brede synths klinken vaak even vol als dansmuziek.
     Klinkt het duidelijk als een hard genre, dan geldt dat niet: een beat van drum & bass valt nu eenmaal nooit gelijk op de tel."""
     hard = float(np.clip((max(like[:6]) - 0.25) / 0.3, 0, 1)) if like is not None else 0.0
-    return 0.45 + 1.1 * vim + 0.6 * hard * min(1.0, vim / 0.12)          # zonder kick, noten of slagen is ook een donkere brom geen techno
+    # zonder kick, noten of slagen is ook een donkere brom geen techno
+    return 0.45 + 1.1 * vim + 0.6 * hard * min(1.0, vim / 0.12)
 
 
 def song(F, drive, *names, done=None, vim=1.0):
@@ -216,9 +231,14 @@ def remade(e, found, X, z, drops):
     return e, found + ["dance"] if found and w > 0.4 and named(*found)[0] < 0.6 else found
 
 
-BROAD = {norm(n) for n in ("rock", "pop", "electronic", "electronica", "dance", "alternative", "indie", "edm", "club", "party", "world", "soundtrack", "urban contemporary")}
-FAMILY = {norm(n) for n in ("techno", "house", "metal", "hip hop", "rap", "hip hop rap", "trance", "punk", "folk", "jazz", "r and b", "alternative rock", "indie rock", "pop rock")}
-VAGUE = {norm(n) for n in ("electronic", "electronica", "dance", "alternative", "soundtrack")}     # van ambient tot hardstyle: zegt niets over de energie
+BROAD = {norm(n)
+        for n in ("rock", "pop", "electronic", "electronica", "dance", "alternative", "indie", "edm", "club",
+        "party", "world", "soundtrack", "urban contemporary")}
+FAMILY = {norm(n)
+        for n in ("techno", "house", "metal", "hip hop", "rap", "hip hop rap", "trance", "punk", "folk", "jazz",
+        "r and b", "alternative rock", "indie rock", "pop rock")}
+# van ambient tot hardstyle: zegt niets over de energie
+VAGUE = {norm(n) for n in ("electronic", "electronica", "dance", "alternative", "soundtrack")}
 
 
 def exact(name):
@@ -251,7 +271,8 @@ def tagged(e, tags, most=0.3):
     return e, [n for n, _, _ in known]
 
 
-GUITARS = re.compile(r"\b(rock|rockabilly|metal|punk|grunge|emo|screamo|djent|post hardcore|metalcore|deathcore|mathcore|grindcore)\b")
+GUITARS = re.compile(
+        r"\b(rock|rockabilly|metal|punk|grunge|emo|screamo|djent|post hardcore|metalcore|deathcore|mathcore|grindcore)\b")
 
 
 def guitars(names):
@@ -270,8 +291,10 @@ def heat(e, vim=0.0, names=()):
     Buiten de dansmuziek telt vooral hoe levendig het nummer zelf is (`vim`): een stampend rocknummer krijgt veel meer dan een ballad
     uit hetzelfde genre. Het blijft altijd onder de grens waar er echt geflitst wordt."""
     x = float(np.clip((e - 0.6) / 0.22, 0, 1))       # dansbare pop ongeveer half
-    h = 0.12 * float(np.clip((e - 0.3) / 0.15, 0, 1)) + 0.88 * x * x * (3 - 2 * x)      # pop en rock houden een zachte puls
-    h = min(h, CLUB + (1 - CLUB) * float(np.clip((e - 0.81) / 0.08, 0, 1)))             # house en techno een trap lager; pas hardstyle en harder gaat voluit
+    # pop en rock houden een zachte puls
+    h = 0.12 * float(np.clip((e - 0.3) / 0.15, 0, 1)) + 0.88 * x * x * (3 - 2 * x)
+    # house en techno een trap lager; pas hardstyle en harder gaat voluit
+    h = min(h, CLUB + (1 - CLUB) * float(np.clip((e - 0.81) / 0.08, 0, 1)))
     h = max(h, 0.47 * vim * float(np.clip((e - 0.1) / 0.2, 0, 1)))
     return min(h, 0.48) if guitars(names) else h
 
@@ -295,8 +318,10 @@ def riff(F, hop=5):
     for i in at:
         q, h = r[i:i + 2 * A.FPS], hit[i:i + 2 * A.FPS].sum() / 2
         dip, peak = np.percentile(q, 15), np.percentile(q, 97)
-        v.append(np.clip((0.42 - dip / (peak + 1e-6)) / 0.15, 0, 1) * np.clip((h - 2.2) / 1.2, 0, 1) * np.clip((peak / loud - 0.45) / 0.2, 0, 1))
-    v = np.convolve(np.pad(v, 2, "edge"), np.ones(5) / 5, "valid")        # een loopje duurt even: losse uitschieters tellen niet
+        v.append(np.clip((0.42 - dip / (peak + 1e-6)) / 0.15, 0, 1) * np.clip((h - 2.2) / 1.2, 0, 1)
+                * np.clip((peak / loud - 0.45) / 0.2, 0, 1))
+    # een loopje duurt even: losse uitschieters tellen niet
+    v = np.convolve(np.pad(v, 2, "edge"), np.ones(5) / 5, "valid")
     return np.interp(np.arange(0, n, hop), at + A.FPS, v)
 
 
@@ -316,10 +341,12 @@ def power(F, drive):
     return A.smooth(x * (0.35 + 0.65 * np.clip((sharp[:n] - 0.24) / 0.14, 0, 1)), 25)
 
 
-DANCEABLE = re.compile(r"\b(disco|funk|dance|hi nrg|house|boogie|salsa|samba|merengue|reggaeton|motown|swing|soca|latin pop|eurodance)\b")
+DANCEABLE = re.compile(
+        r"\b(disco|funk|dance|hi nrg|house|boogie|salsa|samba|merengue|reggaeton|motown|swing|soca|latin pop|eurodance)\b")
 
 
-INWARD = re.compile(r"\b(dark pop|alternative pop|alt pop|art pop|bedroom pop|dream pop|chamber pop|indie|ballad|singer songwriter|trip hop|downtempo|chill|ambient|neo soul|quiet storm|soundtrack)\b")
+INWARD = re.compile(
+        r"\b(dark pop|alternative pop|alt pop|art pop|bedroom pop|dream pop|chamber pop|indie|ballad|singer songwriter|trip hop|downtempo|chill|ambient|neo soul|quiet storm|soundtrack)\b")
 
 
 def groovy(names, groove):
@@ -334,7 +361,9 @@ def groovy(names, groove):
 def edge(names):
     """Stevige gitaarmuziek (hard rock, punk, grunge, metal), 0..1. Die is op klank nog moeilijk van zachte rock te onderscheiden, dus hier
     telt de naam; hoeveel de lampen er echt mee doen, hangt af van de kracht die op dat moment te horen is."""
-    v = [named(n)[0] for n in names if named(n) and GUITAR.search(norm(n)) and not re.search(r"rap|hip hop|drill|trap", norm(n))]
+    v = [named(n)[0]
+            for n in names if named(n) and GUITAR.search(norm(n))
+            and not re.search(r"rap|hip hop|drill|trap", norm(n))]
     return float(np.clip((max(v) - 0.5) / 0.2, 0, 1)) if v else 0.0
 
 
@@ -358,16 +387,22 @@ def nature(x, P, F=None):
         return 0.0, 0.4, 0.0
     even = np.clip((0.75 - x[11]) / 0.42, 0, 1) * np.clip((x[2] - 0.6) / 0.26, 0, 1)
     busy = float(np.clip((x[7] - 3.0) / 3.0, 0, 1))
-    full = 0.2 + 0.8 * min(1.0, busy / 0.28)              # een vaste maar spaarzame puls nodigt minder uit om te dansen
+    # een vaste maar spaarzame puls nodigt minder uit om te dansen
+    full = 0.2 + 0.8 * min(1.0, busy / 0.28)
     m = np.median(P)
-    tight = np.clip((0.26 - x[11]) / 0.09, 0, 1) * np.clip((m - 0.3) / 0.15, 0, 1)      # een echt strakke kick volstaat: oudere disco is zachter en opener gemixt
+    # een echt strakke kick volstaat: oudere disco is zachter en opener gemixt
+    tight = np.clip((0.26 - x[11]) / 0.09, 0, 1) * np.clip((m - 0.3) / 0.15, 0, 1)
     groove = float(even * max(full * np.clip((m - 0.42) / 0.36, 0, 1), 0.9 * tight))
     slam = 0.5
     if F is not None and len(F):
-        f = np.asarray(F)[:, 5:9]          # harde losse slagen, of een dichte muur van klank zoals in garagerock: allebei energie
-        slam = float(max(np.clip((np.percentile(f, 95, axis=0).sum() - 1.0) / 0.7, 0, 1), np.clip((np.median(f.sum(1)) - 0.17) / 0.1, 0, 1)))
-    vim = 0.33 * even * max(0.3 + 0.7 * busy, 0.9 * tight) + 0.24 * np.clip((m - 0.4) / 0.45, 0, 1) + 0.15 * busy + 0.28 * slam
-    return max(groove, float(even * np.clip((vim - 0.45) / 0.25, 0, 1))), busy, float(vim)      # een vaste kick in een stampend nummer moet je zien
+        # harde losse slagen, of een dichte muur van klank zoals in garagerock: allebei energie
+        f = np.asarray(F)[:, 5:9]
+        slam = float(max(np.clip((np.percentile(f, 95, axis=0).sum() - 1.0) / 0.7, 0, 1),
+                np.clip((np.median(f.sum(1)) - 0.17) / 0.1, 0, 1)))
+    vim = (0.33 * even * max(0.3 + 0.7 * busy, 0.9 * tight) + 0.24 * np.clip((m - 0.4) / 0.45, 0, 1) + 0.15 * busy
+            + 0.28 * slam)
+    # een vaste kick in een stampend nummer moet je zien
+    return max(groove, float(even * np.clip((vim - 0.45) / 0.25, 0, 1))), busy, float(vim)
 
 
 def course(P, now=None):
@@ -402,8 +437,11 @@ def brief(F):
         x = k[:, b]
         ac = [(x[g:] * x[:-g]).sum() / ((x * x).sum() + 1e-6) for g in range(14, 38)]
         au += [max(ac), float(np.argmax(ac)) / 24]
-    return np.nan_to_num(np.concatenate([q.ravel(), f.ravel(), (lv / tot[:, None]).mean(0), C, pk, [cn.max(1).mean(), np.abs(cn[10:] - cn[:-10]).sum(1).mean(),
-                                         R[0] - R[2], R[1] - R[2], tot.std() / tot.mean()], au, lv.std(0)])).astype(np.float64)
+    return np.nan_to_num(
+            np.concatenate([q.ravel(), f.ravel(), (lv / tot[:, None]).mean(0), C, pk,
+            [cn.max(1).mean(), np.abs(cn[10:] - cn[:-10]).sum(1).mean(),
+                                         R[0] - R[2], R[1] - R[2], tot.std() / tot.mean()], au, lv.std(0)])).astype(
+                                             np.float64)
 
 
 def quick(F):
@@ -420,7 +458,8 @@ def quick(F):
 
 def presence(f):
     """0..1: zit er al echt volume of een echte slag in? Zachte synthtonen klinken voor het snelle oordeel soms als dansmuziek."""
-    return float(np.clip(max((f[:, 0].mean() - 0.03) / 0.06, (np.percentile(f[:, 5:9].max(1), 95) - 0.45) / 0.3), 0, 1))
+    return float(np.clip(max((f[:, 0].mean() - 0.03) / 0.06, (np.percentile(f[:, 5:9].max(1), 95) - 0.45) / 0.3), 0,
+            1))
 
 
 class Ear:
@@ -443,14 +482,16 @@ class Ear:
         """Het laatste stuk van dit nummer erbij, hoe vaak je dit ook roept. Oude stukken tellen na een minuut nog half."""
         F, born, count = lv.F, lv.born, lv.count
         if born != self.born:
-            self.e = min(self.e, 0.8)           # het vorige nummer zegt niet dat dit ook hard is: begin hoogstens als gewone clubmuziek
+            # het vorige nummer zegt niet dat dit ook hard is: begin hoogstens als gewone clubmuziek
+            self.e = min(self.e, 0.8)
             self.votes, self.past, self.lift, self.at, self.hot, self.voted = [0.0, 0.0], [], 0.0, born, 0, count
             self.mean, self.nature = None, (0.0, 0.4, 0.0)
             self.born, self.n, self.sum, self.like, self.what = born, 0.03, 0.03 * self.e, None, ""
         k = min(WIN, count - born, len(F))
         new, self.voted = count - self.voted, count
         self.hot = self.hot + new if lv.drive >= 0.5 else 0
-        if k >= 50 and self.n < 2.0 and F[-50:, 0].max() > 0.02:        # genoeg preciezer bewijs? Dan is dit niet meer nodig
+        # genoeg preciezer bewijs? Dan is dit niet meer nodig
+        if k >= 50 and self.n < 2.0 and F[-50:, 0].max() > 0.02:
             f = F[-int(np.clip(self.hot + 15, 50, min(k, 150))):]
             w = new / 25 * (min(1.0, self.hot / 25) if self.hot else 0.04 * presence(f))
             self.votes = [0.98 * self.votes[0] + w, 0.98 * self.votes[1] + w * quick(f)]
@@ -463,7 +504,8 @@ class Ear:
         f = F[-k:].copy()
         self.riff = float(riff(f)[-12])
         d = float(A.drive_curve(f).mean())
-        w = (0.015 + d ** 3) * 0.2               # een kale intro klinkt al snel als harde muziek: pas echte slagen tellen zwaar
+        # een kale intro klinkt al snel als harde muziek: pas echte slagen tellen zwaar
+        w = (0.015 + d ** 3) * 0.2
         self.past = (self.past + [float(power(f, A.drive_curve(f))[-30:].mean())])[-160:]
         if len(self.past) >= 14:            # na een twintigtal seconden is er genoeg om mee te vergelijken
             self.lift = float(course(self.past, self.past[-1])) * min(1.0, len(self.past) / 30)
@@ -471,10 +513,13 @@ class Ear:
         self.n, self.sum = self.n * 0.983 + w, self.sum * 0.983 + w * float(sound(x)[0])
         self.like = w * kinds(x)[0] + (0 if self.like is None else 0.983 * self.like)
         self.mean = w * x if self.mean is None else 0.983 * self.mean + w * x
-        a, b, v = nature(self.mean / (self.n - 0.03 * 0.983 ** len(self.past)), self.past, F[-min(count - born, len(F)):])
-        self.nature = (a * min(1.0, len(self.past) / 8), b, v * min(1.0, len(self.past) / 6))          # het karakter wordt duidelijker naarmate er meer gehoord is
+        a, b, v = nature(self.mean / (self.n - 0.03 * 0.983 ** len(self.past)), self.past,
+                F[-min(count - born, len(F)):])
+        # het karakter wordt duidelijker naarmate er meer gehoord is
+        self.nature = (a * min(1.0, len(self.past) / 8), b, v * min(1.0, len(self.past) / 6))
         self.e = self.sum / self.n
-        if len(self.past) >= 6 and lv.seen < 40:            # nog geen hard stuk gehoord: dan telt hoe weinig er stampt
+        # nog geen hard stuk gehoord: dan telt hoe weinig er stampt
+        if len(self.past) >= 6 and lv.seen < 40:
             self.e = min(self.e, ceiling(v, self.like / max(self.n, 1e-6)))
         self.what = label(self.like / max(self.n, 1e-6), self.e)
         return self.guess()

@@ -21,9 +21,13 @@ def speel(delen, n=6, heat=0.95, bpm=128, song="a", art=HOES, sh=None, t0=100.0,
     for naam, tellen in delen:
         while x < start + tellen:
             t, hard = t0 + x * 60 / bpm, naam in ("groove", "drop")
-            c = Cue(t=t, song=song, club=1.0, section=naam, beat=beat0 + int(x), phase=x % 1, bpm=bpm, heat=heat, drive=0.9 if hard else 0.1, level=0.9 if hard else 0.3,
-                    since_kick=(x % 1) * 60 / bpm if hard else 5.0, since_drop=(x - start) * 60 / bpm if naam == "drop" else 99.0, pulse=hard, power=0.9 if hard else 0.3,
-                    progress=(x - start) / tellen if naam == "build" else 0.0, to_drop=(start + tellen - x) * 60 / bpm if naam == "build" else None)
+            c = Cue(t=t, song=song, club=1.0, section=naam, beat=beat0 + int(x), phase=x % 1, bpm=bpm, heat=heat,
+                    drive=0.9 if hard else 0.1, level=0.9 if hard else 0.3,
+                    since_kick=(x % 1) * 60 / bpm if hard else 5.0,
+                        since_drop=(x - start) * 60 / bpm if naam == "drop" else 99.0, pulse=hard,
+                        power=0.9 if hard else 0.3,
+                    progress=(x - start) / tellen if naam == "build" else 0.0,
+                        to_drop=(start + tellen - x) * 60 / bpm if naam == "build" else None)
             out.append(sh.render(c, n, S, art).copy())
             wat.append((naam, x - start))
             x += dt * bpm / 60
@@ -54,7 +58,8 @@ class Kleur(unittest.TestCase):
 
     def test_nieuw_nummer_nieuwe_kleur_zonder_sprong(self):
         out, wat, sh = speel([("break", 32)])
-        na, _, _ = speel([("break", 64)], song="b", art=[(1.0, 0.1, 0.1), (1.0, 0.5, 0.1)], sh=sh, t0=100 + 32 * 60 / 128, beat0=32)
+        na, _, _ = speel([("break", 64)], song="b", art=[(1.0, 0.1, 0.1), (1.0, 0.5, 0.1)], sh=sh,
+                t0=100 + 32 * 60 / 128, beat0=32)
         self.assertLess(np.abs(np.diff(np.concatenate([out, na]).max(2), axis=0)).max(), 0.15)
         h = tinten(na[-400:])
         self.assertTrue(((h < 0.12) | (h > 0.88)).all())
@@ -122,7 +127,8 @@ class Beeld(unittest.TestCase):
         """Houdt de muziek de adem in voor de drop, dan gaat alles uit, ook in deze stijl."""
         S, sh = dict(app.DEFAULTS, running=True, lighting="festival"), Show(3)
         for i in range(500):
-            c = Cue(t=i / 50, club=1.0, section="build", beat=int(i / 25), phase=i / 25 % 1, heat=0.95, progress=min(1.0, i / 450), dark=i > 450)
+            c = Cue(t=i / 50, club=1.0, section="build", beat=int(i / 25), phase=i / 25 % 1, heat=0.95,
+                    progress=min(1.0, i / 450), dark=i > 450)
             o = sh.render(c, 6, S, HOES)
         self.assertLess(o.max(), 0.02)
 

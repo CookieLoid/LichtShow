@@ -47,17 +47,21 @@ class Grenzen(unittest.TestCase):
 
     def binnen(self, o, stand, dt=0.02):
         lamp, kamer = focus_pace(stand)
-        self.assertLessEqual(np.abs(np.diff(o, axis=0)).max(), lamp * dt + 1e-9)                       # elke lamp, elke kleur
+        # elke lamp, elke kleur
+        self.assertLessEqual(np.abs(np.diff(o, axis=0)).max(), lamp * dt + 1e-9)
         self.assertLessEqual(np.abs(np.diff(helder(o).mean(1))).max(), kamer * dt + 1e-9)              # de hele kamer
 
     def test_elke_stand(self):
-        self.assertGreater((np.diff(helder(self.speel(focus=False, van=40, tot=55)[0]), axis=0) > 0.3).sum(), 20, "zonder Focus flitst dit nummer wel")
+        self.assertGreater((np.diff(helder(self.speel(focus=False, van=40, tot=55)[0]), axis=0) > 0.3).sum(), 20,
+                "zonder Focus flitst dit nummer wel")
         beweging = []
         for stand in (0.0, *MODES.values()):
-            o, delen = self.speel(van=36, tot=62, intensity=stand, genre=0.0, energy=1.0, strobe=True, lasers=True, white=1.0, drops=2.0, builds=2.0, beat=2.0, flow=2.0, strobe_level=1.0)
+            o, delen = self.speel(van=36, tot=62, intensity=stand, genre=0.0, energy=1.0, strobe=True, lasers=True,
+                    white=1.0, drops=2.0, builds=2.0, beat=2.0, flow=2.0, strobe_level=1.0)
             self.binnen(o, stand)
             u = helder(o)[250:]
-            for k in (5, 12, 25):                             # een sprong van een kwart binnen een halve seconde bestaat niet
+            # een sprong van een kwart binnen een halve seconde bestaat niet
+            for k in (5, 12, 25):
                 self.assertLess(np.abs(u[k:] - u[:-k]).max(), 0.25)
             self.assertGreater(u.min(), 0.12, "geen enkele lamp wordt zwart, ook niet in de opbouw")
             self.assertLess(u.max(), 0.9, "nooit de volle felheid")
@@ -81,7 +85,8 @@ class Grenzen(unittest.TestCase):
     def test_fijnregeling_telt_niet_mee(self):
         """Wat onder Look fijn is afgesteld, staat op slot in Focus en verandert daar dus niets."""
         a, _ = self.speel(van=30, tot=45)
-        b, _ = self.speel(van=30, tot=45, beat=2.0, flow=2.0, voice=2.0, contrast=2.0, builds=2.0, drops=2.0, genre=0.0, softness=0.0, white=1.0)
+        b, _ = self.speel(van=30, tot=45, beat=2.0, flow=2.0, voice=2.0, contrast=2.0, builds=2.0, drops=2.0,
+                genre=0.0, softness=0.0, white=1.0)
         self.assertTrue(np.array_equal(a, b))
 
     def test_overgangen(self):
@@ -153,7 +158,8 @@ class Instellingen(unittest.TestCase):
         self.c = core(self.d.name)
 
     def test_alles_komt_terug(self):
-        self.zet(intensity=1.3, energy=0.9, palette="custom", custom=["#112233"], bright=[0.2, 0.8], strobe=True, lasers=True, running=True, stage=dict(crowd=False))
+        self.zet(intensity=1.3, energy=0.9, palette="custom", custom=["#112233"], bright=[0.2, 0.8], strobe=True,
+                lasers=True, running=True, stage=dict(crowd=False))
         voor = json.loads(json.dumps(self.c.s))
         self.zet(focus=True)
         s = self.c.s
@@ -183,10 +189,13 @@ class Instellingen(unittest.TestCase):
         self.assertTrue(c.holds)
         self.zet(focus=True)
         self.assertFalse(c.holds, "een ingedrukte knop laat los")
-        for m in (dict(cmd="set", values=dict(strobe=True, lasers=True, stage=dict(crowd=False))), dict(cmd="preset", name="Party"), dict(cmd="preset_nr", nr=1), dict(cmd="defaults"),
-                  dict(cmd="hold", kind="white"), dict(cmd="hold", kind="color"), dict(cmd="toggle"), dict(cmd="toggle"), dict(cmd="panic"), dict(cmd="set", values=dict(running=True))):
+        for m in (dict(cmd="set", values=dict(strobe=True, lasers=True, stage=dict(crowd=False))),
+                dict(cmd="preset", name="Party"), dict(cmd="preset_nr", nr=1), dict(cmd="defaults"),
+                  dict(cmd="hold", kind="white"), dict(cmd="hold", kind="color"), dict(cmd="toggle"),
+                      dict(cmd="toggle"), dict(cmd="panic"), dict(cmd="set", values=dict(running=True))):
             c.command(m, "gsm")
-            self.assertEqual((c.s["focus"], c.s["strobe"], c.s["lasers"], c.s["stage"]), (True, False, False, app.STAGE), m)
+            self.assertEqual((c.s["focus"], c.s["strobe"], c.s["lasers"], c.s["stage"]),
+                    (True, False, False, app.STAGE), m)
             self.assertFalse(c.holds, m)
         app.Demo.load()
         d, u = app.Demo(), []
@@ -244,7 +253,8 @@ class Instellingen(unittest.TestCase):
             self.assertEqual(set(s), set(app.DEFAULTS))
         self.assertEqual(app.clean(dict(focus="ja", stage=[1])), {})
         self.assertEqual(app.clean(dict(focus=1, stage=dict(crowd=1, motion=[]))), {})
-        self.assertEqual(app.clean(dict(stage=dict(crowd=False, motion="still"))), dict(stage=dict(crowd=False, motion="still")))
+        self.assertEqual(app.clean(dict(stage=dict(crowd=False, motion="still"))),
+                dict(stage=dict(crowd=False, motion="still")))
 
     def test_podium_deels_aanpassen(self):
         self.zet(stage=dict(crowd=False))
@@ -267,7 +277,8 @@ class Kopie(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((k["focus"], k["intensity"], k["strobe"]), (True, 1.3, True))
             k["intensity"] = 0.7
             r = await web.post("/api/backup", json=dict(app="licht-show", settings=k), headers=ik)
-            self.assertEqual((r.status, c.s["focus"], c.s["intensity"], c.s["strobe"]), (200, True, MODES["calm"], False))
+            self.assertEqual((r.status, c.s["focus"], c.s["intensity"], c.s["strobe"]),
+                    (200, True, MODES["calm"], False))
             c.command(dict(cmd="set", values=dict(focus=False)), "ik")
             self.assertEqual((c.s["intensity"], c.s["strobe"]), (0.7, True))
             await web.close()

@@ -16,8 +16,11 @@ SHOP = "https://itunes.apple.com/search"
 
 def clean(title):
     """Titel zonder toevoegingen zoals (Deluxe Edition) of - Remastered 2011."""
-    t = re.sub(r"\s*[\(\[][^\)\]]*(edition|deluxe|remaster|version|expanded|bonus|anniversary|feat|with|original)[^\)\]]*[\)\]]", "", title or "", flags=re.I)
-    return re.sub(r"\s+-\s+.*(remaster|version|edit|mono|stereo|single|ep).*$", "", t, flags=re.I).strip() or (title or "")
+    t = re.sub(
+            r"\s*[\(\[][^\)\]]*(edition|deluxe|remaster|version|expanded|bonus|anniversary|feat|with|original)[^\)\]]*[\)\]]",
+            "", title or "", flags=re.I)
+    return (re.sub(r"\s+-\s+.*(remaster|version|edit|mono|stereo|single|ep).*$", "", t, flags=re.I).strip()
+            or (title or ""))
 
 
 class Names:
@@ -35,8 +38,12 @@ class Names:
         voor zijn, het snelle antwoord van de winkel alleen zolang de rest weinig zegt. `heard` is de energie die de app zelf hoort: een
         artiest maakt soms iets heel anders, dus wat niet bij de klank past telt niet mee."""
         a, out, said = genre.norm(artist or ""), {}, 0
-        for key, most in ((a, 1.0), (a + "|" + genre.norm(clean(album)), 1.5), (a + "||" + genre.norm(clean(title)), 0.0)):
-            tags = [(n, c) for n, c in self.tags.get(key, []) if genre.named(n) and (heard is None or "||" in key or genre.fits(n, heard))] if a else []
+        for key, most in ((a, 1.0), (a + "|" + genre.norm(clean(album)), 1.5),
+                (a + "||" + genre.norm(clean(title)), 0.0)):
+            tags = ([(n, c)
+                    for n, c in self.tags.get(key, []) if genre.named(n)
+                    and (heard is None or "||" in key or genre.fits(n, heard))]
+                    if a else [])
             votes = sum(c for _, c in tags)
             if not votes:
                 continue
@@ -77,7 +84,8 @@ class Names:
         """Het genre dat de winkel aan dit nummer geeft; artiest en titel moeten kloppen."""
         a, t = genre.norm(artist), genre.norm(clean(title))
         for x in d.get("results") or []:
-            if a in genre.norm(x.get("artistName", "")) and genre.norm(clean(x.get("trackName", ""))) == t and x.get("primaryGenreName"):
+            if (a in genre.norm(x.get("artistName", "")) and genre.norm(clean(x.get("trackName", ""))) == t
+                    and x.get("primaryGenreName")):
                 return [(q.strip()[:40], 1) for q in str(x["primaryGenreName"]).split("/") if q.strip()]
         return []
 
@@ -86,12 +94,17 @@ class Names:
         a, say = genre.norm(artist), lambda s: '"' + s.replace("\\", " ").replace('"', " ") + '"'
         if not a:
             return
-        jobs = [(a, URL + "artist", dict(query="artist:" + say(artist), limit="3", fmt="json"), lambda d: self.pick(artist, d))]
+        jobs = [(a, URL + "artist", dict(query="artist:" + say(artist), limit="3", fmt="json"),
+                lambda d: self.pick(artist, d))]
         if album:
-            jobs.append((a + "|" + genre.norm(clean(album)), URL + "release-group", dict(query=f"releasegroup:{say(clean(album))} AND artist:{say(artist)}", limit="8", fmt="json"),
+            jobs.append((a + "|" + genre.norm(clean(album)), URL + "release-group",
+                    dict(query=f"releasegroup:{say(clean(album))} AND artist:{say(artist)}", limit="8", fmt="json"),
                          lambda d: self.pick_album(artist, album, d)))
         if title:
-            jobs.insert(0, (a + "||" + genre.norm(clean(title)), SHOP, dict(term=artist + " " + clean(title), entity="song", limit="8"), lambda d: self.pick_song(artist, title, d)))
+            jobs.insert(0,
+                    (a + "||" + genre.norm(clean(title)), SHOP,
+                    dict(term=artist + " " + clean(title), entity="song", limit="8"),
+                    lambda d: self.pick_song(artist, title, d)))
         job = next((j for j in jobs if j[0] not in self.tags and now >= self.wait.get(j[0], (0, 0))[0]), None)
         if not job:
             return

@@ -102,7 +102,8 @@ def tempo(F, near=None):
         w.append(prior * (0.02 + max(float(s.max()) / 3, 0) ** 2))
     ac = sum(q * a for q, (_, a) in zip(w, acs)) / sum(w)
     at = lambda l: np.interp(l, np.arange(n), ac)
-    score = (at(lags) + 0.6 * at(2 * lags) + 0.6 * at(4 * lags)) * np.exp(-0.5 * (np.log2(3000 / lags / 132) / 0.7) ** 2)
+    score = ((at(lags) + 0.6 * at(2 * lags) + 0.6 * at(4 * lags))
+            * np.exp(-0.5 * (np.log2(3000 / lags / 132) / 0.7) ** 2))
     if near:
         score = score + 0.15 * np.abs(score).max() * (np.abs(lags / near - 1) < 0.03)
     p = float(lags[score.argmax()])
@@ -119,7 +120,9 @@ def tempo(F, near=None):
     return p, clar, slow
 
 
-HEAVY = 0.7     # zo energiek (0..1, op gehoor) klinkt muziek die echt boven 185 bpm zit; pop met een kick op elke achtste blijft eronder
+# zo energiek (0..1, op gehoor) klinkt muziek die echt boven 185 bpm zit; pop met een kick op elke achtste blijft
+# eronder
+HEAVY = 0.7
 FAST = 115      # tot zover (bpm) kan het gevonden tempo de helft van het echte zijn
 
 
@@ -137,7 +140,8 @@ def twice(F, p):
         if a[0] < 1e-7 * n:
             return 0.0
         a = a / a[0] * n / np.maximum(n - np.arange(n), n // 4)
-        half, full = (float(np.interp(p * np.array(q), np.arange(n), a).mean()) for q in ((0.5, 1.5, 2.5, 3.5), (1, 2, 3, 4)))
+        half, full = (float(np.interp(p * np.array(q), np.arange(n), a).mean())
+                for q in ((0.5, 1.5, 2.5, 3.5), (1, 2, 3, 4)))
         out += [half / max(full, 0.05) / share, half / least]
     return float(max(0.0, min(out)))
 
@@ -196,7 +200,9 @@ def lines(F):
     """Aanslagen en volume per band, elk tegenover dit stuk zelf."""
     fl = np.maximum(F[:, 5:9] - np.median(F[:, 5:9], 0), 0)
     lv = F[:, 1:5]
-    return np.concatenate([np.minimum(fl / (np.percentile(fl, 97, axis=0) + 0.05), 1.3), (lv - lv.mean(0)) / (lv.std(0) + 0.05)], 1)
+    return np.concatenate([np.minimum(fl / (np.percentile(fl, 97, axis=0) + 0.05), 1.3),
+            (lv - lv.mean(0)) / (lv.std(0) + 0.05)],
+            1)
 
 
 def vote(F, last, p):
@@ -213,7 +219,9 @@ def vote(F, last, p):
     P = ((X[i] * (1 - a) + X[i + 1] * a) * w).sum(0) / (w.sum(0) + 1e-6)
     P = (P - PHASE["mu"]) / PHASE["sd"]
     on = P[:, :4].sum(1, keepdims=True)
-    Q = np.concatenate([P, np.minimum(P[:, :1], 2) * np.minimum(P[:, 1:2], 2), np.minimum(P[:, 2:3], 2) * np.minimum(P[:, :1], 2), 0.5 * (on - np.roll(on, BINS // 2, 0))], 1)
+    Q = np.concatenate([P, np.minimum(P[:, :1], 2) * np.minimum(P[:, 1:2], 2),
+            np.minimum(P[:, 2:3], 2) * np.minimum(P[:, :1], 2), 0.5 * (on - np.roll(on, BINS // 2, 0))],
+            1)
     z = np.array([(np.roll(Q, -q, 0) * PHASE["W"]).sum() for q in range(BINS)])
     return z - z.max()
 
@@ -426,7 +434,9 @@ def roll_drops(F, p, drops):
             continue
         # precies moment: de eerste zware slag waarna de bas voluit blijft
         full = 0.8 * F[d + bar // 2:d + 2 * bar, 1].mean()
-        w = [q for q in range(max(0, d - bar // 2), d + bar) if F[q:q + 2, 5].max() > 0.3 and F[q:q + bar // 2, 1].mean() > full]
+        w = [q
+                for q in range(max(0, d - bar // 2), d + bar) if F[q:q + 2, 5].max() > 0.3
+                and F[q:q + bar // 2, 1].mean() > full]
         out.append((w[0] if w else d) / FPS)
     return out
 
@@ -438,7 +448,8 @@ def hard_starts(F, p, drops):
     on, out = x >= 0.5, []
     vol, kick = smooth(F[:, 0], FPS), np.percentile(F[:, 5], 95)
     for i in range(1, len(on)):
-        if not on[i] or on[i - 1] or on[max(0, i - int(160 * per)):i].mean() > 0.12 or on[i:i + int(160 * per)].mean() < 0.9:
+        if (not on[i] or on[i - 1] or on[max(0, i - int(160 * per)):i].mean() > 0.12
+                or on[i:i + int(160 * per)].mean() < 0.9):
             continue
         if i < 160 * per or i + 160 * per > len(on) or any(abs(i / 10 - d) < 16 * per for d in drops):
             continue
@@ -462,7 +473,8 @@ def first_power(F, on, per):
     mean = lambda i, j: (c[:, j] - c[:, i]) / (j - i)
     out, best, low = [], None, 0.02 * max(float(np.percentile(F[:, 0], 95)), 1e-6)
     for i in range(int(64 * beat), n - int(96 * beat)):
-        after, now, was = mean(i + 10, i + int(64 * beat)), mean(i + 5, i + int(8 * beat)), mean(i - int(8 * beat), i - 5)
+        after, now, was = mean(i + 10, i + int(64 * beat)), mean(i + 5, i + int(8 * beat)), mean(i - int(8 * beat),
+                i - 5)
         old = slice(max(0, i - int(160 * beat)), i - int(2 * beat))
         ok = after[2] > 0.85 and now[0] > 1.35 * was[0] and now[1] > 1.35 * was[1] \
             and np.percentile(v[old], 90) < 0.82 * after[0] and np.percentile(b[old], 90) < 0.87 * after[1]
@@ -579,7 +591,8 @@ def middle(F, k0=None, half=50, refs=None):
         vol = (c[b] - c[a]) / max(b - a, 1) / ref
         bas = np.percentile(w[:, 1], 88) / bref if vol > 0.5 else 0.0
         if bas > 0.45:
-            out[i] = np.clip((bas - 0.45) / 0.1, 0, 1) * np.clip((vol - 0.52) / 0.1, 0, 1) * np.clip((float(punch(w[:, 5:9], vol)) - 0.12) / 0.1, 0, 1)
+            out[i] = (np.clip((bas - 0.45) / 0.1, 0, 1) * np.clip((vol - 0.52) / 0.1, 0, 1)
+                    * np.clip((float(punch(w[:, 5:9], vol)) - 0.12) / 0.1, 0, 1))
     return out
 
 
@@ -602,7 +615,8 @@ def tension_parts(F):
     """Wat spanning maakt, per 0,1 s en tegenover de rest van het nummer: volume, aantal aanslagen en hoge tonen."""
     F = np.asarray(F, np.float32)
     on = F[:, 6:9] / (np.percentile(F[:, 6:9], 97, axis=0) + 0.05)
-    x = np.stack([smooth(F[:, 0], FPS), smooth(np.minimum(on, 1).sum(1), 2 * FPS), smooth(F[:, 3] + F[:, 4], FPS)], 1)[::5]
+    x = np.stack([smooth(F[:, 0], FPS), smooth(np.minimum(on, 1).sum(1), 2 * FPS), smooth(F[:, 3] + F[:, 4], FPS)],
+            1)[::5]
     lo, hi = np.percentile(x, 8, axis=0), np.percentile(x, 92, axis=0)
     return np.clip((x - lo) / (hi - lo + 1e-6), 0, 1) @ np.array([0.3, 0.4, 0.3])
 
@@ -638,7 +652,8 @@ def real_build(raw, rate, d, e, best, per):
     slagen, of blijft klimmen zonder terug te zakken."""
     bar = max(3, int(4 * per * 10))
     line = smooth(raw, bar)
-    # hoe lang druk zijn alleen al een opbouw mag heten, in tellen: geleidelijk, zodat een klein verschil in geluid (je eigen
+    # hoe lang druk zijn alleen al een opbouw mag heten, in tellen: geleidelijk, zodat een klein verschil in geluid
+    # (je eigen
     # bestand of Spotify) nooit het verschil maakt tussen drie en dertig seconden flitsen
     busy = float(rate[max(0, int((d - 32 * per) * 10)):max(e, 2)].mean())
     most = 4 * round(2 * 16 ** float(np.clip((busy - DENSE) / 2.5, 0, 1)))
@@ -735,7 +750,8 @@ def edges(F, drive, per):
             w = slice(max(0, k - 50), k)
             if lvl < 0.25 or k < 60:
                 continue
-            last = np.flatnonzero((b[w] >= 0.6 * lvl) | (hit[w] >= 0.6 * h) & (b[w] >= 0.4 * lvl))   # een stem zonder bas is geen slag
+            # een stem zonder bas is geen slag
+            last = np.flatnonzero((b[w] >= 0.6 * lvl) | (hit[w] >= 0.6 * h) & (b[w] >= 0.4 * lvl))
             e = (w.start + (last[-1] if len(last) else 0)) // 5 + 1
             out[min(e, i):i] = np.minimum(out[min(e, i):i], 0.3)
         else:                                         # rustig -> hard: pas vanaf de eerste zware slag
@@ -746,16 +762,20 @@ def edges(F, drive, per):
             w = slice(k, k + 50)
             if lvl < 0.25:
                 continue
-            first = np.flatnonzero((b[w] >= 0.6 * lvl) & (hit[max(0, w.start):w.stop] >= 0.3 * h) | (hit[w] >= 0.6 * h))
+            first = np.flatnonzero(
+                    (b[w] >= 0.6 * lvl) & (hit[max(0, w.start):w.stop] >= 0.3 * h) | (hit[w] >= 0.6 * h))
             e = i + (first[0] // 5 if len(first) else 0)
             out[i:e] = np.minimum(out[i:e], 0.3)
     on, i = out >= 0.5, 0
-    while i < n:                                      # een eiland met slagen over hoogstens twee tellen, en rust ervoor en lang erna
+    # een eiland met slagen over hoogstens twee tellen, en rust ervoor en lang erna
+    while i < n:
         j = i
         while j < n and on[j] == on[i]:
             j += 1
-        if on[i] and i > 0 and (j - i) / 10 < 2.2 * per + 1.3 and not on[max(0, i - int(20 * per)):i].any() and not on[j:j + int(80 * per)].any():
-            s = b[5 * i:5 * j]                        # de meting smeert een klap uit over ruim een seconde: tel de slagen zelf
+        if (on[i] and i > 0 and (j - i) / 10 < 2.2 * per + 1.3 and not on[max(0, i - int(20 * per)):i].any()
+                and not on[j:j + int(80 * per)].any()):
+            # de meting smeert een klap uit over ruim een seconde: tel de slagen zelf
+            s = b[5 * i:5 * j]
             s = np.flatnonzero(s >= 0.6 * s.max())
             if len(s) == 0 or (s[-1] - s[0]) / 50 < 2.2 * per:
                 out[i:j] = np.minimum(out[i:j], 0.3)
@@ -789,8 +809,10 @@ def run_ups(F, a, drive, builds):
     for (s, d), first in zip(builds, a["flash"]):
         k = e = max(0, min(int(d * 10), len(b)) - 3)
         gap = 0
-        while k > prev * 10 and gap < 40 * per:     # een losse bastoon van minder dan een maat onderbreekt de aanloop niet
-            gap = 0 if b[k] < 0.4 or b[k] < 0.7 and drive[min(k, len(drive) - 1)] < 0.4 else gap + 1      # wat bas zonder beat eronder is ook aanloop
+        # een losse bastoon van minder dan een maat onderbreekt de aanloop niet
+        while k > prev * 10 and gap < 40 * per:
+            # wat bas zonder beat eronder is ook aanloop
+            gap = 0 if b[k] < 0.4 or b[k] < 0.7 and drive[min(k, len(drive) - 1)] < 0.4 else gap + 1
             e = k if gap == 0 else e
             k -= 1
         beats = 4 * int(min(32, (d - e / 10) / per + 1) // 4)
@@ -907,7 +929,8 @@ def flow(F, a, drive):
         if push and push[0] > best:
             best, first = push[0], min(first, push[1])
         b = max(0.0, d - best * per)
-        trap = steps.plan(ladder, a["beats"], d, prev, drive)      # versnellen de slagen naar de drop toe, dan is dat de opbouw, ook als de bas gewoon doorloopt
+        # versnellen de slagen naar de drop toe, dan is dat de opbouw, ook als de bas gewoon doorloopt
+        trap = steps.plan(ladder, a["beats"], d, prev, drive)
         if trap:
             first, b = min(first, trap[0]), min(b, trap[1])
         a["flash"].append(float(max(first, b)))
@@ -932,7 +955,8 @@ def flow(F, a, drive):
     a["run"] = run_ups(F, a, drive, builds)
     a["boom"] = booms(F, drive, per)
     # de grote boog van het nummer: intro bouwt op, na een drop zakt het wat, de outro dooft uit
-    arc = smooth(raw * (0.5 + 0.5 * np.interp(np.arange(n), np.arange(len(drive)), drive)), max(8, int(16 * per * 10)))
+    arc = smooth(raw * (0.5 + 0.5 * np.interp(np.arange(n), np.arange(len(drive)), drive)),
+            max(8, int(16 * per * 10)))
     arc = np.clip(arc / (np.percentile(arc, 95) + 1e-6), 0, 1)
     # rust loopt door tot de opbouw echt begint
     calm = np.asarray(drive[:n]) < 0.5
@@ -985,12 +1009,14 @@ def speaker_delay(pc, mic, now, secs):
     return d / FPS, float(tot[i] / max(rest, 0.02)) if tot[i] > 0.25 else 0.0
 
 
-# Een stevige aanslag per groep: driekwart van wat in 80 nummers van allerlei genres gewoon is. Zonder zo'n vaste maat lijkt in een
+# Een stevige aanslag per groep: driekwart van wat in 80 nummers van allerlei genres gewoon is. Zonder zo'n vaste maat
+# lijkt in een
 # stil begin elke tik een klap, want luider is er nog niets geweest.
 FIRM = np.array([0.36, 0.34, 0.36, 0.44])
 
 
-EARLY, AGREE, CLEAR, FIRMLY, STAY = 3, 3, 0.3, 0.45, 4      # vanaf hoeveel seconden het tempo gezocht wordt, hoeveel metingen gelijk moeten zijn en hoe duidelijk ze moeten zijn
+# vanaf hoeveel seconden het tempo gezocht wordt, hoeveel metingen gelijk moeten zijn en hoe duidelijk ze moeten zijn
+EARLY, AGREE, CLEAR, FIRMLY, STAY = 3, 3, 0.3, 0.45, 4
 
 
 class Live:
@@ -1003,24 +1029,29 @@ class Live:
         self.count = 0          # totaal aantal frames
         self.base = None        # monotone tijd van frame 0
         self.last_rx = 0.0
-        self.seen = 0           # hoe lang het in dit nummer al hard ging; zonder hard stuk is er nog geen maat voor "druk"
+        # hoe lang het in dit nummer al hard ging; zonder hard stuk is er nog geen maat voor "druk"
+        self.seen = 0
         self.top_n = 0
         self.top = FIRM         # sterkste aanslagen van dit nummer
         self.period, self.clar, self.beat0, self.beat_no = 24.0, 0.0, 0.0, 0
         self.club, self.section, self.sec_t = 0.0, "groove", 0.0
-        self.pulse, self.pulse_t, self.pulse_n = False, 0.0, 0  # hoorbare beat? Stemmen, games en meldingen hebben er geen
+        # hoorbare beat? Stemmen, games en meldingen hebben er geen
+        self.pulse, self.pulse_t, self.pulse_n = False, 0.0, 0
         self.bref, self.hot = 1e-6, 0
-        self.style, self.drive, self.soft_t = 0.0, 0.0, 0.0  # stijl van het nummer (traag) en hoe hard het nu gaat (snel)
+        # stijl van het nummer (traag) en hoe hard het nu gaat (snel)
+        self.style, self.drive, self.soft_t = 0.0, 0.0, 0.0
         self.floor = 0.0        # kiest de gebruiker 'Club', dan worden drops altijd gezocht
         self.ear = Ear()        # snelle slagen en roffels
         self.tones = tones.Ear()        # de noten van riff of melodie
         self.ahead = ahead.Ahead()  # en waar het nummer de komende halve minuut naartoe gaat
         self.brain = brain.Brain()  # wat er waarschijnlijk komt, geleerd uit hele nummers
-        self.raw, self.raw_n, self.on, self.off_n = 0.0, 0, False, 0  # hoe hard volgens de vaste regel, en het oordeel van regel en brein samen
+        # hoe hard volgens de vaste regel, en het oordeel van regel en brein samen
+        self.raw, self.raw_n, self.on, self.off_n = 0.0, 0, False, 0
         self.climb = tease.Climb()  # een gestage klim van ruis of filter, ook zonder dat er slagen bij komen
         self.roll = steps.Roll()    # hoeveel slagen er per tel vallen, en of dat versnelt
         self.trail = Trail()    # het verloop van het nummer tot nu toe
-        self.hard0 = None       # tel waarop het voor het laatst weer hard werd: daar begint een blok van 8 en 16 tellen
+        # tel waarop het voor het laatst weer hard werd: daar begint een blok van 8 en 16 tellen
+        self.hard0 = None
         self.big = True         # had de laatste drop een echte opbouw?
         self.gone = None        # sinds wanneer de bas weg is binnen zo'n rustig stuk
         self.soft, self.calm_t = False, None  # rustig stuk zonder dat de bas wegviel, zoals een intro
@@ -1028,13 +1059,16 @@ class Live:
         self.tension, self.calm0 = 0.0, None  # spanning sinds de bas wegviel
         self.last_kick, self.last_drop = -9.0, -99.0
         self.intro = True       # dit nummer was nog niet hard
-        self.tries, self.sure, self.shown = [], False, None    # laatste losse metingen van het tempo, of ze het eens zijn, en het getal voor op de pagina
+        # laatste losse metingen van het tempo, of ze het eens zijn, en het getal voor op de pagina
+        self.tries, self.sure, self.shown = [], False, None
         self.sure_t = -99.0     # wanneer het tempo voor het laatst zeker was
         self.firm = 0           # hoeveel metingen na elkaar heel duidelijk waren
         self.beat_t = -99.0     # wanneer er voor het laatst duidelijk een beat in zat
-        self.born = 0           # frame waarop dit nummer begon: bewijs voor een opbouw komt alleen uit het nummer zelf
+        # frame waarop dit nummer begon: bewijs voor een opbouw komt alleen uit het nummer zelf
+        self.born = 0
         self.booms = []
-        self.boom, self.low, self.hit = None, LOW, HIT  # laatste losse zware klap (tijd, gewicht); hoe zwaar een kick hier is
+        # laatste losse zware klap (tijd, gewicht); hoe zwaar een kick hier is
+        self.boom, self.low, self.hit = None, LOW, HIT
         self.kicks = []         # tijden van de kicks in de laatste 4 s
         self.high0 = 0.0
         self.loud_n, self.loud = -1, 0.0
@@ -1043,12 +1077,15 @@ class Live:
         self.back = None        # waarheen terug als een drop er toch geen blijkt
         self.trial, self.fail_t = None, -99.0  # drop die nog bevestigd moet worden; laatste valse drop
         self.beaten = 0.0                      # hoeveel van de laatste seconden er hard gebeukt werd, 0..1
-        self.mild_t, self.rest, self.mid = None, 0.0, 0.0       # sinds wanneer het niet hard is, hoe lang dat de vorige keer duurde, en of er toch een zachtere beat loopt
+        # sinds wanneer het niet hard is, hoe lang dat de vorige keer duurde, en of er toch een zachtere beat loopt
+        self.mild_t, self.rest, self.mid = None, 0.0, 0.0
         self.pending = 0.0
         self.heavy = 1.0        # hoe energiek het klinkt, volgens het oor voor genres
-        self.fast, self.fast_n, self.proof, self.extra = False, 0, 0, 0      # telt de muziek dubbel zo snel als het raster? En wat de telling dan opschuift
+        # telt de muziek dubbel zo snel als het raster? En wat de telling dan opschuift
+        self.fast, self.fast_n, self.proof, self.extra = False, 0, 0, 0
         self.shift = 0          # hoe vaak na elkaar de beat ergens anders lijkt te liggen
-        self.where, self.near = np.zeros(BINS), np.zeros(BINS)  # bewijs voor waar de tel ligt tegenover het raster: over lang en over enkele seconden
+        # bewijs voor waar de tel ligt tegenover het raster: over lang en over enkele seconden
+        self.where, self.near = np.zeros(BINS), np.zeros(BINS)
 
     def time_of(self, idx):
         return (self.base or 0) + idx / FPS
@@ -1105,8 +1142,10 @@ class Live:
             self.kicks = [q for q in self.kicks if t - q < 4] + [t]
         up = self.tension if self.section in ("break", "build") else 0
         self.tones.frame(F[:k + 1], idx)
-        self.ear.frame(F[:k + 1], t, self.period, 0.35 + 0.65 * up if self.section == "build" else 0.4 if up > 0.2 else 0)
-        if k > 60 and F[k - 2, 5] + F[k - 2, 6] >= F[k - 5:k + 1, 5:7].sum(1).max() and (self.boom is None or t - self.boom[0] > 1.5 * self.period / FPS):
+        self.ear.frame(F[:k + 1], t, self.period,
+                0.35 + 0.65 * up if self.section == "build" else 0.4 if up > 0.2 else 0)
+        if (k > 60 and F[k - 2, 5] + F[k - 2, 6] >= F[k - 5:k + 1, 5:7].sum(1).max()
+                and (self.boom is None or t - self.boom[0] > 1.5 * self.period / FPS)):
             w = heavy(F[:k + 1], k - 2, self.low, self.hit, 3)
             if w and (len(self.booms) < 4 or t - self.booms[-4] > 16 * self.period / FPS):
                 self.boom = (t - 2 / FPS, min(w, 1.3))
@@ -1117,7 +1156,8 @@ class Live:
             self.hit = max(float(np.percentile(r[:, 5] + r[:, 6], 98)), self.hit * 0.997, HIT)
             self._retempo(k, idx)
         if idx % 25 == 24 and self.brain.x is not None:
-            self.ahead.step(F[k - 24:k + 1], self.period, self.brain.x, (self.drive, self.club, self.heavy), self.raw, self.brain.out["hard"])
+            self.ahead.step(F[k - 24:k + 1], self.period, self.brain.x, (self.drive, self.club, self.heavy),
+                    self.raw, self.brain.out["hard"])
         if idx % 5 == 0:
             self._pace(k)
             was = self.section
@@ -1125,7 +1165,8 @@ class Live:
             self._sections(k, t)
             if was in ("break", "build") and self.section in ("drop", "groove"):
                 self.hard0 = self.beat(t)[0]
-            self.trail.step(F[:k + 1], self.beat(t)[0] // 4, self.period, self.trial["was"]["section"] if self.trial else self.section)
+            self.trail.step(F[:k + 1], self.beat(t)[0] // 4, self.period,
+                    self.trial["was"]["section"] if self.trial else self.section)
 
     def _pace(self, k):
         w, ref = self.F[max(0, k - 2 * FPS):k + 1], self.F[max(0, k - 30 * FPS):k + 1:3]
@@ -1144,8 +1185,10 @@ class Live:
         self.firm = self.firm + 1 if c > FIRMLY else 0
         if not self.sure:       # een duidelijke puls: enkele metingen volstaan; een vage moet het langer volhouden
             q = self.tries[-(AGREE if self.firm >= AGREE else 2 * AGREE):]
-            self.sure = len(q) >= AGREE and (self.firm >= AGREE or len(q) == 2 * AGREE) and min(q) > 0 and max(q) / min(q) < 1.025
-        elif len(self.tries) == 10 and sum(abs(v / self.period - 1) < 0.03 for v in self.tries) < STAY:      # vijf seconden lang iets anders: dat was toeval
+            self.sure = (len(q) >= AGREE and (self.firm >= AGREE or len(q) == 2 * AGREE) and min(q) > 0
+                    and max(q) / min(q) < 1.025)
+        elif len(self.tries) == 10 and sum(abs(v / self.period - 1) < 0.03 for v in self.tries) < STAY:
+            # vijf seconden lang iets anders: dat was toeval
             self.sure, self.tries = False, []
 
     def bpm(self):
@@ -1188,11 +1231,13 @@ class Live:
         self._double(S, p, c)
         now = self.time_of(idx)
         self.pulse_n = self.pulse_n + 1 if self.club > 0.35 else 0
-        if self.pulse and self.club > 0.15 or self.pulse_n > 3:  # hangt van helderheid, drukte en tempo af; praten lijkt er soms heel even op
+        # hangt van helderheid, drukte en tempo af; praten lijkt er soms heel even op
+        if self.pulse and self.club > 0.15 or self.pulse_n > 3:
             self.pulse, self.pulse_t = True, now
         elif now - self.pulse_t > 3:
             self.pulse = False
-            if now - max(self.pulse_t, self.beat_t) > 9:      # al lang geen beat meer: het tempo moet zich opnieuw bewijzen
+            # al lang geen beat meer: het tempo moet zich opnieuw bewijzen
+            if now - max(self.pulse_t, self.beat_t) > 9:
                 self.sure, self.tries = False, []
         n = round((last - self.beat0) / p)
         err = last - (self.beat0 + n * p)
@@ -1203,7 +1248,8 @@ class Live:
         else:  # pas verspringen als het twee seconden aanhoudt
             self.beat0, self.shift = self.beat0 + n * p, self.shift + 1
         self.beat_no += n
-        if self.section not in ("break", "build") and len(S) >= 4 * FPS:       # korter is te weinig om een stijl uit te horen
+        # korter is te weinig om een stijl uit te horen
+        if self.section not in ("break", "build") and len(S) >= 4 * FPS:
             loud = np.sqrt((S[:, 0] ** 2).mean()) > 1e-3
             s = club_score(S, p, c, slow) if loud else 0.0
             if s > 0.35:
@@ -1224,7 +1270,8 @@ class Live:
             self.where, self.near = np.roll(self.where, -b), np.roll(self.near, -b)
             self.beat0 += step
             last += step
-        w = np.exp(3 * (self.near[[-2, -1, 0, 1, 2]] - self.near[[-2, -1, 0, 1, 2]].max()))      # en fijner dan een stapje
+        # en fijner dan een stapje
+        w = np.exp(3 * (self.near[[-2, -1, 0, 1, 2]] - self.near[[-2, -1, 0, 1, 2]].max()))
         return last + NUDGE * float((w * np.arange(-2, 3)).sum() / w.sum()) * q / BINS
 
     def _fine(self, k, p):
@@ -1240,7 +1287,8 @@ class Live:
 
     def _related(self, p, k):
         """Gesyncopeerde stukken lijken op 3/4 of 2/3 van het tempo. Zo'n sprong telt pas als ook de laatste 20 s dat vinden."""
-        if min(abs(p / self.period / r - 1) for r in (3 / 4, 4 / 3, 2 / 3, 3 / 2)) > 0.04 or len(self._own(k, LONG)) < 14 * FPS or not LONG:
+        if (min(abs(p / self.period / r - 1) for r in (3 / 4, 4 / 3, 2 / 3, 3 / 2)) > 0.04
+                or len(self._own(k, LONG)) < 14 * FPS or not LONG):
             return False
         return abs(tempo(self._own(k, LONG))[0] / p - 1) > 0.04
 
@@ -1263,7 +1311,9 @@ class Live:
         elif t - self.soft_t > 0.6:
             self.raw = min(lang, 0.3)
         self._weigh(k)
-        now = float(middle(F[max(0, k - 99):k + 1], min(k, 99), 99, (self.bref, ref))[0]) if self.drive < 0.5 and not self.intro else 0.0      # een intro is nog nergens zachter dan
+        # een intro is nog nergens zachter dan
+        now = (float(middle(F[max(0, k - 99):k + 1], min(k, 99), 99, (self.bref, ref))[0])
+                if self.drive < 0.5 and not self.intro else 0.0)
         self.mid += (0.08 if now > self.mid else 0.04 if self.drive < 0.5 else 0.3) * (now - self.mid)
         self.seen += self.drive > 0.6
         if F[max(0, k - FPS):k + 1, 0].max() < 8e-4:  # stilte: volgend nummer begint opnieuw
@@ -1272,7 +1322,8 @@ class Live:
 
     def _weigh(self, k):
         """De vaste regel hoort een beat het snelst, het brein weet beter of het ook hard blijft. Samen halveren ze de fouten."""
-        y = self.brain.step(self.F[:k + 1], self.count - len(self.F) + k + 1 - self.born, self.period, self.clar, self.raw)
+        y = self.brain.step(self.F[:k + 1], self.count - len(self.F) + k + 1 - self.born, self.period, self.clar,
+                self.raw)
         if y is None:
             self.drive = self.raw
             return
@@ -1282,7 +1333,8 @@ class Live:
             self.off_n = self.off_n + 1 if p < 0.3 or self.raw < 0.5 and p < 0.5 else 0
             self.on = self.off_n < 2
         else:
-            self.on, self.off_n = p > 0.65 or self.raw_n and p > max(0.1, 0.5 - 0.05 * self.raw_n), 0      # blijft het beuken, dan wint de regel
+            # blijft het beuken, dan wint de regel
+            self.on, self.off_n = p > 0.65 or self.raw_n and p > max(0.1, 0.5 - 0.05 * self.raw_n), 0
         self.drive = max(self.raw, 0.6) if self.on else min(self.raw, 0.3)
 
     def _tension(self, k, t):
@@ -1290,7 +1342,8 @@ class Live:
         F = self.F
         w, ref = F[max(0, k - FPS):k + 1], F[max(0, k - 30 * FPS):k + 1:3]
         on = np.minimum(w[:, 6:9] / (np.percentile(ref[:, 6:9], 97, axis=0) + 0.05), 1).sum(1).mean()
-        x = np.array([w[:, 0].mean() / (np.percentile(ref[:, 0], 90) + 1e-6), on, w[:, 3:5].sum() / FPS / (np.percentile(ref[:, 3:5].sum(1), 90) + 1e-6)])
+        x = np.array([w[:, 0].mean() / (np.percentile(ref[:, 0], 90) + 1e-6), on,
+                w[:, 3:5].sum() / FPS / (np.percentile(ref[:, 3:5].sum(1), 90) + 1e-6)])
         self.calm0 = x if self.calm0 is None else np.minimum(self.calm0, x)
         rise = float(np.clip((x - self.calm0) / np.array([0.5, 0.5, 0.6]), 0, 1) @ np.array([0.3, 0.4, 0.3]))
         beats = (t - self.low_since) * FPS / self.period
@@ -1321,19 +1374,26 @@ class Live:
     def _hit(self, k, t, at, big, dur, soft):
         """De bas of het volume springt op: waarschijnlijk de drop. Bij twijfel eerst nog even luisteren."""
         o = self.brain.omen()
-        big = big or dur > 3 and (o[4] > 0.4 or o[5] > 0.6)       # het brein hoorde de opbouw ook al bleef de gemeten spanning laag
-        was = {q: getattr(self, q) for q in ("section", "low_since", "tension", "calm0", "calm_t", "soft", "gone", "high0", "big", "last_drop", "style", "hard0", "sec_t")}
-        self.trial = dict(t=t, n=0, stage=0, at=at, big=big, was=was, arg=(max(self.bref, 1e-6), dur, self.tension, soft))
+        # het brein hoorde de opbouw ook al bleef de gemeten spanning laag
+        big = big or dur > 3 and (o[4] > 0.4 or o[5] > 0.6)
+        was = {q: getattr(self, q)
+                for q in ("section", "low_since", "tension", "calm0", "calm_t", "soft", "gone", "high0", "big",
+                "last_drop", "style", "hard0", "sec_t")}
+        self.trial = dict(t=t, n=0, stage=0, at=at, big=big, was=was,
+                arg=(max(self.bref, 1e-6), dur, self.tension, soft))
         if self._chance(0, k, k) >= klap.SHOW:
             self._drop()
 
     def _chance(self, stage, k, k0):
-        hint = np.r_[self.brain.omen(), self.raw, self.brain.parts, self.time_of(self.count) - self.fail_t < 4, self.intro]
+        hint = np.r_[self.brain.omen(), self.raw, self.brain.parts, self.time_of(self.count) - self.fail_t < 4,
+                self.intro]
         return klap.chance(stage, hint, self.F[:k + 1], k, k0, *self.trial["arg"], punch)
 
     def _drop(self, q=None):
         q = self.trial or q
-        self.section, self.low_since, self.big, self.last_drop, self.style = "drop", None, q["big"], q["at"], max(self.style, 0.85)
+        self.section, self.low_since, self.big, self.last_drop, self.style = "drop", None, q["big"], q["at"], max(
+                self.style,
+                0.85)
         self.back = q["was"] if q["was"]["section"] in ("break", "build") else None
 
     def _confirm(self, k, t):
@@ -1348,7 +1408,8 @@ class Live:
             self.trial, self.fail_t = None, t
             for a, v in q["was"].items():
                 setattr(self, a, v)
-            if q["stage"] == 2 and self.on and q["arg"][1] > 8 * self.period / FPS:      # geen grote drop, maar na zo'n rust mag het terugkomen van de beat wel een klap zijn
+            # geen grote drop, maar na zo'n rust mag het terugkomen van de beat wel een klap zijn
+            if q["stage"] == 2 and self.on and q["arg"][1] > 8 * self.period / FPS:
                 q["big"] = False
                 self._drop(q)
                 self.calm_t = t
@@ -1372,7 +1433,8 @@ class Live:
             self.climb.lit = 0.0        # er flitste nog niets, dus er is ook niets om na de top in te houden
         self.hard_t = (self.hard_t or t) if self.drive >= 0.6 else None
         if self.hard_t and self.on and self.brain.out and self.brain.out["hard"] > 0.7:
-            self.style = max(self.style, 0.5)       # het beukt: niet eerst een halve minuut bewijs verzamelen dat dit een clubnummer is
+            # het beukt: niet eerst een halve minuut bewijs verzamelen dat dit een clubnummer is
+            self.style = max(self.style, 0.5)
         if self.drive < 0.45:
             self.mild_t = self.mild_t or t
         elif self.drive >= 0.6 and self.mild_t is not None:
@@ -1384,7 +1446,8 @@ class Live:
             if t - self.last_drop > 5:
                 self.back = None
             elif self.drive < 0.3 and self.mild_t and t - self.mild_t > 0.8 and not self._kicking(k, t):
-                # de beat valt meteen weer weg: een uitschieter midden in de opbouw, geen drop. Die loopt dus gewoon door
+                # de beat valt meteen weer weg: een uitschieter midden in de opbouw, geen drop. Die loopt dus gewoon
+                # door
                 for a, v in self.back.items():
                     setattr(self, a, v)
                 self.back, self.fail_t = None, t
@@ -1404,14 +1467,16 @@ class Live:
             self.section, self.low_since, self.calm_t, self.big, self.trial = "groove", None, t, False, None
         if self.section in ("break", "build"):
             self._tension(k, t)
-            if self.soft:  # valt de bas in een rustig stuk alsnog weg, dan is het een gewone break: de drop komt met de bas terug
+            # valt de bas in een rustig stuk alsnog weg, dan is het een gewone break: de drop komt met de bas terug
+            if self.soft:
                 self.gone = (self.gone or t) if sm < 0.4 * ref and not self._kicking(k, t) else None
                 if self.gone and t - self.gone > 3:
                     self.soft, self.low_since, self.gone = False, self.gone, None
             dur = t - self.low_since
             if self.soft and self.hard_t and self.drive > 0.6:
                 # rustige intro voorbij: een drop als het volume duidelijk opspringt, anders gewoon de groove
-                hit = self._jump(k, 1.1) or dur > 6 and self.tension > 0.3        # ruim genomen: klap.py oordeelt of het echt de drop is
+                # ruim genomen: klap.py oordeelt of het echt de drop is
+                hit = self._jump(k, 1.1) or dur > 6 and self.tension > 0.3
                 if t - self.fail_t < 4 and (t - self.hard_t < 1.2 or t - self.last_kick > 0.7):
                     return  # net een losse klap gehoord: eerst zien of het hard blijft
                 if hit and not 0 < t - self.fail_t < 4:  # net afgekeurd en toch hard: dan is het gewoon de groove
@@ -1419,8 +1484,10 @@ class Live:
                 self.section, self.low_since, self.calm_t, self.big = "groove", None, t, self.tension > 0.4
             elif self.soft and dur <= 60:
                 self._swap(t)
-            elif self.hard_t and t - self.hard_t > 0.6 and dur > 3 and t - self.fail_t >= 4 and t - self.last_kick < 0.7:
-                return self._hit(k, t, self.hard_t, dur > 3 and self.tension > 0.25, dur, False)      # hard, maar zonder duidelijke basklap
+            elif (self.hard_t and t - self.hard_t > 0.6 and dur > 3 and t - self.fail_t >= 4
+                    and t - self.last_kick < 0.7):
+                # hard, maar zonder duidelijke basklap
+                return self._hit(k, t, self.hard_t, dur > 3 and self.tension > 0.25, dur, False)
             elif self.hard_t and t - self.hard_t > (1.2 if t - self.fail_t < 4 else 2) and t - self.last_kick < 0.7:
                 self.section, self.low_since = "groove", None  # geen duidelijke drop, maar het is wel echt hard
             elif b[-10:].mean() > 0.6 * ref and t - self.last_kick < 0.25:
@@ -1436,20 +1503,25 @@ class Live:
             else:
                 self._swap(t)
                 self.high0 = min(self.high0, hi)
-        elif self.section == "groove" and self.hard_t and t - self.hard_t < 0.8 and self.rest > 4 * self.period / FPS and self._jump(k, 1.12):
+        elif (self.section == "groove" and self.hard_t and t - self.hard_t < 0.8 and self.rest > 4 * self.period / FPS
+                and self._jump(k, 1.12)):
             # de kick liep zacht door, dus het heette geen rust, maar nu slaat het plots en veel harder in
             dur, self.rest = self.rest, 0.0
             self.low_since, self.tension, self.calm0 = None, max(self.brain.omen()[5], 0.3), None
             return self._hit(k, t, max(self.last_kick, t - 0.6), self.brain.omen()[4] > 0.4, dur, True)
-        elif self.section == "groove" and (self.brain.flash and self.brain.p[0] > 0.46 or self.climb.flash and not self.intro) and self.drive < 0.4 and t - self.calm_t > 0.8:
-            self.section, self.sec_t, self.high0, self.soft, self.low_since = "build", t, hi, True, self.calm_t      # er komt duidelijk iets aan, ook al loopt de kick door
+        elif (self.section == "groove"
+                and (self.brain.flash and self.brain.p[0] > 0.46 or self.climb.flash and not self.intro)
+                and self.drive < 0.4 and t - self.calm_t > 0.8):
+            # er komt duidelijk iets aan, ook al loopt de kick door
+            self.section, self.sec_t, self.high0, self.soft, self.low_since = "build", t, hi, True, self.calm_t
             self.tension, self.calm0 = 0.0, None
         elif sm < 0.4 * ref and not (self._kicking(k, t)):
             self.low_since = self.low_since or t
             if t - self.low_since > 1.0:
                 self.section, self.sec_t, self.high0, self.soft = "break", t, hi, False
                 self.tension, self.calm0 = 0.0, None
-        elif self.section == "groove" and t - self.calm_t > (1.6 if self.brain.sure_calm() else 4) and not self._kicking(k, t):
+        elif (self.section == "groove" and t - self.calm_t > (1.6 if self.brain.sure_calm() else 4)
+                and not self._kicking(k, t)):
             # al enkele seconden geen harde beat: ook een intro is een rustig stuk dat ergens naartoe gaat
             self.section, self.sec_t, self.high0, self.soft, self.low_since = "break", t, hi, True, self.calm_t
             self.tension, self.calm0 = 0.0, None
@@ -1467,7 +1539,9 @@ class Live:
         c = np.round(s0 + np.arange(first, first + hist) * per).astype(int)
         ok = (c >= 2) & (c < n - 2)
         c = np.clip(c, 2, max(n - 3, 2))
-        self.top = np.maximum(np.maximum(np.percentile(F[-hist * int(per + 1):, 5:9], 97, axis=0), 0.9994 ** (self.count - self.top_n) * self.top), FIRM)
+        self.top = np.maximum(np.maximum(np.percentile(F[-hist * int(per + 1):, 5:9], 97, axis=0),
+                0.9994 ** (self.count - self.top_n) * self.top),
+                FIRM)
         self.top_n = self.count
         X = np.max([F[c + d, 5:9] for d in (-1, 0, 1, 2)], 0) / (self.top + 0.05)
         w = (ok * np.repeat(0.75 ** np.arange(7, -1, -1), 16)).reshape(8, 16, 1)
@@ -1479,14 +1553,16 @@ class Live:
     @property
     def flash(self):
         """Mag het licht flitsen in deze opbouw? Na een valse top niet, tot de echte drop."""
-        sure = self.climb.flash and not self.intro      # in een intro klinkt een beetje meer al snel als een klim: dan groeit enkel de gloed
+        # in een intro klinkt een beetje meer al snel als een klim: dan groeit enkel de gloed
+        sure = self.climb.flash and not self.intro
         return (self.brain.flash or sure) and self.climb.held is None
 
     @property
     def step(self):
         """Slagen per tel in deze opbouw, voor losse flitsen of strobes in datzelfde tempo. 0: zelf kiezen.
         Of het een opbouw is, zegt de roffel niet: slagen versnellen ook vaak midden in een beat (gemeten: even vaak zonder drop erna)."""
-        if self.section != "build" or self.style <= 0.5 or self.climb.held is not None or max(self.brain.near, self.brain.p[0]) < 0.25:
+        if (self.section != "build" or self.style <= 0.5 or self.climb.held is not None
+                or max(self.brain.near, self.brain.p[0]) < 0.25):
             return 0
         s = self.roll.step if self.roll.step < 2 or self.roll.up >= 2 else 0
         return s // 2 if self.fast else s           # bij heel snelle muziek tellen de lampen dubbel
@@ -1508,16 +1584,20 @@ class Live:
 
     def _double(self, S, p, c):
         """Dubbel tellen of niet. Pas als het aanhoudt, en de telling loopt altijd vooruit."""
-        if 60 * FPS / p > FAST or self.heavy < HEAVY - (0.15 if self.fast else 0.1):       # live is het oordeel over de klank nog voorzichtig
+        # live is het oordeel over de klank nog voorzichtig
+        if 60 * FPS / p > FAST or self.heavy < HEAVY - (0.15 if self.fast else 0.1):
             on, self.fast_n = False, 0
         elif c < 0.3 or len(S) < 5 * FPS:
             return
         else:
             v = twice(S, p)
-            step = (0 if self.drive < 0.5 else 1 if v >= 1 else 0.4 if v > 0.75 else 0 if v > 0.4 else -1) if not self.fast else (-1 if v < 0.4 else 1 if v > 0.75 else 0)
+            step = ((0 if self.drive < 0.5 else 1 if v >= 1 else 0.4 if v > 0.75 else 0 if v > 0.4 else -1)
+                    if not self.fast else (-1 if v < 0.4 else 1 if v > 0.75 else 0))
             self.fast_n = max(0, self.fast_n + step) if not self.fast else min(0, self.fast_n + step)
             self.proof += self.fast and v > 0.75
-            on = self.fast_n >= (3 if self.heavy > HEAVY + 0.1 else 8) if not self.fast else self.fast_n > (-60 if self.proof > 8 else -8)       # eens bewezen, dan blijft het zo in een kalmer stuk
+            # eens bewezen, dan blijft het zo in een kalmer stuk
+            on = (self.fast_n >= (3 if self.heavy > HEAVY + 0.1 else 8) if not self.fast
+                    else self.fast_n > (-60 if self.proof > 8 else -8))
         if on != self.fast:
             t = self.time_of(self.count)
             old = self.count_at(t)[0]

@@ -92,7 +92,8 @@ class Ear:
         x = s[-4:] - np.median(s[6:])
         if not (x[1] > x[0] and x[1] >= x[2] and x[1] > 0.16):
             return
-        at, v = count - 4, float(min(1.0, x[1] / 0.6))              # de top viel twee rijen geleden, de noot begon twee rijen eerder
+        # de top viel twee rijen geleden, de noot begon twee rijen eerder
+        at, v = count - 4, float(min(1.0, x[1] / 0.6))
         if self.last and at - self.last[0] < GAP * FPS:
             return
         self.last = (at, v, *key(F, len(F) - 5))

@@ -66,19 +66,25 @@ class Installeren(unittest.TestCase):
     def zip(self, versie, stuk=False):
         b = io.BytesIO()
         with zipfile.ZipFile(b, "w") as z:
-            for n, d in {"server/app.py": versie, "server/requirements-windows.txt": "", "server/static/icon.ico": "", "agent/pc.py": "", "README.md": versie,
-                         "start-windows.ps1": START.replace("VERSIE", versie).replace("NUMMER", nummer(versie)), "install-lichtshow.ps1": self.web["/install-lichtshow.ps1"], **({"stuk": ""} if stuk else {})}.items():
+            for n, d in {"server/app.py": versie, "server/requirements-windows.txt": "",
+                    "server/static/icon.ico": "", "agent/pc.py": "", "README.md": versie,
+                         "start-windows.ps1": START.replace("VERSIE", versie).replace("NUMMER", nummer(versie)),
+                             "install-lichtshow.ps1": self.web["/install-lichtshow.ps1"], **({"stuk": ""} if stuk
+                             else {})}.items():
                 z.writestr("LichtShow-main/" + n, d)
         self.web["/main.zip"] = b.getvalue()
 
     def draai(self, *args, antwoord="", bestand="install-lichtshow.bat", **env):
-        env = {**os.environ, "TEMP": self.pad("temp"), "TMP": self.pad("temp"), "LICHTSHOW_ZIP": self.basis + "/main.zip", "LICHTSHOW_SCRIPT": self.basis + "/install-lichtshow.ps1",
-               "LICHTSHOW_DIR": self.map, "LICHTSHOW_STARTMENU": self.pad("menu"), "LICHTSHOW_DESKTOP": self.pad("bureau"), "LICHTSHOW_STARTUP": self.pad("start"), **env}
+        env = {**os.environ, "TEMP": self.pad("temp"), "TMP": self.pad("temp"),
+                "LICHTSHOW_ZIP": self.basis + "/main.zip", "LICHTSHOW_SCRIPT": self.basis + "/install-lichtshow.ps1",
+               "LICHTSHOW_DIR": self.map, "LICHTSHOW_STARTMENU": self.pad("menu"),
+                   "LICHTSHOW_DESKTOP": self.pad("bureau"), "LICHTSHOW_STARTUP": self.pad("start"), **env}
         if bestand.endswith(".bat"):
             cmd = ["cmd", "/c", os.path.abspath(os.path.join(ROOT, bestand)), *args]
         else:
             cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", bestand, *args]
-        r = subprocess.run(cmd, input=antwoord.encode(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, timeout=90)
+        r = subprocess.run(cmd, input=antwoord.encode(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
+                timeout=90)
         return r.stdout.decode("oem", "replace")
 
     def versie(self):
@@ -103,7 +109,8 @@ class Installeren(unittest.TestCase):
 
     def test_map_met_andere_bestanden(self):
         """Een map die niet van Licht Show is, blijft tot op het laatste bestand zoals hij was: ook bij verwijderen."""
-        mijn = ("docs/scriptie.txt", "tests/mijn.py", "venv/x.txt", "venv-other/x.txt", "new/x.txt", "swap/x.txt", "trash/x.txt", "server/x.txt", "README.md", "LICENSE")
+        mijn = ("docs/scriptie.txt", "tests/mijn.py", "venv/x.txt", "venv-other/x.txt", "new/x.txt", "swap/x.txt",
+                "trash/x.txt", "server/x.txt", "README.md", "LICENSE")
         for n in mijn:
             os.makedirs(os.path.dirname(os.path.join(self.map, n)), exist_ok=True)
             with open(os.path.join(self.map, n), "w") as f:
@@ -132,10 +139,14 @@ class Installeren(unittest.TestCase):
     def test_installeren_bijwerken_verwijderen(self):
         o = self.draai(antwoord="y\n")
         self.assertIn("GESTART een", o)
-        self.assertEqual(sorted(os.listdir(self.pad("menu", "Licht Show"))), ["Licht Show with phone or tablet.lnk", "Licht Show.lnk", "Uninstall Licht Show.lnk", "Update Licht Show.lnk"])
-        self.assertEqual((os.listdir(self.pad("bureau")), os.listdir(self.pad("start"))), (["Licht Show.lnk"], ["Licht Show.lnk"]))
+        self.assertEqual(sorted(os.listdir(self.pad("menu", "Licht Show"))),
+                ["Licht Show with phone or tablet.lnk", "Licht Show.lnk", "Uninstall Licht Show.lnk",
+                "Update Licht Show.lnk"])
+        self.assertEqual((os.listdir(self.pad("bureau")), os.listdir(self.pad("start"))),
+                (["Licht Show.lnk"], ["Licht Show.lnk"]))
         with open(self.pad("bureau", "Licht Show.lnk"), "rb") as f:
-            self.assertIn(os.path.join(self.map, "start-windows.ps1").encode("utf-16-le"), f.read())      # ook met letters buiten de codetabel
+            # ook met letters buiten de codetabel
+            self.assertIn(os.path.join(self.map, "start-windows.ps1").encode("utf-16-le"), f.read())
         self.schoon()
         self.bewaar()
         os.remove(self.pad("bureau", "Licht Show.lnk"))
@@ -143,7 +154,8 @@ class Installeren(unittest.TestCase):
         o = self.draai(bestand=os.path.join(self.map, "install-lichtshow.ps1"))     # de snelkoppeling Update
         self.assertIn("GESTART twee", o)
         self.assertEqual(self.versie(), "twee")
-        self.assertEqual(os.listdir(self.pad("bureau")), [])                        # een weggegooide snelkoppeling komt niet terug
+        # een weggegooide snelkoppeling komt niet terug
+        self.assertEqual(os.listdir(self.pad("bureau")), [])
         self.assertEqual([m for m in os.listdir(self.map) if m.startswith("venv")], ["venv-" + nummer("twee")])
         self.bewaard()
         self.schoon()
@@ -154,7 +166,8 @@ class Installeren(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(self.map)), [".licht-show", "data", "eigen.txt"])
         self.bewaard("data/config.json", "eigen.txt")
         self.assertEqual((os.listdir(self.pad("menu")), os.listdir(self.pad("start"))), ([], []))
-        self.draai(antwoord="n\n")                                                  # opnieuw installeren vindt de instellingen terug
+        # opnieuw installeren vindt de instellingen terug
+        self.draai(antwoord="n\n")
         self.bewaard("data/config.json", "eigen.txt")
         self.assertEqual(os.listdir(self.pad("start")), [])
         os.remove(os.path.join(self.map, "eigen.txt"))
@@ -166,7 +179,8 @@ class Installeren(unittest.TestCase):
         self.bewaar()
         self.zip("twee", stuk=True)
         heel = self.web["/main.zip"]
-        for zip, melding in ((heel[:len(heel) // 2], "damaged"), (b"<html>", "damaged"), (None, "Could not download"), (heel, "does not work on this PC")):
+        for zip, melding in ((heel[:len(heel) // 2], "damaged"), (b"<html>", "damaged"),
+                (None, "Could not download"), (heel, "does not work on this PC")):
             self.web["/main.zip"] = zip
             o = self.draai()
             self.assertIn(melding, o)
@@ -206,9 +220,13 @@ class Installeren(unittest.TestCase):
 
     def test_regel_in_powershell(self):
         """irm ... | iex, in een PowerShell die zelf geen scripts mag draaien."""
-        env = {**os.environ, "TEMP": self.pad("temp"), "TMP": self.pad("temp"), "LICHTSHOW_ZIP": self.basis + "/main.zip", "LICHTSHOW_SCRIPT": self.basis + "/install-lichtshow.ps1",
-               "LICHTSHOW_DIR": self.map, "LICHTSHOW_STARTMENU": self.pad("menu"), "LICHTSHOW_DESKTOP": self.pad("bureau"), "LICHTSHOW_STARTUP": self.pad("start")}
-        o = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Restricted", "-Command", "irm $env:LICHTSHOW_SCRIPT | iex; 'nog open'"], input=b"n\n",
+        env = {**os.environ, "TEMP": self.pad("temp"), "TMP": self.pad("temp"),
+                "LICHTSHOW_ZIP": self.basis + "/main.zip", "LICHTSHOW_SCRIPT": self.basis + "/install-lichtshow.ps1",
+               "LICHTSHOW_DIR": self.map, "LICHTSHOW_STARTMENU": self.pad("menu"),
+                   "LICHTSHOW_DESKTOP": self.pad("bureau"), "LICHTSHOW_STARTUP": self.pad("start")}
+        o = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Restricted", "-Command",
+                "irm $env:LICHTSHOW_SCRIPT | iex; 'nog open'"],
+                input=b"n\n",
                            capture_output=True, env=env, timeout=90).stdout.decode("oem", "replace")
         self.assertIn("GESTART een", o)
         self.assertIn("nog open", o)

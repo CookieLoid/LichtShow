@@ -35,7 +35,8 @@ PSK = "00112233445566778899aabbccddeeff"
 
 def cert(folder):
     c, k = os.path.join(folder, "c.pem"), os.path.join(folder, "k.pem")
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=test", "-keyout", k, "-out", c],
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=test", "-keyout", k,
+            "-out", c],
                    check=True, capture_output=True)
     x = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     x.load_cert_chain(c, k)
@@ -63,7 +64,8 @@ class HueTest(unittest.IsolatedAsyncioTestCase):
             return web.json_response({"data": []})
         app = web.Application()
         base = "/clip/v2/resource/entertainment_configuration"
-        app.add_routes([web.post("/api", pair), web.get("/auth/v1", auth), web.get(base, conf), web.put(base + "/{i}", act)])
+        app.add_routes([web.post("/api", pair), web.get("/auth/v1", auth), web.get(base, conf),
+                web.put(base + "/{i}", act)])
         with tempfile.TemporaryDirectory() as d:
             run = web.AppRunner(app)
             await run.setup()
@@ -117,7 +119,8 @@ class LearnTest(unittest.TestCase):
         """Een nummer in twee stukken, met een pauze ertussen, wordt toch volledig geleerd."""
         x, drop = techno(130, seed=4)
         F = A.Extractor().feed(x)
-        tr, rng, L, t, done = dict(id="abc", name="Test", artist="Ik", dur=len(F) / 50), np.random.default_rng(0), Learner(), 1000.0, None
+        tr, rng, L, t, done = dict(id="abc", name="Test", artist="Ik",
+                dur=len(F) / 50), np.random.default_rng(0), Learner(), 1000.0, None
         for a, b in ((0, 1800), (1700, len(F))):
             for i in range(a, b, 50):
                 if (i - a) % 150 == 0:
@@ -136,7 +139,8 @@ class LearnTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             a = A.analyse_track(done[1])
             Library(d).add("spotify:abc", "Test", "Ik", "spotify", done[1], a)
-            self.assertNotIn("spotify:abc", Library(d).items)  # zonder zekerheid dat het van Spotify kwam telt het niet
+            # zonder zekerheid dat het van Spotify kwam telt het niet
+            self.assertNotIn("spotify:abc", Library(d).items)
             Library(d).add("spotify:abc", "Test", "Ik", "spotify", done[1], a, heard=HEARD)
             e = Library(d).items["spotify:abc"].keep(True)  # opnieuw van schijf
             print("geleerde drop:", e.a["drops"], "echt:", drop)
@@ -235,7 +239,8 @@ class LearnTest(unittest.TestCase):
                 buf.extend(X[len(buf):p])
                 lv.F, lv.count, c.agent["t"], c.jump_t = np.array(buf, np.float32), p, klok[0], 0
 
-            async def ronde(coro, _):           # niemand wisselt van nummer: de volgende ronde begint na anderhalve seconde
+            # niemand wisselt van nummer: de volgende ronde begint na anderhalve seconde
+            async def ronde(coro, _):
                 coro.close()
                 await stap(_)
                 raise TimeoutError
@@ -331,7 +336,8 @@ def spotify_analyse(per=0.4, fout=False):
                 bars.append([round(t, 3), 0.9])
             beats.append([round(t, 3), 0.8])
             for h in (0, 0.5):
-                seg.append([round(t + h * per, 3), 0.8, L - att, 0.02, L if h == 0 else L - 5, [0.5] * 12, [40.0, 30.0 - 60 * h] + [0.0] * 10])
+                seg.append([round(t + h * per, 3), 0.8, L - att, 0.02, L if h == 0 else L - 5, [0.5] * 12,
+                        [40.0, 30.0 - 60 * h] + [0.0] * 10])
             t += per
     return dict(dur=t, tempo=60 / per, loud=-5, sig=4, bars=bars, beats=beats, sections=[], segments=seg), drops
 
@@ -341,7 +347,8 @@ class PlanTest(unittest.TestCase):
         from plans import Plan, Plans, valid
         a, drops = spotify_analyse()
         self.assertTrue(valid(a))
-        for kapot in ({}, [], dict(a, beats=[]), dict(a, dur="x"), dict(a, segments=[[1]] * 20), dict(a, tempo=float("nan"))):
+        for kapot in ({}, [], dict(a, beats=[]), dict(a, dur="x"), dict(a, segments=[[1]] * 20),
+                dict(a, tempo=float("nan"))):
             self.assertFalse(valid(kapot))
         p = Plan("a" * 22, a)
         self.assertEqual(len(p.a["drops"]), 2, p.a["drops"])
@@ -396,15 +403,18 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                             await asyncio.sleep(0.2)
                     async with s.post(u + "/login", json={"key": "fout"}, ssl=False) as r:
                         self.assertEqual(r.status, 401)
-                    async with s.post(u + "/login", json={"key": key}, ssl=False, headers={"Origin": "https://kwaad.example"}) as r:
+                    async with s.post(u + "/login", json={"key": key}, ssl=False,
+                            headers={"Origin": "https://kwaad.example"}) as r:
                         self.assertEqual(r.status, 403)
                     async with s.post(u + "/login", json={"key": key}, ssl=False) as r:
                         self.assertEqual(r.status, 200)
                     async with s.ws_connect(u.replace("http", "ws", 1) + "/ws", ssl=False) as w:
                         await w.send_json({"cmd": "set", "values": {"spotify_data": True}})
-                        while not ((await w.receive_json(timeout=5)).get("state") or {}).get("settings", {}).get("spotify_data"):
+                        while not ((await w.receive_json(timeout=5)).get("state") or {}).get("settings", {}).get(
+                                "spotify_data"):
                             pass
-                    for lijf, goed in (({"id": "a" * 22, "a": spotify_analyse()[0]}, 200), ({"id": "../x", "a": {}}, 400), ([], 400)):
+                    for lijf, goed in (({"id": "a" * 22, "a": spotify_analyse()[0]}, 200),
+                            ({"id": "../x", "a": {}}, 400), ([], 400)):
                         async with s.post(u + "/api/plan", json=lijf, ssl=False) as r:
                             self.assertEqual(r.status, goed)
                     async with aiohttp.ClientSession() as pc:  # pc koppelen zonder code te typen
@@ -427,7 +437,8 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual((await r.json())["key"], key)
                     async with s.ws_connect(u + "/ws", ssl=False) as ui, s.ws_connect(
                             u + "/ws?bron=pc&stil=1", ssl=False, headers={"Authorization": "Bearer " + key}) as au:
-                        await ui.send_json({"cmd": "set", "values": {"running": True, "latency_ms": 0, "energy": 999, "mode": "onzin"}})
+                        await ui.send_json({"cmd": "set",
+                                "values": {"running": True, "latency_ms": 0, "energy": 999, "mode": "onzin"}})
                         await ui.send_str("geen json")
                         t0, log = time.monotonic(), []
 
@@ -441,7 +452,8 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                         async def listen():
                             async for m in ui:
                                 j = json.loads(m.data)
-                                log.append((time.monotonic() - t0 + begin, np.array(j["lamps"]).max(), j.get("state")))
+                                log.append((time.monotonic() - t0 + begin, np.array(j["lamps"]).max(),
+                                        j.get("state")))
                         f = asyncio.create_task(listen())
                         await feed()
                         f.cancel()
@@ -466,7 +478,8 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_unknown(self):
         drop, log, st = await self.play(False)
-        seen = next(t for t, q in st if q["section"] in ("drop", "groove") and t > drop - 1)     # nagemaakte muziek telt niet altijd als drop, maar het licht gaat wel vol aan
+        # nagemaakte muziek telt niet altijd als drop, maar het licht gaat wel vol aan
+        seen = next(t for t, q in st if q["section"] in ("drop", "groove") and t > drop - 1)
         print(f"onbekend: drop op {seen:.2f} (echt {drop:.2f}), club={st[-1][1]['club']}")
         self.assertTrue(all(q["known"] is None for _, q in st))
         self.assertLess(abs(seen - drop), 2.2)      # in echte tijd, met de vertraging van de hele server erbij

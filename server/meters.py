@@ -23,7 +23,8 @@ def _weights(size):
 
 def scale(rows, tilt=3.0):
     """Heights 0..100 of the last moment. Every bar is measured against its own loudest recent moments, mixed with the loudest part of the whole."""
-    q = 20 * np.log10(np.asarray(rows, np.float32) + 1e-6) + tilt * np.log2(MID / 1000)       # high tones carry less energy but sound just as loud
+    # high tones carry less energy but sound just as loud
+    q = 20 * np.log10(np.asarray(rows, np.float32) + 1e-6) + tilt * np.log2(MID / 1000)
     top = np.percentile(q, 97, axis=0)
     all_ = top.max()
     if all_ < -62:
@@ -42,7 +43,8 @@ def punch(rise):
 
 class Meters:
     def __init__(self):
-        self.buf, self.rows, self.rise, self.prev = np.zeros(2048 - HOP, np.float32), np.zeros((0, N), np.float32), np.zeros(0), []
+        self.buf, self.rows, self.rise, self.prev = np.zeros(2048 - HOP, np.float32), np.zeros((0, N),
+                np.float32), np.zeros(0), []
         self.W, self.win, self.ref = _weights(2048), np.hanning(2048).astype(np.float32), 1e-3
         self.low = MID < 115
 
@@ -75,7 +77,8 @@ def from_features(F):
     if len(F) < 20:
         return [0] * N, 0
     at = np.log2(np.array([75.0, 250.0, 1200.0, 6000.0]))
-    lv = np.array([np.interp(np.log2(MID), at, r) for r in F[-3:, 1:5]]).max(0) / (np.percentile(F[:, 1:5], 97) + 1e-6)
+    lv = (np.array([np.interp(np.log2(MID), at, r) for r in F[-3:, 1:5]]).max(0) / (np.percentile(F[:, 1:5], 97)
+            + 1e-6))
     note = F[-3:, 9:21].mean(0)
     note = note / (note.max() + 1e-6)
     k = note[np.round(12 * np.log2(MID / 261.63)).astype(int) % 12]

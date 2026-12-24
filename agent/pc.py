@@ -62,10 +62,13 @@ def setup():
     if os.path.exists(here):
         with open(here, encoding="utf8") as f:
             host = f.read()
-    host = (host or input("Address of the server (e.g. 192.168.1.20:8443): ")).strip().removeprefix("https://").rstrip("/")
+    host = (host or input("Address of the server (e.g. 192.168.1.20:8443): ")).strip().removeprefix(
+            "https://").rstrip(
+            "/")
     host = host if ":" in host else host + ":8443"
     name, _, port = host.partition(":")
-    cert = hashlib.sha256(ssl.PEM_cert_to_DER_cert(ssl.get_server_certificate((name, int(port)), timeout=10))).hexdigest()
+    cert = hashlib.sha256(
+            ssl.PEM_cert_to_DER_cert(ssl.get_server_certificate((name, int(port)), timeout=10))).hexdigest()
     a = post(host, cert, {})
     if "error" in a:
         raise SystemExit(a["error"])
@@ -122,7 +125,8 @@ def players():
     col = en.EnumAudioEndpoints(0, 1)
     for i in range(col.GetCount()):
         d = col.Item(i)
-        ses = d.Activate(IAudioSessionManager2._iid_, comtypes.CLSCTX_ALL, None).QueryInterface(IAudioSessionManager2).GetSessionEnumerator()
+        ses = d.Activate(IAudioSessionManager2._iid_, comtypes.CLSCTX_ALL, None).QueryInterface(
+                IAudioSessionManager2).GetSessionEnumerator()
         for k in range(ses.GetCount()):
             c = ses.GetSession(k).QueryInterface(IAudioSessionControl2)
             if c.GetState() != 1:  # 1 = speelt
@@ -143,7 +147,9 @@ def loopbacks():
 def outputs():
     """Alles waar je zelf voor kan kiezen. Voicemeeters B-uitgangen horen erbij: die geven ook een kopie als het geluid via ASIO speelt.
     Daar kan ook een microfoon op staan, dus ze worden nooit vanzelf gekozen."""
-    return [m for m in sc.all_microphones(include_loopback=True) if m.isloopback or m.name.startswith("Voicemeeter Out B")]
+    return [m
+            for m in sc.all_microphones(include_loopback=True) if m.isloopback
+            or m.name.startswith("Voicemeeter Out B")]
 
 
 def can_open(dev):
@@ -192,7 +198,8 @@ class Source:
     def follow_spotify(self):
         """Speelt Spotify, dan volgen we Spotify: rechtstreeks, of via de speaker als Spotify zijn uitgang voor zich alleen houdt."""
         now = self.now = players()
-        rest = {n: v for p in now.values() for n, v in p.items() if v > 1e-3 and n != "spotify" and not n.startswith(("voicemeeter", "python"))}
+        rest = {n: v for p in now.values()
+                for n, v in p.items() if v > 1e-3 and n != "spotify" and not n.startswith(("voicemeeter", "python"))}
         want = next((k for k, p in now.items() if "spotify" in p), None)
         if want is None or self.spotify is False:  # op pauze: volg wat er wel speelt, bv. YouTube
             self.app = max(rest, key=rest.get) if rest else ""
@@ -205,7 +212,8 @@ class Source:
             return True
         if want in devs and can_open(devs[want]):
             self.dev, self.app = devs[want], "spotify"
-        else:  # een mengpaneel als Voicemeeter stuurt Spotify door naar de echte speaker: daar mag iedereen meeluisteren
+        else:
+            # een mengpaneel als Voicemeeter stuurt Spotify door naar de echte speaker: daar mag iedereen meeluisteren
             mix = [k for k, p in now.items() if k in devs and any(n.startswith("voicemeeter") for n in p)]
             self.app = "mix" if rest else "spotify"  # speelt er nog iets, dan is het niet zeker Spotify
             if self.dev is None or self.dev.id not in mix or time.monotonic() - self.loud_t > 4:
@@ -228,7 +236,8 @@ class Source:
                     real[k] = max(real.get(k, (False, 0.0)), (n in BROWSERS, v))
         if not real:
             return False
-        named = self.dev is not None and self.name and self.name.lower() in self.dev.name.lower()     # een voorkeur uit de instellingen gaat voor zolang daar geluid is
+        # een voorkeur uit de instellingen gaat voor zolang daar geluid is
+        named = self.dev is not None and self.name and self.name.lower() in self.dev.name.lower()
         if self.dev is not None and (self.dev.id in real or named) and time.monotonic() - self.loud_t < 4:
             return True
         devs = {m.id: m for m in loopbacks()}
@@ -247,14 +256,18 @@ class Source:
         if self.dev is None or self.dev.id != m.id:
             self.dev, self.loud_t = m, time.monotonic()
         self.state, self.busy_dev = "ok", ""
-        here, loud = self.now.get(m.id, {}), {n for p in self.now.values() for n, v in p.items() if v > 1e-3 and not n.startswith(("voicemeeter", "python"))}
+        here, loud = self.now.get(m.id, {}), {n for p in self.now.values()
+                for n, v in p.items() if v > 1e-3 and not n.startswith(("voicemeeter", "python"))}
         mixed = any(n.startswith("voicemeeter") for n in here)
-        apps = (loud if mixed else set(here)) | ({"spotify"} if self.spotify and (mixed or "spotify" in here) else set())
+        apps = ((loud if mixed else set(here)) | ({"spotify"} if self.spotify and (mixed or "spotify" in here)
+                else set()))
         self.app = next(iter(apps)) if len(apps) == 1 else "mix" if apps else ""
 
     def report(self):
-        outs = [dict(name=m.name, apps=[n for n in self.now.get(m.id, {}) if not n.startswith("python")]) for m in outputs()]
-        return json.dumps(dict(cmd="agent", state=self.state, app=self.app, dev=self.busy_dev or (self.dev.name if self.dev else ""), outs=outs))
+        outs = [dict(name=m.name, apps=[n for n in self.now.get(m.id, {}) if not n.startswith("python")])
+                for m in outputs()]
+        return json.dumps(dict(cmd="agent", state=self.state, app=self.app,
+                dev=self.busy_dev or (self.dev.name if self.dev else ""), outs=outs))
 
     def watch(self, put):
         ctypes.windll.ole32.CoInitializeEx(None, 0)
@@ -366,7 +379,8 @@ async def spicetify(put, plans):
 
 async def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--source", "--bron", dest="bron", help="part of the name of your preferred output; it is remembered")
+    p.add_argument("--source", "--bron", dest="bron",
+            help="part of the name of your preferred output; it is remembered")
     p.add_argument("--list", "--lijst", dest="lijst", action="store_true", help="show the available inputs")
     a = p.parse_args()
     if a.lijst:
@@ -407,15 +421,18 @@ async def main():
 
                     async def give(tid):
                         try:
-                            async with s.post(f"https://{cfg['server']}/api/plan", ssl=fp, json={"id": tid, "a": plans[tid]},
+                            async with s.post(f"https://{cfg['server']}/api/plan", ssl=fp,
+                                    json={"id": tid, "a": plans[tid]},
                                               headers={"Authorization": "Bearer " + cfg["key"]}) as r:
-                                print("Light plan ready on the server" if r.status == 200 else f"The server refused the analysis ({r.status})")
+                                print("Light plan ready on the server" if r.status == 200
+                                        else f"The server refused the analysis ({r.status})")
                         except (aiohttp.ClientError, OSError, KeyError) as e:
                             print("Analysis not sent:", type(e).__name__)
 
                     async def show(mid, pic):
                         try:
-                            async with s.post(f"https://{cfg['server']}/api/cover", ssl=fp, params={"id": mid}, data=pic,
+                            async with s.post(f"https://{cfg['server']}/api/cover", ssl=fp, params={"id": mid},
+                                    data=pic,
                                               headers={"Authorization": "Bearer " + cfg["key"]}) as r:
                                 if r.status != 200:
                                     print(f"The server refused the picture ({r.status})")

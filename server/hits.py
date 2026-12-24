@@ -81,14 +81,16 @@ def rolls(F, per, builds, tension, drops):
                 continue
             fast = np.median(np.diff(t[r])) < 0.8 * per
             calm = ctx[r].mean() == 0
-            used = sum(min(y, t[r[0]]) - max(x, t[r[0]] - 64 * per) for x, y in busy if y > t[r[0]] - 64 * per) / (64 * per)
+            used = (sum(min(y, t[r[0]]) - max(x, t[r[0]] - 64 * per) for x, y in busy if y > t[r[0]] - 64 * per) / (64
+                    * per))
             if calm and (not fast or w[r].mean() < 0.42 + 1.5 * used):   # a groove full of fills is no longer special
                 continue
             run += 1
             if calm:
                 busy.append((t[r[0]], t[r[-1]]))
             for j, k in enumerate(r):
-                out.append((float(t[k]), float(max(w[k], 0.35)), float(t[r[j + 1]] - t[k]) if j + 1 < len(r) else 0.0, run))
+                out.append((float(t[k]), float(max(w[k], 0.35)),
+                        float(t[r[j + 1]] - t[k]) if j + 1 < len(r) else 0.0, run))
     return out
 
 
@@ -107,7 +109,8 @@ class Ear:
             self.top = np.percentile(F[-20 * FPS::3, 5:9], 97, axis=0) + 0.05
         near = strength(F[-14:], self.top)
         i = len(near) - 2
-        if not (near[i] > 0.3 and near[i] >= near[i - 1] and near[i] > near[i + 1] and near[i] - near[i - 6:i].min() > 0.18):
+        if not (near[i] > 0.3 and near[i] >= near[i - 1] and near[i] > near[i + 1]
+                and near[i] - near[i - 6:i].min() > 0.18):
             if self.follow and self.hits and t - self.hits[-1][0] > 1.3 * period / FPS:
                 self.follow = False
             return

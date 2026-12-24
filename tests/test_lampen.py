@@ -15,7 +15,8 @@ from hue import Hue
 
 def zone(i, ids):
     return {"id": i, "metadata": {"name": i}, "status": "active",
-            "channels": [{"channel_id": k, "position": {"x": k}, "members": [{"service": {"rid": r}}]} for k, r in enumerate(ids)]}
+            "channels": [{"channel_id": k, "position": {"x": k}, "members": [{"service": {"rid": r}}]}
+                for k, r in enumerate(ids)]}
 
 
 class Proc:
@@ -121,7 +122,11 @@ class Aantal(unittest.TestCase):
         sh, out, beat = Show(2), [], 0.5
         for i in range(20 * 50):
             t = i / 50
-            out.append(sh.render(Cue(t=t, bpm=120, beat=int(t / beat), phase=t / beat % 1, since_kick=t % beat, **{k: v(t) if callable(v) else v for k, v in kw.items()}), n, S).max(1))
+            out.append(
+                    sh.render(Cue(t=t, bpm=120, beat=int(t / beat), phase=t / beat % 1, since_kick=t % beat,
+                    **{k: v(t) if callable(v) else v for k, v in kw.items()}),
+                    n, S).max(
+                    1))
         return np.array(out)[250:]
 
     def test_rustig_nummer_wordt_niet_druk_met_weinig_lampen(self):

@@ -20,15 +20,23 @@ import numpy as np
 
 from laserist import seed
 
-HEADS = 8                               # zoveel spots stuurt de app aan; een podium met meer of minder verdeelt ze, net als de lampen
+# zoveel spots stuurt de app aan; een podium met meer of minder verdeelt ze, net als de lampen
+HEADS = 8
 TOP = np.array([[180.0], [150.0]])      # hoogste snelheid van pan en tilt (graden/s), zoals bij echte spots
 PUSH = 500.0                            # hoogste versnelling (graden/s2)
-WIDE = 1.1                              # op een gewoon podium hangt de buitenste spot zo ver opzij, in keren zijn hoogte; de pagina rekent met de echte plaats
-FIT = {"park": ("park",), "calm": ("tide", "mirror", "fan", "drift", "lean", "weave", "rest"), "warm": ("mirror", "drift", "wave", "lean", "weave", "eight", "roam", "rest"),
-       "groove": ("rest", "wave", "mirror", "cancan", "circle", "cross", "bump", "peel", "scissor", "eight", "weave", "roam", "free"), "build": ("gather",), "rise": ("bloom",),
+# op een gewoon podium hangt de buitenste spot zo ver opzij, in keren zijn hoogte; de pagina rekent met de echte
+# plaats
+WIDE = 1.1
+FIT = {"park": ("park",), "calm": ("tide", "mirror", "fan", "drift", "lean", "weave", "rest"),
+        "warm": ("mirror", "drift", "wave", "lean", "weave", "eight", "roam", "rest"),
+       "groove": ("rest", "wave", "mirror", "cancan", "circle", "cross", "bump", "peel", "scissor", "eight", "weave",
+           "roam", "free"),
+           "build": ("gather",), "rise": ("bloom",),
        "drop": ("split", "cancan", "whip", "peel", "rest", "cross", "scissor", "eight", "free", "roam", "bally")}
-PHRASE = {"park": 32, "calm": 32, "warm": 16, "groove": 16, "drop": 16, "build": 4096, "rise": 4096}         # tellen per figuur
-LEAD = {"calm": 6, "warm": 4, "groove": 2, "drop": 2}      # zoveel tellen voor de nieuwe zin vertrekken ze, zodat ze op tel een aankomen
+# tellen per figuur
+PHRASE = {"park": 32, "calm": 32, "warm": 16, "groove": 16, "drop": 16, "build": 4096, "rise": 4096}
+# zoveel tellen voor de nieuwe zin vertrekken ze, zodat ze op tel een aankomen
+LEAD = {"calm": 6, "warm": 4, "groove": 2, "drop": 2}
 TAU = 2 * math.pi
 STILL = ("park", "gather", "ready", "open", "bloom")      # hier horen alle spots bij elkaar, wat er ook speelt
 
@@ -68,23 +76,33 @@ class Motion:
         self.pair = np.floor(np.abs(i - (n - 1) / 2)).astype(int)       # hoeveelste paar vanaf het midden
         self.far = np.maximum(self.pair.max(), 1)
         self.p = self.pose(0.0)                                 # waar ze nu wijzen
-        self.v, self.r = np.zeros((2, n)), self.p.copy()         # hoe snel ze draaien, en waar ze nu zouden moeten zijn
+        # hoe snel ze draaien, en waar ze nu zouden moeten zijn
+        self.v, self.r = np.zeros((2, n)), self.p.copy()
         self.lap, self.big = 32, 12.0                             # tellen per golf en hoe breed ze is, zie pace
-        self.zoom, self.meet, self.near = 1.0, 0.0, 0.0          # breedte van de bundel, hoezeer alles op de dj mikt, hoe ver de opbouw is
+        # breedte van de bundel, hoezeer alles op de dj mikt, hoe ver de opbouw is
+        self.zoom, self.meet, self.near = 1.0, 0.0, 0.0
         self.t, self.x, self.key, self.song, self.sec = None, 0.0, None, None, None
         self.start, self.from_, self.dur, self.wait = self.p.copy(), 0.0, 1.0, np.zeros(n)
         self.last, self.used, self.loud, self.level, self.hard, self.quiet, self.still = [], {}, 0.5, 0.5, 0.5, False, False
         self.k, self.dir, self.size, self.base, self.alt = 1.0, 1, 1.0, 0.0, 0.5
-        self.alone, self.lots = 0.0, np.random.default_rng(seed).random((6, n))      # hoezeer elke spot zijn eigen weg gaat, en wat elke spot daarvoor trok
+        # hoezeer elke spot zijn eigen weg gaat, en wat elke spot daarvoor trok
+        self.alone, self.lots = 0.0, np.random.default_rng(seed).random((6, n))
         self.top, self.ran, self.hits, self.speed = np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n)
 
     # --- wat hoort er bij dit moment -------------------------------------------
     def part(self, cue):
-        if cue.section == "stil" or self.quiet and self.level < (0.15 if cue.heat >= 0.5 else 0.22) and cue.section not in ("build", "drop") and not cue.run:      # enkel als het echt stil is: een gewone break zwaait traag door
+        # enkel als het echt stil is: een gewone break zwaait traag door
+        if (cue.section == "stil"
+                or self.quiet and self.level < (0.15 if cue.heat >= 0.5 else 0.22)
+                and cue.section not in ("build", "drop") and not cue.run):
             return "park"
         if cue.heat < 0.5:                  # geen dansmuziek: alles blijft traag, en een refrein mag wat ruimer
-            return "rise" if cue.section == "build" else "warm" if cue.power > 0.55 and self.hard > 0.4 or self.name_of("warm") and cue.power > 0.4 else "calm"
-        if cue.section == "drop" or cue.section == "groove" and cue.since_drop * cue.bpm < 60 * 47 and self.name_of("drop") and self.hard > 0.5:
+            return ("rise" if cue.section == "build"
+                    else "warm" if cue.power > 0.55 and self.hard > 0.4 or self.name_of("warm") and cue.power > 0.4
+                    else "calm")
+        if (cue.section == "drop"
+                or cue.section == "groove" and cue.since_drop * cue.bpm < 60 * 47 and self.name_of("drop")
+                and self.hard > 0.5):
             return "drop"                   # het stuk na de klap hoort nog bij de drop
         if cue.section == "build" or cue.run > 0.05:
             return "build"
@@ -97,7 +115,8 @@ class Motion:
         if cue.heat < 0.5 and part in ("calm", "warm"):
             soft = self.loud < 0.35
             want = (6.5 - 2.5 * min(1.0, cue.power)) * (1.8 if soft else 1) * cue.bpm / 60
-            self.lap, self.big = min((4, 8, 16, 32, 64), key=lambda b: abs(math.log(b / want))), 12.0 if soft else 18.0
+            self.lap, self.big = min((4, 8, 16, 32, 64),
+                    key=lambda b: abs(math.log(b / want))), 12.0 if soft else 18.0
 
     def name_of(self, part):
         return self.key is not None and self.key[0] == part
@@ -105,7 +124,8 @@ class Motion:
     def pick(self, cue, part, nr):
         """De figuur voor deze zin: vast per nummer, maar bij elke terugkeer anders, en nooit wat er net was."""
         r = random.Random(seed(cue, 100 * nr + self.seed) ^ 0x5F3759DF)
-        self.dir, self.size, self.base, self.alt = r.choice((-1, 1)), r.uniform(0.8, 1.15), r.uniform(-4, 5), r.random()
+        self.dir, self.size, self.base, self.alt = r.choice((-1, 1)), r.uniform(0.8, 1.15), r.uniform(-4,
+                5), r.random()
         self.lots = np.random.default_rng(r.getrandbits(32)).random((6, self.n))
         want = self.apart(cue)
         menu = [f for f in FIT[part] if f not in self.last[-2:]] or list(FIT[part])
@@ -123,11 +143,13 @@ class Motion:
         if "rest" in menu and r.random() < (0.3 if part in ("groove", "drop") else 0.15):
             return "rest"                   # geregeld gewoon stil: dan valt de volgende beweging op
         menu = [f for f in menu if f != "rest"] or menu
-        return min(menu, key=lambda f: self.used.get(f, 0) + 1.3 * r.random() - (1.2 * want if f in ("roam", "free") else 0))
+        return min(menu,
+                key=lambda f: self.used.get(f, 0) + 1.3 * r.random() - (1.2 * want if f in ("roam", "free") else 0))
 
     def apart(self, cue):
         """Hoezeer elke spot nu zijn eigen weg mag gaan, 0..1: energie trekt ze uiteen, lange zwevende klanken houden ze bij elkaar."""
-        push = 0.55 * cue.drive + 0.45 * cue.power if cue.heat >= 0.5 else 0.35 * cue.power + 0.9 * cue.heat + 0.25 * cue.drive
+        push = (0.55 * cue.drive + 0.45 * cue.power if cue.heat >= 0.5
+                else 0.35 * cue.power + 0.9 * cue.heat + 0.25 * cue.drive)
         return float(np.clip((push - 0.32) / 0.38, 0, 1) * (1 - 0.85 * cue.air))
 
     def go(self, cue, x, beats, wait=0.0, only=None):
@@ -145,7 +167,9 @@ class Motion:
         self.t = cue.t
         true = cue.beat + cue.phase
         jump = cue.song != self.song or abs(true - self.x) > 3
-        self.x = true if jump else self.x + dt * cue.bpm / 60 + (true - self.x - dt * cue.bpm / 60) * (1 - math.exp(-dt / 0.3))       # een bijgesteld tempo geeft geen schok
+        # een bijgesteld tempo geeft geen schok
+        self.x = (true if jump
+                else self.x + dt * cue.bpm / 60 + (true - self.x - dt * cue.bpm / 60) * (1 - math.exp(-dt / 0.3)))
         if cue.song != self.song:
             self.song, self.last, self.used, self.key, self.near = cue.song, [], {}, None, 0.0
         x, self.k = self.x, cue.bpm
@@ -161,8 +185,11 @@ class Motion:
         at = (cue.since_drop * cue.bpm / 60 if part == "drop" else x - 4 * first) + (LEAD.get(part, 0))
         nr = max(0, int(at // PHRASE[part]))
         fresh = self.key is None or self.key[0] != part
-        if self.key is None or jump or fresh and (part in ("build", "rise", "drop") or self.key[0] in ("build", "rise") or cue.section == "break" != self.sec or x - self.from_ > 8) \
-                or not fresh and nr != self.key[1] and x - self.from_ > 8 and (cue.left is None or cue.left > 4 + LEAD.get(part, 0)):       # geen nieuwe figuur vlak voor een ander deel
+                # geen nieuwe figuur vlak voor een ander deel
+        if self.key is None or jump or fresh and (part in ("build", "rise", "drop")
+                or self.key[0] in ("build", "rise") or cue.section == "break" != self.sec or x - self.from_ > 8) \
+                or not fresh and nr != self.key[1] and x - self.from_ > 8 and (cue.left is None
+                    or cue.left > 4 + LEAD.get(part, 0)):
             if part == "build" and fresh:
                 self.near = 0.0
             self.key, self.sec, name = (part, nr), cue.section, self.pick(cue, part, nr)
@@ -171,12 +198,21 @@ class Motion:
                 self.pace(cue, part)
                 self.last, self.used[name] = (self.last + [name])[-4:], self.used.get(name, 0) + 1
                 # bij een drop vertrekt het midden eerst; bij een wissel gaat het paar per paar of samen
-                wait = 0.25 * self.pair if name == "open" else 0.25 * (self.pair if self.alt < 0.5 else self.far - self.pair) * (self.alt < 0.8) if part in ("groove", "drop") else 0.0
-                self.go(cue, x, 1.25 if name == "open" else 8 if part in ("park", "build", "rise") else 4 if fresh and part in ("calm", "warm") else LEAD.get(part, 4), wait)
+                wait = (0.25 * self.pair if name == "open"
+                        else 0.25 * (self.pair if self.alt < 0.5 else self.far - self.pair) * (self.alt < 0.8)
+                        if part in ("groove", "drop") else 0.0)
+                self.go(cue, x,
+                        1.25 if name == "open"
+                        else 8 if part in ("park", "build", "rise")
+                        else 4 if fresh and part in ("calm", "warm") else LEAD.get(part, 4),
+                        wait)
         part = self.key[0]
-        # de opbouw: hoe ver alles al naar de dj wijst. Vlak voor de drop staat het stil, en in het donker draaien ze al naar hun vertrekpunt
+        # de opbouw: hoe ver alles al naar de dj wijst. Vlak voor de drop staat het stil, en in het donker draaien ze
+        # al naar hun vertrekpunt
         dark = part == "build" and (cue.dark and (left is None or left < 4) or left is not None and left < 1)
-        self.still = part == "build" and (cue.dark or dark or cue.held is not None or left is not None and left < 2.5 or cue.progress > 0.97)
+        self.still = (part == "build"
+                and (cue.dark or dark or cue.held is not None or left is not None and left < 2.5
+                or cue.progress > 0.97))
         if part == "build" and not self.still:
             self.near = max(self.near, min(1.0, max(cue.progress, 0.3 * cue.run)))
         if dark and cue.held is None and self.name != "ready":
@@ -202,7 +238,9 @@ class Motion:
         for _ in range(k):
             self.r = self.r + move * h
             e = self.r - self.p
-            v = np.clip(np.clip(move, -TOP, TOP) + np.sign(e) * np.minimum(6 * np.abs(e), np.sqrt(0.8 * PUSH * np.abs(e))), -TOP, TOP)
+            v = np.clip(np.clip(move, -TOP, TOP)
+                    + np.sign(e) * np.minimum(6 * np.abs(e), np.sqrt(0.8 * PUSH * np.abs(e))),
+                    -TOP, TOP)
             self.v = self.v + np.clip(v - self.v, -PUSH * h, PUSH * h)
             self.p = self.p + self.v * h
 
@@ -228,15 +266,19 @@ class Motion:
         out = np.stack((pan * np.ones(self.n), tilt * np.ones(self.n)))
         if self.name in STILL or self.name in ("roam", "free", "rest"):
             return out
-        return out + (0.55 if self.key[0] in ("groove", "drop") else 0.27) * self.alone * self.own(x) * np.array([[1.0], [0.6]])
+        return (out
+                + (0.55 if self.key[0] in ("groove", "drop") else 0.27) * self.alone * self.own(x)
+                * np.array([[1.0], [0.6]]))
 
     def own(self, x):
         """De eigen beweging van elke spot, als afwijking van waar hij hoort: elk zijn richting, zijn ronde en zijn moment, maar wel op de tel."""
-        a, b, q = 20.0, np.array([4, 6, 8, 8, 12, 16])[(self.lots[0] * 6).astype(int)] * (1 if self.key[0] in ("groove", "drop") else 2), self.lots
+        a, b, q = 20.0, np.array([4, 6, 8, 8, 12, 16])[(self.lots[0] * 6).astype(int)] * (1
+                if self.key[0] in ("groove", "drop") else 2), self.lots
         for i in range(self.n):
             b[i] = beats_for(1.6 * a, b[i], self.k)
         way = np.where(q[1] < 0.5, 1, -1)
-        return np.stack((a * (0.7 + 0.6 * q[2]) * np.sin(TAU * (x / b * way + q[3])), 0.6 * a * (0.6 + 0.6 * q[4]) * np.sin(TAU * (x / b * way + q[3] + 0.15 + 0.2 * q[5]))))
+        return np.stack((a * (0.7 + 0.6 * q[2]) * np.sin(TAU * (x / b * way + q[3])),
+                0.6 * a * (0.6 + 0.6 * q[4]) * np.sin(TAU * (x / b * way + q[3] + 0.15 + 0.2 * q[5]))))
 
     # --- de figuren: (pan, tilt) van elke spot op tel x ---------------------------
     def wave(self, x, beats, a, phase):
@@ -272,7 +314,8 @@ class Motion:
     def f_mirror(self, x):
         """Links en rechts gespiegeld: de twee helften komen naar elkaar toe en gaan weer uiteen."""
         a, z = self.big * self.size, 0.25 * self.mid
-        return 20 * self.u + np.sign(self.u) * self.wave(x, self.lap, 1.5 * a, z), 36 + self.base + self.wave(x, self.lap, 0.7 * a, z + 0.25)
+        return 20 * self.u + np.sign(self.u) * self.wave(x, self.lap, 1.5 * a, z), 36 + self.base + self.wave(x,
+                self.lap, 0.7 * a, z + 0.25)
 
     def f_fan(self, x):
         """Een waaier die traag open- en dichtgaat."""
@@ -286,17 +329,21 @@ class Motion:
 
     def f_wave(self, x):
         b, z = 8 if self.name_of("groove") else min(16, self.lap), self.i / self.n
-        return 22 * self.u + self.wave(x, b, 16 * self.size, z + 0.25), 36 + self.base + self.wave(x, b, 12 * self.size, z)
+        return 22 * self.u + self.wave(x, b, 16 * self.size, z + 0.25), 36 + self.base + self.wave(x, b,
+                12 * self.size, z)
 
     def f_lean(self, x):
         """Buren zoeken elkaar op: twee aan twee buigen ze naar elkaar toe tot de bundels raken, en weer weg."""
         b, z = self.lap, 0.5 * (self.i // 2 % 2)
-        return 22 * self.u + self.odd * self.wave(x, b, 1.4 * self.big * self.size, z), 36 + self.base + self.wave(x, b, 0.5 * self.big, z + 0.25)
+        return 22 * self.u + self.odd * self.wave(x, b, 1.4 * self.big * self.size, z), 36 + self.base + self.wave(x,
+                b, 0.5 * self.big, z + 0.25)
 
     def f_weave(self, x):
         """Vlechten: de even spots schuiven naar de ene kant, de oneven naar de andere, zodat de bundels elkaar telkens kruisen."""
         b = self.lap if self.key[0] in ("calm", "warm") else 8
-        return 10 * self.u + self.odd * self.wave(x, b, 26 * self.size, 0.12 * self.mid), 38 + self.base + self.wave(x, b, 6, self.i / self.n)
+        return 10 * self.u + self.odd * self.wave(x, b, 26 * self.size, 0.12 * self.mid), 38 + self.base + self.wave(
+                x,
+                b, 6, self.i / self.n)
 
     def f_eight(self, x):
         """Een liggende acht, de helften gespiegeld."""
@@ -318,7 +365,8 @@ class Motion:
             beats = min(self.quick(46, 2), every)
             z = x - int(4 * self.lots[1, i]) + beats
             k, u = int(z // every), float(ease((z % every) / beats))
-            spot = lambda j: ((self.lots[2, i] + 0.618034 * j) % 1, (self.lots[3, i] + 0.754878 * j) % 1)        # verspreid, zonder herhaling
+            # verspreid, zonder herhaling
+            spot = lambda j: ((self.lots[2, i] + 0.618034 * j) % 1, (self.lots[3, i] + 0.754878 * j) % 1)
             (p0, t0), (p1, t1) = spot(k - 1), spot(k)
             pan[i], tilt[i] = 46 * (p0 + (p1 - p0) * u) - 23, 24 + 26 * (t0 + (t1 - t0) * u)
         return 14 * self.u + pan, tilt + self.base
@@ -332,7 +380,8 @@ class Motion:
     def f_cancan(self, x):
         """De even en oneven spots gaan om de beurt op en neer, terwijl de waaier over twee keer zoveel tellen open- en dichtgaat."""
         big = 18 if self.name_of("drop") else 14
-        return self.u * (22 + 10 * self.alt + self.wave(x, 16, 16, 0)), 36 + self.base + self.wave(x, 4, big * self.size, 0.5 * (self.odd > 0))
+        return self.u * (22 + 10 * self.alt + self.wave(x, 16, 16, 0)), 36 + self.base + self.wave(x, 4,
+                big * self.size, 0.5 * (self.odd > 0))
 
     def f_circle(self, x):
         """Cirkels, de ene spot net na de andere."""
@@ -354,7 +403,8 @@ class Motion:
 
     def f_peel(self, x):
         """De ene spot vertrekt een halve tel na de andere, over het publiek en in de volgende twee maten weer terug."""
-        late = (self.i if self.dir > 0 else self.n - 1 - self.i) * 4 / self.n if self.alt < 0.6 else self.pair * 4 / (self.far + 1)
+        late = ((self.i if self.dir > 0 else self.n - 1 - self.i) * 4 / self.n if self.alt < 0.6
+                else self.pair * 4 / (self.far + 1))
         k = self.hop(x - late, 8, self.quick(30, 2))
         return 8 * self.u + 26 * (self.u if self.alt < 0.6 else -self.u) * self.size * k, 18 + self.base + 30 * k
 
@@ -385,7 +435,8 @@ class Motion:
     def f_gather(self, x):
         """De opbouw: een open waaier die traag naar de dj toe schuift, met een golf die kleiner wordt."""
         k = float(ease((self.near - 0.3) / 0.55))
-        side = -WIDE * self.u                         # zo ver opzij staat de dj, gezien vanaf deze spot, en iets voor hem op de vloer
+        # zo ver opzij staat de dj, gezien vanaf deze spot, en iets voor hem op de vloer
+        side = -WIDE * self.u
         pan, tilt = np.degrees(np.arctan2(side, 0.45)), np.degrees(np.arctan(np.hypot(side, 0.45)))
         fan = 34 * self.u * (1 - 0.6 * min(1.0, self.near / 0.5)), 38 + self.wave(x, 8, 10 * (1 - k), self.i / self.n)
         return fan[0] * (1 - k) + pan * k, fan[1] * (1 - k) + tilt * k

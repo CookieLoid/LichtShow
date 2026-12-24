@@ -8,7 +8,8 @@ blijven staan; een melodie of losse geluiden vlakken uit."""
 import numpy as np
 
 FPS, CUT = 50, 24
-HARD, SOFT = 0.5, 0.6       # zo hard moet een slag zijn tegenover de hardste van het nummer, en zo veel zachter is het ertussenin
+# zo hard moet een slag zijn tegenover de hardste van het nummer, en zo veel zachter is het ertussenin
+HARD, SOFT = 0.5, 0.6
 
 
 def strength(F, top=None):
@@ -57,7 +58,8 @@ def ladder(F, beats):
     b = np.asarray(beats, float) * FPS
     G = fold(strength(F), np.r_[b, 2 * b[-1] - b[-2]])
     out = np.zeros(len(b), int)
-    for i in range(len(b)):                              # de tel zelf en die ernaast, zodat een sprong op zijn plaats blijft
+    # de tel zelf en die ernaast, zodat een sprong op zijn plaats blijft
+    for i in range(len(b)):
         out[i] = max(level(G[max(0, i - 1):i + 1].mean(0)), level(G[i:i + 2].mean(0))) if i else level(G[:2].mean(0))
     return steady(out)
 
@@ -92,7 +94,8 @@ def plan(L, beats, d, lo, drive):
         while i >= max(first, e - 40) and gap <= 2:
             two, gap = (i, 0) if L[i] >= 2 else (two, gap + 1)
             i -= 1
-        if L[max(first, two - 8):two].mean() < 1.6 and s - two <= 34 or not any(map(full, range(two, s))):       # een beat die gewoon doorloopt niet
+        # een beat die gewoon doorloopt niet
+        if L[max(first, two - 8):two].mean() < 1.6 and s - two <= 34 or not any(map(full, range(two, s))):
             s = two
     before = L[max(first, s - 16):s]
     if e - s > 40 or len(before) >= 4 and np.median(before) >= want or len(before) < 4 and want == 2:

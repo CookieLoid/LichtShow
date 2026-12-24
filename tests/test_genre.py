@@ -18,7 +18,8 @@ import names
 from show import Cue, Show
 from synth import techno
 
-SET = dict(palette="custom", custom=["#ff2010", "#60e0c0", "#4060ff"], saturation=1.0, bright=[0, 1], strobe=True, white=1.0,
+SET = dict(palette="custom", custom=["#ff2010", "#60e0c0", "#4060ff"], saturation=1.0, bright=[0, 1], strobe=True,
+        white=1.0,
            strobe_level=0.7, energy=1.0, size="auto", panic=False)
 
 
@@ -28,7 +29,8 @@ class Namen(unittest.TestCase):
         e = lambda n: genre.named(n)[0]
         for hard in ("Hardcore", "Hardstyle", "Drum & Bass", "hard techno/industrial", "Uptempo", "rawstyle"):
             self.assertGreater(e(hard), 0.9, hard)
-        for club in ("Techno", "tech house", "House", "trance"):      # clubmuziek: energiek, maar een trap onder hardstyle
+        # clubmuziek: energiek, maar een trap onder hardstyle
+        for club in ("Techno", "tech house", "House", "trance"):
             self.assertTrue(0.75 < e(club) < 0.87, club)
         for zacht in ("Soundtracks", "classical", "Film Score", "singer-songwriter", "Jazz", "Lo-Fi"):
             self.assertLess(e(zacht), 0.2, zacht)
@@ -89,7 +91,8 @@ class Klank(unittest.TestCase):
             lv._add(q)
             o.step(lv)
         self.assertLess(o.sure, 0.1)
-        self.assertAlmostEqual(o.now, genre.START, delta=0.05)      # tot er echt iets te horen is, blijft het neutraal
+        # tot er echt iets te horen is, blijft het neutraal
+        self.assertAlmostEqual(o.now, genre.START, delta=0.05)
 
 
 class Lampen(unittest.TestCase):
@@ -101,12 +104,14 @@ class Lampen(unittest.TestCase):
         for i in range(1000):
             t = i / 50
             b = t * 2.2
-            c = Cue(t=t, club=1.0, section="drop" if t < 6 else "groove", beat=int(b), phase=b % 1, bpm=132, level=0.9, since_drop=t, since_kick=(b % 1) / 2.2,
+            c = Cue(t=t, club=1.0, section="drop" if t < 6 else "groove", beat=int(b), phase=b % 1, bpm=132,
+                    level=0.9, since_drop=t, since_kick=(b % 1) / 2.2,
                     drive=1.0, pace=0.5, pattern=lambda bar: pat, heat=heat, riff=riff)
             L.append(sh.render(c, 6, SET | keuze))
         L = np.array(L)
         m = L.max(2)
-        op = sum(((m[3:, j] - m[:-3, j] > 0.25) & (m[2:-1, j] - np.r_[m[:1, j], m[:-4, j]] <= 0.25)).sum() for j in range(6)) / 20
+        op = (sum(((m[3:, j] - m[:-3, j] > 0.25) & (m[2:-1, j] - np.r_[m[:1, j], m[:-4, j]] <= 0.25)).sum()
+                for j in range(6)) / 20)
         wit = ((L.min(2) > 0.55 * m) & (m > 0.4)).any(1).mean()
         d = m[60:] - m[50:-10]
         samen = ((d > 0.1).sum(1) >= 4) | ((d < -0.1).sum(1) >= 4)
@@ -148,8 +153,10 @@ class Lampen(unittest.TestCase):
         for i in range(2000):
             t = i / 50
             b = t * 2.1
-            c = Cue(t=t, club=1.0, section=("groove", "build", "drop", "break")[int(t / 5) % 4], beat=int(b), phase=b % 1, bpm=126, level=0.6 + 0.4 * (i % 70 < 20),
-                    since_drop=t % 5, drive=1.0, pace=0.8, run=1.0, flash=True, tension=0.8, progress=t % 5 / 5, to_drop=5 - t % 5, change=float(i % 45 == 0),
+            c = Cue(t=t, club=1.0, section=("groove", "build", "drop", "break")[int(t / 5) % 4], beat=int(b),
+                    phase=b % 1, bpm=126, level=0.6 + 0.4 * (i % 70 < 20),
+                    since_drop=t % 5, drive=1.0, pace=0.8, run=1.0, flash=True, tension=0.8, progress=t % 5 / 5,
+                        to_drop=5 - t % 5, change=float(i % 45 == 0),
                     pattern=lambda bar: np.ones((16, 4)), heat=0.25, riff=float(i % 60 < 30))
             L.append(sh.render(c, 6, SET).max(1))
         d = np.abs(np.diff(np.array(L)[25:], axis=0))
@@ -172,7 +179,8 @@ class Lampen(unittest.TestCase):
             sh, L = Show(2), []
             for i in range(400):
                 t = i / 50
-                c = Cue(t=t, club=1.0, section="build", beat=int(t * 2), phase=t * 2 % 1, bpm=120, level=0.6, to_drop=8.2 - t, progress=t / 8, run=1.0,
+                c = Cue(t=t, club=1.0, section="build", beat=int(t * 2), phase=t * 2 % 1, bpm=120, level=0.6,
+                        to_drop=8.2 - t, progress=t / 8, run=1.0,
                         flash=True, tension=t / 8, drive=0.2, heat=heat)
                 L.append(sh.render(c, 6, SET).max(1))
             L = np.array(L)
@@ -184,7 +192,9 @@ class Lampen(unittest.TestCase):
 
 class Opzoeken(unittest.TestCase):
     BAND = dict(artists=[dict(name="Andere Band", score=100, tags=[dict(name="polka", count=9)]),
-                         dict(name="De Band", score=95, tags=[dict(name="pop", count=1), dict(name="nu metal", count=8), dict(name="seen live", count=3)])])
+                         dict(name="De Band", score=95,
+                             tags=[dict(name="pop", count=1), dict(name="nu metal", count=8),
+                             dict(name="seen live", count=3)])])
 
     def test_juiste_artiest(self):
         self.assertEqual(names.Names.pick("de band", self.BAND)[0], ("nu metal", 8))
@@ -236,14 +246,20 @@ class Opzoeken(unittest.TestCase):
             self.assertNotIn("ambient", top(heard=0.95))
             n.tags["de band||lied"] = [("Techno", 1)]
             n.tags["de band|plaat"] = [("peak time techno", 6)]
-            self.assertEqual(top(album="Plaat (Deluxe Edition)", title="Lied - Remastered 2011", heard=0.85)[0], "peak time techno")
+            self.assertEqual(top(album="Plaat (Deluxe Edition)", title="Lied - Remastered 2011", heard=0.85)[0],
+                    "peak time techno")
         self.assertEqual(names.clean("Lied - Remastered 2011"), "Lied")
         self.assertEqual(names.clean("Plaat (Deluxe Edition)"), "Plaat")
         self.assertEqual(names.clean("Shine On (Pts. 6-9)"), "Shine On (Pts. 6-9)")
-        winkel = dict(results=[dict(artistName="Iemand Anders", trackName="Lied", primaryGenreName="Pop"), dict(artistName="De Band & Co", trackName="Lied (feat. X)", primaryGenreName="Hip-Hop/Rap")])
+        winkel = dict(
+                results=[dict(artistName="Iemand Anders", trackName="Lied", primaryGenreName="Pop"),
+                dict(artistName="De Band & Co", trackName="Lied (feat. X)", primaryGenreName="Hip-Hop/Rap")])
         self.assertEqual(names.Names.pick_song("De Band", "Lied", winkel), [("Hip-Hop", 1), ("Rap", 1)])
-        platen = {"release-groups": [{"title": "Plaat", "artist-credit": [{"name": "De Band"}], "tags": [dict(name="nu metal", count=3)]},
-                                     {"title": "Plaat", "artist-credit": [{"name": "Ander"}], "tags": [dict(name="polka", count=9)]}]}
+        platen = {
+                "release-groups": [{"title": "Plaat", "artist-credit": [{"name": "De Band"}],
+                "tags": [dict(name="nu metal", count=3)]},
+                                     {"title": "Plaat", "artist-credit": [{"name": "Ander"}],
+                                         "tags": [dict(name="polka", count=9)]}]}
         self.assertEqual(names.Names.pick_album("De Band", "Plaat", platen), [("nu metal", 3)])
         for leeg in ({}, {"results": None}, {"release-groups": None}):
             self.assertEqual(names.Names.pick_song("a", "b", leeg) + names.Names.pick_album("a", "b", leeg), [])
@@ -253,7 +269,8 @@ class Opzoeken(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             app.DATA = d
             c = app.Core()
-            c.sp.track, c.sp.playing = dict(id="q", name="x", artist="De Band", lead="De Band", dur=120.0, art=None), True
+            c.sp.track, c.sp.playing = dict(id="q", name="x", artist="De Band", lead="De Band", dur=120.0,
+                    art=None), True
             c.names.tags["de band"] = [("nu metal", 8)]
             self.assertTrue(c.state()["genre"]["name"].startswith("sounds like"))
             c.s["lookup"] = True
@@ -291,11 +308,18 @@ class Energielaag(unittest.TestCase):
 
     def lampen(self, lift, force, n=6, zest=0.0, heat=0.12, kick=False):
         from show import Cue, Show
-        s = dict(palette="custom", custom=["#ff2010", "#ff8a10", "#2060ff"], saturation=1, bright=[0, 1], strobe=True, white=1.0,
+        s = dict(palette="custom", custom=["#ff2010", "#ff8a10", "#2060ff"], saturation=1, bright=[0, 1],
+                strobe=True, white=1.0,
                  strobe_level=0.7, energy=0.9, size="auto", panic=False)
         show = Show(3)
-        L = np.array([show.render(Cue(t=i / 50, club=0.5, section="groove", beat=int(i / 50 * 2.3), phase=i / 50 * 2.3 % 1, bpm=139, level=0.7,
-                                      drive=0.8, heat=heat, lift=lift, force=force, zest=zest, since_kick=(i / 50 * 2.3 % 1) / 2.3 if kick else 9.0), n, s).max(1) for i in range(1500)])[300:]
+        L = np.array(
+                [show.render(Cue(t=i / 50, club=0.5, section="groove", beat=int(i / 50 * 2.3),
+                phase=i / 50 * 2.3 % 1, bpm=139, level=0.7,
+                                      drive=0.8, heat=heat, lift=lift, force=force, zest=zest,
+                                          since_kick=(i / 50 * 2.3 % 1) / 2.3 if kick else 9.0),
+                                          n, s).max(
+                                          1)
+                                          for i in range(1500)])[300:]
         d = L[7:] - L[:-7]
         return np.abs(L[25:] - L[:-25]).mean(), ((d > 0.1).sum(1) >= 4).mean(), (L[1:] - L[:-1]).max()
 
@@ -304,7 +328,8 @@ class Energielaag(unittest.TestCase):
         self.assertGreater(sterk[0], 1.25 * gewoon[0])
         self.assertLess(stil[0], 1.1 * gewoon[0])
         self.assertLess(sterk[1], 0.01)                                  # nooit allemaal samen
-        self.assertLess(sterk[2], 0.08)                                  # zwellen: van beeld tot beeld nooit een sprong
+        # zwellen: van beeld tot beeld nooit een sprong
+        self.assertLess(sterk[2], 0.08)
         for n in (1, 2, 11):
             self.lampen(1.0, 0.85, n)
 
@@ -313,20 +338,24 @@ class Energielaag(unittest.TestCase):
         x[2], x[11], x[7] = 0.94, 0.2, 6.3
         self.assertGreater(genre.nature(x, np.full(900, 0.88))[0], 0.95)
         x[11], x[7] = 0.35, 3.6
-        self.assertLess(genre.nature(x, np.r_[np.full(600, 0.45), np.full(300, 0.9)])[0], 0.2)      # alleen een krachtig refrein is niet genoeg
+        # alleen een krachtig refrein is niet genoeg
+        self.assertLess(genre.nature(x, np.r_[np.full(600, 0.45), np.full(300, 0.9)])[0], 0.2)
         self.assertEqual(genre.nature(None, [])[0], 0)
         x[2], x[11], x[7] = 0.7, 0.84, 3.2
-        self.assertEqual(genre.nature(x, np.full(900, 0.88))[0], 0)                                  # kracht zonder vaste puls: geen dansnummer
+        # kracht zonder vaste puls: geen dansnummer
+        self.assertEqual(genre.nature(x, np.full(900, 0.88))[0], 0)
         self.assertLess(genre.nature(x, np.full(900, 0.88))[1], 0.1)
         gewoon, dansbaar = self.lampen(0.0, 0.88), self.lampen(0.0, 0.88, zest=1.0)
         self.assertGreater(dansbaar[0], 1.15 * gewoon[0])
         self.assertLess(dansbaar[1], 0.01)
         self.assertLess(dansbaar[2], 0.13)                                # nog altijd geen flits
-        slag = self.lampen(0.0, 0.88, zest=1.0, kick=True)                 # op de echte kick: levendiger, nooit samen, geen flits
+        # op de echte kick: levendiger, nooit samen, geen flits
+        slag = self.lampen(0.0, 0.88, zest=1.0, kick=True)
         self.assertGreater(slag[0], 1.2 * gewoon[0])
         self.assertLess(slag[1], 0.01)
         self.assertLess(slag[2], 0.14)
-        x[2], x[11], x[7] = 1.03, 0.15, 3.0                                 # oude disco: zacht en open gemixt, maar een loepzuivere kick
+        # oude disco: zacht en open gemixt, maar een loepzuivere kick
+        x[2], x[11], x[7] = 1.03, 0.15, 3.0
         self.assertGreater(genre.nature(x, np.full(900, 0.51))[0], 0.8)
         x[11] = 0.27
         self.assertLess(genre.nature(x, np.full(900, 0.51))[0], 0.4)        # vaste maar spaarzame puls: rustige pop
@@ -344,7 +373,8 @@ class Energielaag(unittest.TestCase):
         oor = genre.Ear()
         self.assertEqual(oor.nature[0], 0)
         for c in range(25, len(F), 25):
-            oor.step(types.SimpleNamespace(F=F[max(0, c - 2000):c], born=1, count=c, drive=float(d[min(c // 5, len(d) - 1)]), seen=99))
+            oor.step(types.SimpleNamespace(F=F[max(0, c - 2000):c], born=1, count=c,
+                    drive=float(d[min(c // 5, len(d) - 1)]), seen=99))
             self.assertTrue(0 <= oor.nature[0] <= 1 and 0 <= oor.nature[1] <= 1)
         self.assertLess(abs(oor.nature[1] - heel[1]), 0.35)
         oor.step(types.SimpleNamespace(F=F[:200], born=9000, count=9200, drive=0.0, seen=0))
@@ -362,7 +392,10 @@ class Energielaag(unittest.TestCase):
             oor = genre.Ear()
             oor.known(0.95)
             dx = A.drive_curve(X)
-            uit = [genre.heat(oor.step(types.SimpleNamespace(F=X[:c], born=1, count=c, drive=float(dx[min(c // 5, len(dx) - 1)]), seen=99))) for c in range(25, int(sec * 50), 25)]
+            uit = [genre.heat(
+                    oor.step(types.SimpleNamespace(F=X[:c], born=1, count=c,
+                    drive=float(dx[min(c // 5, len(dx) - 1)]), seen=99)))
+                    for c in range(25, int(sec * 50), 25)]
             return uit
         self.assertLess(max(hoor(zacht, 7)), 0.5)
         hard = next(i for i in range(0, len(F) - 1500, 250) if A.drive_curve(F[i:i + 1500]).mean() > 0.8)
@@ -376,7 +409,8 @@ class Energielaag(unittest.TestCase):
 class Gitaren(unittest.TestCase):
     def test_rock_en_metal_stroben_nooit(self):
         import show
-        for names in (["post-hardcore", "alternative metal"], ["Hard Rock"], ["nu metal", "rap rock"], ["punk rock"], ["grunge"], ["Metalcore"], ["pop rock", "electronic"]):
+        for names in (["post-hardcore", "alternative metal"], ["Hard Rock"], ["nu metal", "rap rock"], ["punk rock"],
+                ["grunge"], ["Metalcore"], ["pop rock", "electronic"]):
             for e in np.linspace(0, 1, 11):
                 for vim in (0, 0.5, 1):
                     self.assertLess(genre.heat(e, vim, names), show.GENTLE, names)

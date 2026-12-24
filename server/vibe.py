@@ -11,7 +11,8 @@ from numpy.lib.stride_tricks import sliding_window_view
 FPS, ROW, SPAN = 50, 25, 100            # een rij per halve seconde, telkens over de laatste twee seconden
 LOUD, BASS, BRIGHT, NOISE, SHARP = range(5)
 LEAST = np.array([0.05, 0.05, 0.15, 0.03, 0.1])     # verschillen kleiner dan dit zeggen niets
-WEIGH = dict(bright=3.3, climb=1.4, noise=0.9, long=0.15)       # wat elk deel waard is; geleerd uit echte aanlopen tegenover rust zonder drop
+# wat elk deel waard is; geleerd uit echte aanlopen tegenover rust zonder drop
+WEIGH = dict(bright=3.3, climb=1.4, noise=0.9, long=0.15)
 MID, WIDE = 4.0, 0.8                    # zo scoort een doorsnee opbouw in dansmuziek, en zo ver lopen ze uiteen
 
 
@@ -25,8 +26,12 @@ def rows(F):
     view = lambda x: sliding_window_view(x, SPAN, axis=0)[::ROW]
     c = G[:, 9:21] / (G[:, 9:21].sum(1, keepdims=True) + 1e-3)
     lv, on = view(G[:, 1:5]).mean(2), view(np.minimum(G[:, 5:9], 3).sum(1))
-    return np.stack([view(G[:, 0]).mean(1), np.percentile(view(G[:, 1]), 88, axis=1), lv @ np.arange(4) / (lv.sum(1) + 1e-3),
-                     view(-(c * np.log(c + 1e-6)).sum(1)).mean(1) / np.log(12), np.percentile(on, 95, axis=1) - np.median(on, axis=1)], 1).astype(np.float32)
+    return np.stack([view(G[:, 0]).mean(1), np.percentile(view(G[:, 1]), 88, axis=1),
+            lv @ np.arange(4) / (lv.sum(1) + 1e-3),
+                     view(-(c * np.log(c + 1e-6)).sum(1)).mean(1) / np.log(12),
+                         np.percentile(on, 95, axis=1) - np.median(on, axis=1)],
+                         1).astype(
+                         np.float32)
 
 
 def place(H, now=None):
@@ -38,7 +43,8 @@ def place(H, now=None):
 
 def wall(H, Z, top):
     """Een muur van klank, 0..1: luid en ruisend, zonder dat er losse slagen bovenuit komen. `top`: het luidste van dit nummer."""
-    return np.clip(H[:, LOUD] / (top + 1e-6), 0, 1) * np.clip(Z[:, NOISE], 0, 1) * np.clip((1.2 - H[:, SHARP]) / 0.6, 0, 1)
+    return (np.clip(H[:, LOUD] / (top + 1e-6), 0, 1) * np.clip(Z[:, NOISE], 0, 1)
+            * np.clip((1.2 - H[:, SHARP]) / 0.6, 0, 1))
 
 
 def parts(Z, per):
@@ -48,7 +54,8 @@ def parts(Z, per):
     q, b = max(1, len(w) // 4), w[:, BRIGHT]
     bass = np.flatnonzero(Z[:-1, BASS] > 0.45)
     gone = (len(Z) - 2 - (bass[-1] if len(bass) else -1)) * ROW / per           # hoeveel tellen de bas al weg is
-    return dict(bright=float(b.mean()), climb=float(b[-q:].mean() - b[:q].mean()), noise=float(w[:, NOISE].mean()), long=float(np.log1p(max(gone, 0))))
+    return dict(bright=float(b.mean()), climb=float(b[-q:].mean() - b[:q].mean()), noise=float(w[:, NOISE].mean()),
+            long=float(np.log1p(max(gone, 0))))
 
 
 def quality(p):
@@ -78,6 +85,7 @@ class Feel:
         self.H = np.concatenate([self.H[1 - self.KEEP:], rows(F[-SPAN:])[-1:]])
         Z = place(self.H)
         self.wall = wall(self.H, Z, np.percentile(self.H[:, LOUD], 96))
-        if len(self.H) >= 12:           # de eerste twintig seconden is er nog weinig om mee te vergelijken: dan blijft het bij gemiddeld
+        # de eerste twintig seconden is er nog weinig om mee te vergelijken: dan blijft het bij gemiddeld
+        if len(self.H) >= 12:
             q = 0.5 + (quality(parts(Z, per)) - 0.5) * min(1.0, len(self.H) / 40)
             self.good += 0.25 * (q - self.good)

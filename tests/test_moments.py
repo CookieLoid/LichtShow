@@ -8,7 +8,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import moments
 from show import Cue, Show
 
-S = dict(palette="auto", custom=[], saturation=1, bright=[0.02, 1], strobe=True, white=1.0, strobe_level=0.4, energy=0.9, panic=False, size="auto")
+S = dict(palette="auto", custom=[], saturation=1, bright=[0.02, 1], strobe=True, white=1.0, strobe_level=0.4,
+        energy=0.9, panic=False, size="auto")
 
 
 def calm(sec=20):
@@ -21,7 +22,11 @@ def play(n=6, sec=8, **at):
     sh, out = Show(1), []
     for i in range(sec * 50):
         t = i / 50
-        out.append(sh.render(Cue(t=t, heat=0.1, club=0.3, drive=0.1, force=0.1, section="break", bpm=100, beat=int(t / 0.6), phase=t / 0.6 % 1, **{k: f(t) for k, f in at.items()}), n, S).max(1))
+        out.append(
+                sh.render(Cue(t=t, heat=0.1, club=0.3, drive=0.1, force=0.1, section="break", bpm=100,
+                beat=int(t / 0.6), phase=t / 0.6 % 1, **{k: f(t) for k, f in at.items()}),
+                n, S).max(
+                1))
     return np.array(out)
 
 
@@ -47,7 +52,8 @@ class Moments(unittest.TestCase):
 
     def test_hardrock_is_vlugger_maar_flitst_niet(self):
         import genre
-        self.assertEqual((genre.edge(["hard rock"]), genre.edge(["folk"]), genre.edge(["rap"]), genre.edge([])), (1.0, 0.0, 0.0, 0.0))
+        self.assertEqual((genre.edge(["hard rock"]), genre.edge(["folk"]), genre.edge(["rap"]), genre.edge([])),
+                (1.0, 0.0, 0.0, 0.0))
         F = calm()
         self.assertEqual(moments.wall(F).max(), 0)
         F[:, 3:5] = 0.7
@@ -108,7 +114,9 @@ class Zweven(unittest.TestCase):
         s = dict(S, bright=[0.0, 1.0])
         for i in range(3000):
             t = i / 50
-            out.append(sh.render(Cue(t=100 + t, song="x", beat=int(t * 1.5), phase=t * 1.5 % 1, bpm=90, heat=heat, level=0.6, power=power, force=0.4, drive=0.2, club=0.2, air=air),
+            out.append(
+                    sh.render(Cue(t=100 + t, song="x", beat=int(t * 1.5), phase=t * 1.5 % 1, bpm=90, heat=heat,
+                    level=0.6, power=power, force=0.4, drive=0.2, club=0.2, air=air),
                                  n, s, [(1, .2, .1), (.1, .3, 1), (.8, .1, 1)], None).max(1))
         return np.array(out)[750:], sh
 
@@ -134,7 +142,9 @@ class Zweven(unittest.TestCase):
         sh, s, sets = Show(3), dict(S, bright=[0.0, 1.0]), []
         for i in range(1000):
             t = i / 50
-            sh.render(Cue(t=100 + t, song="x", beat=int(t * 1.5), phase=t * 1.5 % 1, bpm=90, heat=0.1, level=0.4, power=0.4, bloom=1.0 if 5 <= t and t % 5 < 1 else 0.0), 6, s, [(1, .2, .1), (.1, .3, 1)], None)
+            sh.render(Cue(t=100 + t, song="x", beat=int(t * 1.5), phase=t * 1.5 % 1, bpm=90, heat=0.1, level=0.4,
+                    power=0.4, bloom=1.0 if 5 <= t and t % 5 < 1 else 0.0),
+                    6, s, [(1, .2, .1), (.1, .3, 1)], None)
             if t > 5 and abs(t % 5 - 1.5) < 0.01:
                 sets.append(frozenset(sh.bl_order[:sh.bl_n]))
         self.assertEqual([len(q) for q in sets], [6, 3, 3])

@@ -43,7 +43,11 @@ class TweeLampen(unittest.TestCase):
             sh, uit = Show(zaad), []
             for i in range(50 * 16):
                 t, p = i / 50, i / 800
-                uit.append(sh.render(Cue(t=100 + t, song="x", section="build", beat=int(t * 2.5), phase=t * 2.5 % 1, bpm=150, progress=p, run=p, to_drop=17 - t, flash=p > 0.2, heat=1.0, club=1.0, level=0.6), 2, s).max(1))
+                uit.append(
+                        sh.render(Cue(t=100 + t, song="x", section="build", beat=int(t * 2.5), phase=t * 2.5 % 1,
+                        bpm=150, progress=p, run=p, to_drop=17 - t, flash=p > 0.2, heat=1.0, club=1.0, level=0.6),
+                        2, s).max(
+                        1))
             op = np.diff(np.array(uit), axis=0)
             self.assertEqual(int((op.min(1) > 0.35).sum()), 0)
             self.assertGreater(int((op.max(1) > 0.35).sum()), 10)        # het flitst wel degelijk
@@ -58,7 +62,9 @@ class TegelijkKlaarmaken(unittest.TestCase):
         F = A.Extractor().feed(techno(128, seed=4)[0]).astype(np.float32)
         a = A.analyse_track(F)
         for _ in range(4):
-            e, fout = library.Entry(dict(id="x", title="x", artist="", source="bestand", analysis=a, rev="", genre="techno"), ""), []
+            e, fout = library.Entry(dict(id="x", title="x", artist="", source="bestand", analysis=a, rev="",
+                    genre="techno"),
+                    ""), []
             e._F = F
 
             def volg():

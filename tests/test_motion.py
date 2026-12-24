@@ -31,13 +31,17 @@ def song(parts, bpm=128, heat=0.95, name="x"):
             t = t0 + i / 50
             x, first = t * bpm / 60, int(t0 * bpm / 60 / 4)
             build = sec == "build"
-            yield Cue(t=50 + t, club=1.0, section=sec, beat=int(x), phase=x % 1, bpm=bpm, level=0.9 if sec != "break" else 0.6, power=0.9 if sec != "break" else 0.5, since_kick=x % 1 * 60 / bpm,
-                      since_drop=i / 50 if sec == "drop" else 99.0, to_drop=dur - i / 50 if build else None, progress=i / 50 / dur if build else 0.0, heat=heat, song=name,
+            yield Cue(t=50 + t, club=1.0, section=sec, beat=int(x), phase=x % 1, bpm=bpm,
+                    level=0.9 if sec != "break" else 0.6, power=0.9 if sec != "break" else 0.5,
+                    since_kick=x % 1 * 60 / bpm,
+                      since_drop=i / 50 if sec == "drop" else 99.0, to_drop=dur - i / 50 if build else None,
+                          progress=i / 50 / dur if build else 0.0, heat=heat, song=name,
                       drive=0.9 if sec != "break" else 0.1, flash=sec != "break", pulse=True, pattern=beat), first
         t0 += dur
 
 
-WHOLE = (("groove", 32), ("break", 20), ("build", 16), ("drop", 9), ("groove", 40), ("break", 12), ("build", 12), ("drop", 9), ("groove", 20))
+WHOLE = (("groove", 32), ("break", 20), ("build", 16), ("drop", 9), ("groove", 40), ("break", 12), ("build", 12),
+        ("drop", 9), ("groove", 20))
 
 
 SHORT = (("groove", 12), ("build", 8), ("drop", 8), ("groove", 12))
@@ -61,7 +65,8 @@ class Grenzen(unittest.TestCase):
                 self.assertTrue((np.abs(V) <= TOP + 1e-6).all(), bpm)
                 self.assertLess(np.abs(np.diff(V, axis=0)).max() * 50, PUSH * 1.01, bpm)
                 self.assertLess(np.abs(np.diff(P, axis=0)).max() * 50, TOP.max() * 1.01, bpm)
-                self.assertTrue(5 < P[:, 1].min() and P[:, 1].max() < 75, "nooit recht naar beneden of voorbij de horizon")
+                self.assertTrue(5 < P[:, 1].min() and P[:, 1].max() < 75,
+                        "nooit recht naar beneden of voorbij de horizon")
                 self.assertLess(np.abs(P[:, 0]).max(), 100)
 
     def test_sprong_in_het_nummer(self):
@@ -71,9 +76,12 @@ class Grenzen(unittest.TestCase):
         for i in range(4000):
             dt = float(r.choice((0.0, 0.02, 0.02, 0.05, 0.4)))
             t, x = t + dt, r.uniform(0, 500) if r.rand() < 0.02 else x + dt * 2.2
-            m.step(Cue(t=t, beat=int(x), phase=x % 1, bpm=float(r.choice((90, 128, 175))), section=str(r.choice(("groove", "break", "build", "drop", "stil"))) if i % 60 == 0 or i == 0 else sec,
+            m.step(Cue(t=t, beat=int(x), phase=x % 1, bpm=float(r.choice((90, 128, 175))),
+                    section=str(r.choice(("groove", "break", "build", "drop", "stil"))) if i % 60 == 0 or i == 0
+                    else sec,
                        song="n%d" % (i // 700), since_drop=x % 40), 0)
-            sec = str(r.choice(("groove", "break", "build", "drop", "stil"))) if i % 60 == 59 else (sec if i else "groove")
+            sec = (str(r.choice(("groove", "break", "build", "drop", "stil"))) if i % 60 == 59
+                    else (sec if i else "groove"))
             step = min(dt, 0.1)
             self.assertTrue((np.abs(m.v - v) <= PUSH * step + 1e-6).all())
             self.assertTrue((np.abs(m.p - p) <= TOP * step + 1e-6).all())
@@ -97,7 +105,9 @@ class Zwaaien(unittest.TestCase):
             sh, still, best = Show(3), 0, 0
             for i in range(50 * 60):
                 t = i / 50
-                sh.render(Cue(t=t, song="x", section="break", beat=int(t * 2), phase=t * 2 % 1, bpm=120, heat=1.0, club=1.0, level=level, power=0.05, drive=0.0), 6, {**app.DEFAULTS, "running": True})
+                sh.render(Cue(t=t, song="x", section="break", beat=int(t * 2), phase=t * 2 % 1, bpm=120, heat=1.0,
+                        club=1.0, level=level, power=0.05, drive=0.0),
+                        6, {**app.DEFAULTS, "running": True})
                 still = still + 1 if np.abs(sh.motion.v).max() < 1 else 0
                 best = max(best, still)
             self.assertEqual(best > 50 * 20, stil)
@@ -111,7 +121,9 @@ class Vlot(unittest.TestCase):
             for i in range(50 * 60):
                 t = i / 50
                 b = t * bpm / 60
-                sh.render(Cue(t=t, song="x", section="groove" if heat < 0.5 else "break", beat=int(b), phase=b % 1, bpm=bpm, heat=heat, club=heat, level=level, power=power, drive=0.4), 6, {**app.DEFAULTS, "running": True})
+                sh.render(Cue(t=t, song="x", section="groove" if heat < 0.5 else "break", beat=int(b), phase=b % 1,
+                        bpm=bpm, heat=heat, club=heat, level=level, power=power, drive=0.4),
+                        6, {**app.DEFAULTS, "running": True})
                 v.append(np.hypot(*sh.motion.v).mean())
             return float(np.mean(v[500:]))
         traag, pop = gang(1.0, 128), [gang(0.3, q) for q in (70, 94, 140, 188)]
@@ -140,7 +152,8 @@ class Verloop(unittest.TestCase):
 
     def test_opbouw_komt_samen_en_staat_dan_stil(self):
         P, V, _, m = follow((("groove", 16), ("build", 16)))
-        side = np.sin(np.radians(P[:, 0])) * np.tan(np.radians(P[:, 1]))         # waar elke bundel de vloer raakt, gerekend vanaf zijn spot
+        # waar elke bundel de vloer raakt, gerekend vanaf zijn spot
+        side = np.sin(np.radians(P[:, 0])) * np.tan(np.radians(P[:, 1]))
         spread = np.ptp(motion.WIDE * m.u + side, axis=1)
         i = int((32 - 3 * 60 / 128 * 1) * 50)
         self.assertLess(spread[i], 0.4 * spread[17 * 50], "alles wijst naar de dj")
@@ -178,7 +191,8 @@ class Pagina(unittest.TestCase):
 
     def test_wanneer_niets_beweegt(self):
         c = app.Core.__new__(app.Core)
-        for focus, motion_, moving, want in ((False, "full", True, True), (False, "gentle", True, True), (False, "still", True, False), (False, "full", False, False), (True, "full", True, False)):
+        for focus, motion_, moving, want in ((False, "full", True, True), (False, "gentle", True, True),
+                (False, "still", True, False), (False, "full", False, False), (True, "full", True, False)):
             c.s = dict(app.DEFAULTS, focus=focus, stage=dict(app.STAGE, motion=motion_, moving=moving))
             self.assertEqual(c.moving(), want)
 
@@ -189,7 +203,10 @@ class Laserstralen(unittest.TestCase):
         L.choose = lambda c, x, f: (kind, 1.0, 0.9, 1)
         for i in range(600):
             x = 64 + i / 50 * bpm / 60
-            L.step(Cue(t=i / 50, beat=int(x), phase=x % 1, bpm=bpm, section=sec, progress=i / 600 if sec == "build" else 0.0, since_kick=x % 1 * 60 / bpm, song="x", heat=1.0, pattern=beat), np.eye(3), {}, 0)
+            L.step(Cue(t=i / 50, beat=int(x), phase=x % 1, bpm=bpm, section=sec,
+                    progress=i / 600 if sec == "build" else 0.0, since_kick=x % 1 * 60 / bpm, song="x", heat=1.0,
+                    pattern=beat),
+                    np.eye(3), {}, 0)
             yield L, L.g * L.level > 0.03
 
     def test_waaier_en_glijden(self):
@@ -229,7 +246,8 @@ class Laserstralen(unittest.TestCase):
         m.song, m.block = "x", ("break", "break", 0)
         for i in range(12000):
             x = i / 50 * 2.1
-            run = run + 2.1 / 50 if m.decide(Cue(t=i / 50, section="break", song="x", bpm=126, heat=0.9), x, 0) else 0.0
+            run = (run + 2.1 / 50 if m.decide(Cue(t=i / 50, section="break", song="x", bpm=126, heat=0.9), x, 0)
+                    else 0.0)
             best = max(best, run)
         self.assertLess(best, LONG["break"] + 9)
 
@@ -271,7 +289,8 @@ class Lampen(unittest.TestCase):
             return int((v[1:] - v[:-1] > 0.35).all(1).sum())
         self.assertEqual(together(lamps(1.3, 2)[0].max(2)), 0, "twee lampen nooit")
         for n in (3, 6, 50):
-            self.assertLessEqual(together(lamps(1.3, n)[0].max(2)), together(lamps(1.3, n, swap=self.ZONDER)[0].max(2)), n)
+            self.assertLessEqual(together(lamps(1.3, n)[0].max(2)),
+                    together(lamps(1.3, n, swap=self.ZONDER)[0].max(2)), n)
 
     def test_een_lamp_flitst_niet_te_snel(self):
         for n in (1, 2, 6, 50):

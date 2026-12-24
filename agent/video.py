@@ -43,7 +43,8 @@ class Video:
         playing = int(info.playback_status) == 4
         pos, dur = t.position.total_seconds(), (t.end_time - t.start_time).total_seconds()
         if playing:  # Windows bewaart enkel de laatste melding van de speler
-            pos += max(0.0, (datetime.now(timezone.utc) - t.last_updated_time).total_seconds()) * (info.playback_rate or 1)
+            pos += (max(0.0, (datetime.now(timezone.utc) - t.last_updated_time).total_seconds())
+                    * (info.playback_rate or 1))
         pic = None
         if p.thumbnail:
             st = await p.thumbnail.open_read_async()
@@ -52,9 +53,11 @@ class Video:
                 await st.read_async(b, st.size, InputStreamOptions.READ_AHEAD)
                 pic = bytes(memoryview(b))
         c = info.controls
-        d = dict(id=hashlib.sha256(f"{s.source_app_user_model_id}|{p.title}|{p.artist}".encode()).hexdigest()[:16], title=p.title, artist=p.artist,
+        d = dict(id=hashlib.sha256(f"{s.source_app_user_model_id}|{p.title}|{p.artist}".encode()).hexdigest()[:16],
+                title=p.title, artist=p.artist,
                  pos=min(pos, dur) if dur > 0 else 0, dur=max(dur, 0) if dur < 86400 else 0, playing=playing,
-                 pause=bool(c.is_pause_enabled or c.is_play_enabled or c.is_play_pause_toggle_enabled), seek=bool(c.is_playback_position_enabled))
+                 pause=bool(c.is_pause_enabled or c.is_play_enabled or c.is_play_pause_toggle_enabled),
+                     seek=bool(c.is_playback_position_enabled))
         return d, pic, p, info
 
     async def song(self, mgr):
@@ -65,13 +68,17 @@ class Video:
         if r is None:
             return {}, None
         d, pic, p, info = r
-        d.update(album=p.album_title or "", shuffle=bool(info.is_shuffle_active), repeat={1: "track", 2: "context"}.get(int(info.auto_repeat_mode or 0), "off"))
+        d.update(album=p.album_title or "", shuffle=bool(info.is_shuffle_active),
+                repeat={1: "track", 2: "context"}.get(int(info.auto_repeat_mode or 0), "off"))
         return d, pic
 
     async def look(self, mgr):
         """(gegevens, beeld of None) van de speler die we horen."""
         l = list(mgr.get_sessions())
-        i = None if self.src.spotify else choose([(s.source_app_user_model_id, int(s.get_playback_info().playback_status) == 4) for s in l], self.src.app, self.last)
+        i = (None if self.src.spotify
+                else choose([(s.source_app_user_model_id, int(s.get_playback_info().playback_status) == 4)
+                for s in l],
+                self.src.app, self.last))
         if i is None:
             self.ses = self.id = None
             if self.src.app not in ("", "mix"):
@@ -131,12 +138,14 @@ class Video:
             return
         try:
             if act in ("play", "pause", "next", "previous"):
-                await {"play": s.try_play_async, "pause": s.try_pause_async, "next": s.try_skip_next_async, "previous": s.try_skip_previous_async}[act]()
+                await {"play": s.try_play_async, "pause": s.try_pause_async, "next": s.try_skip_next_async,
+                        "previous": s.try_skip_previous_async}[act]()
             elif act == "seek":
                 await s.try_change_playback_position_async(int(max(0.0, float(v)) * 1e7))
             elif act == "shuffle":
                 await s.try_change_shuffle_active_async(bool(v))
             elif act == "repeat":
-                await s.try_change_auto_repeat_mode_async({"track": Repeat.TRACK, "context": Repeat.LIST}.get(v, Repeat.NONE))
+                await s.try_change_auto_repeat_mode_async({"track": Repeat.TRACK, "context": Repeat.LIST}.get(v,
+                        Repeat.NONE))
         except (OSError, TypeError, ValueError) as e:
             print("Spotify does not respond:", type(e).__name__)

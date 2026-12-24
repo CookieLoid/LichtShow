@@ -67,7 +67,8 @@ class Journey:
         near = lambda t: int(np.argmin(np.abs(T - t)))
         edges = {0, n} | {near(d) for d in drops} | {near(b) for b, _ in builds} | {near(t) for p in rest for t in p}
         # changes inside a part, such as a new melody or an extra drum layer
-        new = np.array([distance(Z[max(0, b - 4):b].mean(0), Z[b:b + 4].mean(0)) if 4 <= b <= n - 4 else 0 for b in range(n)])
+        new = np.array([distance(Z[max(0, b - 4):b].mean(0), Z[b:b + 4].mean(0)) if 4 <= b <= n - 4 else 0
+                for b in range(n)])
         bar = new[new > 0].mean() + 0.8 * new.std() if (new > 0).any() else 9
         score = [new[b] * (1.2 if min((b - e) % 4 for e in edges if e <= b) == 0 else 1) for b in range(n)]
         for b in np.argsort(score)[::-1]:
@@ -84,7 +85,9 @@ class Journey:
         while i < len(E) - 1:
             a, b, c = E[i - 1], E[i], E[i + 1]
             small = c - b <= 2 and b not in kept
-            if small and (inside(b, c, rest) and self.heat[b:c].mean() > 0.55 or inside(a, b, rest) == inside(b, c, rest)):
+            if (small
+                    and (inside(b, c, rest) and self.heat[b:c].mean() > 0.55
+                    or inside(a, b, rest) == inside(b, c, rest))):
                 E.pop(i)
             else:
                 i += 1
@@ -92,11 +95,13 @@ class Journey:
         for a, b in zip(E[:-1], E[1:]):
             mid = (T[a] + T[b]) / 2
             hard = not any(s <= mid < e for s, e in rest)
-            kind = "build" if any(s <= mid < e for s, e in builds) else "calm" if not hard else "drop" if any(near(d) == a for d in drops) else "groove"
+            kind = ("build" if any(s <= mid < e for s, e in builds)
+                    else "calm" if not hard else "drop" if any(near(d) == a for d in drops) else "groove")
             p = Part(float(T[a]), float(T[b]), num[a], b - a, kind, float(self.heat[a:b].mean()))
             if kind != "build":
                 z = Z[a:b].mean(0)
-                best = min((q for q in range(len(looks)) if looks[q][0] == hard), key=lambda q: distance(z, looks[q][1]), default=None)
+                best = min((q for q in range(len(looks)) if looks[q][0] == hard),
+                        key=lambda q: distance(z, looks[q][1]), default=None)
                 if best is not None and distance(z, looks[best][1]) < SAME:
                     p.look, p.nth = best, looks[best][2]
                     looks[best][2] += 1
@@ -126,7 +131,9 @@ class Journey:
         p = self.parts[i]
         b = min(max(int(np.searchsorted(self.T, pos + 1e-6, "right")) - 1, 0), len(self.heat) - 1)
         q = self.parts[i + 1] if i + 1 < len(self.parts) else None
-        return dict(part=p.kind, look=p.look, nth=p.nth, inpart=max(0, b - int(np.searchsorted(self.T, p.t0 - 1e-6))), arc=round(0.65 * p.heat + 0.35 * float(self.heat[b]), 3),
+        return dict(part=p.kind, look=p.look, nth=p.nth,
+                inpart=max(0, b - int(np.searchsorted(self.T, p.t0 - 1e-6))),
+                arc=round(0.65 * p.heat + 0.35 * float(self.heat[b]), 3),
                     left=(p.t1 - pos) / per if q else None, then=q.kind if q else "end")
 
 
@@ -176,4 +183,5 @@ class Trail:
 
     def at(self):
         look = self.look if self.look is not None else len(self.looks)
-        return dict(part=self.kind, look=100 + look, nth=self.nth, inpart=max(0, len(self.E) - self.start), arc=round(0.25 + 0.75 * self.hot, 3), song=f"live{self.song}")
+        return dict(part=self.kind, look=100 + look, nth=self.nth, inpart=max(0, len(self.E) - self.start),
+                arc=round(0.25 + 0.75 * self.hot, 3), song=f"live{self.song}")

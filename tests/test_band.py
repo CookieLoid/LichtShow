@@ -18,14 +18,16 @@ import band
 import genre
 from synth import techno
 
-SONGS = os.environ.get("SONGS") or os.path.join(HERE, "..", "..", "..")          # map met volg2, gen en kalm: kenmerken van echte nummers, die niet bij de app zitten
+# map met volg2, gen en kalm: kenmerken van echte nummers, die niet bij de app zitten
+SONGS = os.environ.get("SONGS") or os.path.join(HERE, "..", "..", "..")
 EDM = {"Hardcore", "Hardstyle", "House", "Industrial", "Techno", "Drum & Bass", "Dubstep", "Trance"}
 PLAYED = {"Pop", "Wedding", "White Girl Music", "Foute muziek", "Oldies"}
 
 
 def play(b, F, key="x", names=(), t0=0.0, sec=60):
     """Speelt muziek die niemand kent en geeft elke halve seconde wie er staat."""
-    return [b.step(t0 + c / A.FPS, key, list(names), live=(F[max(0, c - 2250):c], c, 0))["kind"] for c in range(25, min(len(F), int(sec * A.FPS)) + 1, 25)]
+    return [b.step(t0 + c / A.FPS, key, list(names), live=(F[max(0, c - 2250):c], c, 0))["kind"]
+            for c in range(25, min(len(F), int(sec * A.FPS)) + 1, 25)]
 
 
 def flips(H, was="dj"):
@@ -36,7 +38,8 @@ def calm(sec, full=0.06, seed=1):
     """Aangehouden klanken zonder een enkele slag."""
     r = np.random.default_rng(seed)
     F = np.zeros((int(sec * A.FPS), A.NF), np.float32)
-    F[:, 0], F[:, 1:5], F[:, 5:9], F[:, 9:21] = 0.2, [0.1, 0.25, 0.15, 0.08], full + 0.01 * r.random((len(F), 4)), 0.2 * r.random(12)
+    F[:, 0], F[:, 1:5], F[:, 5:9], F[:, 9:21] = 0.2, [0.1, 0.25, 0.15,
+            0.08], full + 0.01 * r.random((len(F), 4)), 0.2 * r.random(12)
     return F
 
 
@@ -45,9 +48,12 @@ class Namen(unittest.TestCase):
         return band.Band().step(0, "x", list(names))
 
     def test_wie_bij_welk_genre(self):
-        for n in ("techno", "Hardstyle", "Drum & Bass", "deep house", "afro house", "psytrance", "EDM", "dubstep", "uk garage", "hard techno/industrial", "electronic", "hip hop", "Hip-Hop/Rap", "reggaeton"):
+        for n in ("techno", "Hardstyle", "Drum & Bass", "deep house", "afro house", "psytrance", "EDM", "dubstep",
+                "uk garage", "hard techno/industrial", "electronic", "hip hop", "Hip-Hop/Rap", "reggaeton"):
             self.assertEqual(self.who(n)["kind"], "dj", n)
-        for n in ("rock", "nu metal", "industrial metal", "hardcore punk", "punk", "indie rock", "country", "jazz", "acid jazz", "soul", "Funk", "reggae", "salsa", "belgian pop", "dance pop", "synth-pop", "folk", "blues", "r&b", "Wedding"):
+        for n in ("rock", "nu metal", "industrial metal", "hardcore punk", "punk", "indie rock", "country", "jazz",
+                "acid jazz", "soul", "Funk", "reggae", "salsa", "belgian pop", "dance pop", "synth-pop", "folk",
+                "blues", "r&b", "Wedding"):
             self.assertEqual(self.who(n)["kind"], "band", n)
         for n in ("classical", "Film Score", "modern classical", "opera", "Soundtracks"):
             self.assertEqual(self.who(n)["kind"], "orchestra", n)
@@ -57,7 +63,9 @@ class Namen(unittest.TestCase):
     def test_bezetting(self):
         kit = lambda *n: self.who(*n)["kit"]
         self.assertEqual(kit("hard rock").count("electric"), 2)
-        for n, has in (("disco", "brass"), ("salsa", "percussion"), ("folk", "accordion"), ("jazz", "upright"), ("synth-pop", "synth"), ("country", "acoustic"), ("hip hop", "vocals"), ("schlager", "accordion"), ("bluegrass", "violin")):
+        for n, has in (("disco", "brass"), ("salsa", "percussion"), ("folk", "accordion"), ("jazz", "upright"),
+                ("synth-pop", "synth"), ("country", "acoustic"), ("hip hop", "vocals"), ("schlager", "accordion"),
+                ("bluegrass", "violin")):
             self.assertIn(has, kit(n), n)
         self.assertEqual(kit("techno"), [])
 
@@ -89,15 +97,21 @@ class Orkest(unittest.TestCase):
         with open(os.path.join(HERE, "..", "server", "static", "orchestra.js"), encoding="utf8") as f:
             cls.js = f.read()
         deel = lambda a, b: cls.js.split(a)[1].split(b)[0]
-        cls.seat = {k: (int(w), float(n)) for k, w, n in re.findall(r"(\w+): \[(\d+), ([\d.]+)\]", deel("const SEAT = {", "};"))}
+        cls.seat = {k: (int(w), float(n))
+                for k, w, n in re.findall(r"(\w+): \[(\d+), ([\d.]+)\]", deel("const SEAT = {", "};"))}
         rijen = re.split(r"\n  (\d): ", deel("const ROWS = {", "\n};"))[1:]
-        cls.rows = {int(n): [[(t, int(a), int(b), int(last or 0)) for t, a, b, last in re.findall(r'\["(\w+)", (\d+), (\d+)(?:, (\d))?\]', r)]
+        cls.rows = {int(n): [[(t, int(a), int(b), int(last or 0))
+                for t, a, b, last in re.findall(r'\["(\w+)", (\d+), (\d+)(?:, (\d))?\]', r)]
                              for r in re.split(r"(?<=\]\]), (?=\[\[)", t)] for n, t in zip(rijen[::2], rijen[1::2])}
-        cls.deep = {int(n): [tuple(map(float, q)) for q in re.findall(r"\[(-?\d+), ([\d.]+)\]", t)] for n, t in re.findall(r"(\d): \[((?:\[-?\d+, [\d.]+\](?:, )?)+)\]", deel("const DEEP = {", "BOW"))}
+        cls.deep = {int(n): [tuple(map(float, q)) for q in re.findall(r"\[(-?\d+), ([\d.]+)\]", t)]
+                for n, t in re.findall(r"(\d): \[((?:\[-?\d+, [\d.]+\](?:, )?)+)\]", deel("const DEEP = {", "BOW"))}
 
     def test_elk_instrument_bestaat(self):
         self.assertEqual(sorted(self.rows), [2, 3, 4, 5])
-        kan = set(re.findall(r"^  (\w\w)(?:\(o, P|: \()", self.js.split("const PLAY = {")[1], re.M)) | set(re.findall(r"^  (\w\w): \[\"", self.js, re.M)) | {"gg", "gap"}
+        kan = (set(re.findall(r"^  (\w\w)(?:\(o, P|: \()", self.js.split("const PLAY = {")[1], re.M)) | set(
+                re.findall(r"^  (\w\w): \[\"", self.js, re.M)) | {
+                "gg",
+                "gap"})
         for n, R in self.rows.items():
             self.assertEqual(len(R), n)
             self.assertEqual(len(self.deep[n]), n)
@@ -108,7 +122,9 @@ class Orkest(unittest.TestCase):
 
     def test_volledig(self):
         wie = {t for t, *_ in sum(self.rows[5], [])}
-        self.assertLessEqual({"v1", "v2", "va", "vc", "db", "fl", "ob", "cl", "bn", "hn", "tp", "tb", "tu", "tm", "bd", "cy", "sn", "xy", "hp", "pf", "ch"}, wie)
+        self.assertLessEqual({"v1", "v2", "va", "vc", "db", "fl", "ob", "cl", "bn", "hn", "tp", "tb", "tu", "tm",
+                "bd", "cy", "sn", "xy", "hp", "pf", "ch"},
+                wie)
         self.assertGreaterEqual(sum(b for t, a, b, _ in sum(self.rows[5], []) if t != "gap"), 60)
 
     def test_past_op_het_smalste_podium(self):
@@ -162,7 +178,8 @@ class Verloop(unittest.TestCase):
 
     def test_nieuw_nummer_wisselt_meteen(self):
         b, F = band.Band(), calm(60)
-        for i, (n, who) in enumerate((("rock", "band"), ("techno", "dj"), ("classical", "orchestra"), ("Hardstyle", "dj"), ("jazz", "band"))):
+        for i, (n, who) in enumerate((("rock", "band"), ("techno", "dj"), ("classical", "orchestra"),
+                ("Hardstyle", "dj"), ("jazz", "band"))):
             self.assertEqual(b.step(i, i, [n], live=(F[:50], 50, 0))["kind"], who)
 
     def test_zelfde_nummer_blijft_staan(self):
@@ -172,13 +189,18 @@ class Verloop(unittest.TestCase):
             H.append(b.step(i / 2, "x", [["rock"], ["techno"], ["classical"], ["house"]][i // 8 % 4])["kind"])
         self.assertLessEqual(flips(H), 4)
         b = band.Band()
-        self.assertEqual(len({json.dumps(b.step(i / 2, "x", ["rock"], live=(calm(40)[:25 * i + 25], 25 * i + 25, 0))["kit"]) for i in range(20)}), 1)
+        self.assertEqual(
+                len({json.dumps(b.step(i / 2, "x", ["rock"], live=(calm(40)[:25 * i + 25], 25 * i + 25, 0))["kit"])
+                for i in range(20)}),
+                1)
 
     def test_zonder_drums(self):
         """Aangehouden strijkers zonder een slag zijn een orkest; een popnummer zonder drums is een zanger aan de piano."""
         self.assertEqual(band.Band().step(0, "x", ["Soundtracks"], 0.1, (0.0, 0.0, 0.26, 20))["kind"], "orchestra")
-        self.assertEqual(band.Band().step(0, "x", ["Soundtracks"], 0.5, (-1.5, 1.0, 0.26, 20))["kind"], "band")        # filmmuziek met drums
-        self.assertEqual(band.Band().step(0, "x", ["pop"], 0.2, (-1.5, 0.0, 0.17, 20)), dict(kind="solo", kit=["vocals", "piano"]))
+        # filmmuziek met drums
+        self.assertEqual(band.Band().step(0, "x", ["Soundtracks"], 0.5, (-1.5, 1.0, 0.26, 20))["kind"], "band")
+        self.assertEqual(band.Band().step(0, "x", ["pop"], 0.2, (-1.5, 0.0, 0.17, 20)),
+                dict(kind="solo", kit=["vocals", "piano"]))
 
     def test_pop_zonder_drums_is_geen_orkest(self):
         """Een intro zonder drums van een nummer dat als pop klinkt, zet geen orkest neer; klinkt het als rustige muziek, dan wel."""
@@ -186,7 +208,8 @@ class Verloop(unittest.TestCase):
             self.assertEqual(band.Band().cast("", [], 0.0, -2.0, 0.0, 0.4, 1.0, heard)["kind"], kind)
 
     def test_stilte_en_vreemde_invoer(self):
-        for F in (np.zeros((900, A.NF), np.float32), np.ones((900, A.NF), np.float32), np.zeros((0, A.NF), np.float32)):
+        for F in (np.zeros((900, A.NF), np.float32), np.ones((900, A.NF), np.float32),
+                np.zeros((0, A.NF), np.float32)):
             self.assertIn(play(band.Band(), F)[-1:] or ["dj"], (["dj"], ["band"]))
             self.assertEqual(len(band.whole(F)), 5)
         self.assertEqual(set(play(band.Band(), np.zeros((900, A.NF), np.float32))), {"dj"})
@@ -216,8 +239,10 @@ class Nummers(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.songs = [(os.path.basename(p).split("__")[0], np.load(p, mmap_mode="r")) for p in sorted(glob.glob(os.path.join(SONGS, "volg2", "*.npy")))]
-        cls.songs += [(os.path.basename(p).split("__")[0], np.load(p)[0]) for p in sorted(glob.glob(os.path.join(SONGS, "gen", "*.npy")))[::2]]
+        cls.songs = [(os.path.basename(p).split("__")[0], np.load(p, mmap_mode="r"))
+                for p in sorted(glob.glob(os.path.join(SONGS, "volg2", "*.npy")))]
+        cls.songs += [(os.path.basename(p).split("__")[0], np.load(p)[0])
+                for p in sorted(glob.glob(os.path.join(SONGS, "gen", "*.npy")))[::2]]
 
     def wrong(self, who):
         """Aandeel dansnummers zonder dj, en aandeel andere nummers met een dj."""
@@ -226,9 +251,12 @@ class Nummers(unittest.TestCase):
 
     def test_bekend_nummer(self):
         R = [(g, band.whole(F)) for g, F in self.songs]
-        met = self.wrong([(g, band.Band().step(0, "x", [g] if genre.named(g) else [], None, r)["kind"]) for g, r in R])
+        met = self.wrong([(g, band.Band().step(0, "x", [g] if genre.named(g) else [], None, r)["kind"])
+                for g, r in R])
         zonder = self.wrong([(g, band.Band().step(0, "x", [], None, r)["kind"]) for g, r in R])
-        print("\nbekend, met genremap: dans zonder dj %.1f%%, ander met dj %.1f%% | zonder naam: %.1f%% en %.1f%%" % tuple(100 * x for x in met + zonder))
+        print(
+                "\nbekend, met genremap: dans zonder dj %.1f%%, ander met dj %.1f%% | zonder naam: %.1f%% en %.1f%%" % tuple
+                (100 * x for x in met + zonder))
         self.assertLess(met[0], 0.03)
         self.assertLess(met[1], 0.2)
         self.assertLess(max(zonder), 0.25)
@@ -236,7 +264,9 @@ class Nummers(unittest.TestCase):
     def test_op_gehoor(self):
         L = [(g, play(band.Band(), np.asarray(F[:3000], np.float32))) for g, F in self.songs[::4]]
         for s in (5, 10, 30, 60):
-            print("op gehoor na %2d s: dans zonder dj %.0f%%, ander met dj %.0f%%" % (s, *(100 * x for x in self.wrong([(g, h[min(len(h), 2 * s) - 1]) for g, h in L]))))
+            print(
+                    "op gehoor na %2d s: dans zonder dj %.0f%%, ander met dj %.0f%%" % (s,
+                    *(100 * x for x in self.wrong([(g, h[min(len(h), 2 * s) - 1]) for g, h in L]))))
         n = [flips(h) for _, h in L]
         print("wissels per minuut: gemiddeld %.2f, meest %d" % (np.mean(n), max(n)), dict(collections.Counter(n)))
         self.assertLessEqual(max(n), 3)

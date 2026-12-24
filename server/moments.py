@@ -38,9 +38,11 @@ def held(F):
     F = np.asarray(F, float)
     f, v = F[:, 5:9].sum(1), 0.35 * F[:, 2] + F[:, 3] + 0.6 * F[:, 4]
     calm, busy = mean(f, 32), back(mean(f, 250), 32)
-    still = np.clip((0.86 - calm / (busy + 0.02)) / 0.22, 0, 1) * np.clip((busy - 0.12) / 0.08, 0, 1)       # er moet wel iets zijn dat wegvalt
+    # er moet wel iets zijn dat wegvalt
+    still = np.clip((0.86 - calm / (busy + 0.02)) / 0.22, 0, 1) * np.clip((busy - 0.12) / 0.08, 0, 1)
     full = np.clip((mean(v, 20) / (back(mean(v, 200), 32) + 0.05) - 0.82) / 0.2, 0, 1)
-    even = np.clip((mean(v, 8) / (mean(v, 32) + 1e-3) - 0.75) / 0.2, 0, 1)                                 # en de toon sterft niet uit
+    # en de toon sterft niet uit
+    even = np.clip((mean(v, 8) / (mean(v, 32) + 1e-3) - 0.75) / 0.2, 0, 1)
     free = 1 - np.clip((mean(F[:, 1], 32) - 0.2) / 0.15, 0, 1)
     out = still * full * even * free * np.clip((mean(F[:, 0], 20) - 0.02) / 0.02, 0, 1)
     out[:WARM] = 0
@@ -74,10 +76,13 @@ def drums(F):
         if i < WARM:
             continue
         near = pk[max(0, i - 45):i].sum()                 # een losse klap is nog geen solo
-        # enkele heel zware slagen, hoogstens twaalf seconden nadat de drums invallen en voor er een vaste beat loopt: ze kondigen iets aan
-        solo = heavy[i] and 1 <= heavy[max(0, i - 200):i].sum() and heavy[max(0, i - 400):i].sum() < 8 and not heavy[max(0, i - 1000):max(0, i - 600)].any()
+        # enkele heel zware slagen, hoogstens twaalf seconden nadat de drums invallen en voor er een vaste beat loopt:
+        # ze kondigen iets aan
+        solo = (heavy[i] and 1 <= heavy[max(0, i - 200):i].sum() and heavy[max(0, i - 400):i].sum() < 8
+                and not heavy[max(0, i - 1000):max(0, i - 600)].any())
         w = max(rise[min(i + 5, len(F) - 1)] * min(1.0, 0.35 + 0.35 * near), 0.75 * solo)
-        # een trommel slaat in: het laag springt op. Een medeklinker van een stem boven een aanzwellende toon doet dat niet
+        # een trommel slaat in: het laag springt op. Een medeklinker van een stem boven een aanzwellende toon doet dat
+        # niet
         was = low[max(0, i - 6):i]
         w *= min(1.0, max(0.0, (low[i:i + 5].max() - was.min()) / (was.mean() + 0.1) - 0.42) / 0.25)
         if w > 0.25 and i - last >= 5:
@@ -132,9 +137,11 @@ def airy(F, step=25):
         a = max(0, b - w)
         if b - a < w // 2 or (loud[b] - loud[a]) / (b - a) < 0.02:
             continue
-        keep, rough = np.median(floor[a // 10:max(a // 10 + 1, (b - 30) // 10)]), (move[b] - move[a]) / (loud[b] - loud[a])
+        keep, rough = np.median(floor[a // 10:max(a // 10 + 1, (b - 30) // 10)]), (move[b] - move[a]) / (loud[b]
+                - loud[a])
         hat = np.partition(F[a:b, 8], int(0.9 * (b - a)))[int(0.9 * (b - a))]
-        out[j] = np.clip((keep - 0.30) / 0.14, 0, 1) * np.clip((0.165 - rough) / 0.04, 0, 1) * np.clip((0.30 - hat) / 0.12, 0, 1)
+        out[j] = (np.clip((keep - 0.30) / 0.14, 0, 1) * np.clip((0.165 - rough) / 0.04, 0, 1)
+                * np.clip((0.30 - hat) / 0.12, 0, 1))
     return out
 
 
@@ -170,7 +177,8 @@ def bare(F, bpm):
         return np.zeros((2, 1))
     k = int(round(w / 5))
     kaal, gat = np.array([g[i:i + k].max(0) for i in range(len(g))]).T
-    kaal = np.array([max(kaal[i], min(kaal[max(0, i - 4):i + 1].max(), kaal[i:i + 5].max())) for i in range(len(kaal))])
+    kaal = np.array([max(kaal[i], min(kaal[max(0, i - 4):i + 1].max(), kaal[i:i + 5].max()))
+            for i in range(len(kaal))])
     on = np.flatnonzero(np.diff(np.r_[0, kaal > 0.5, 0]))
     for a, b in zip(on[::2], on[1::2]):
         if b - a < 11:

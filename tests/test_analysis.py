@@ -75,7 +75,8 @@ class Analyse(unittest.TestCase):
                     F[i:i + 10, 1] += zwaar * 0.4 * np.exp(-np.arange(10) / 4)
                     F[i, 5:7] += zwaar
             return F
-        for F, snel, wil in ((maak(200, 1, 0), True, 200), (maak(100, 1, 1), False, 100), (maak(150, 1, 0), False, 150)):
+        for F, snel, wil in ((maak(200, 1, 0), True, 200), (maak(100, 1, 1), False, 100),
+                (maak(150, 1, 0), False, 150)):
             a = A.analyse_track(F)
             self.assertEqual((a["fast"], round(a["bpm"] * (1 + a["fast"]))), (snel, wil))
             lv = A.Live()
@@ -88,7 +89,8 @@ class Analyse(unittest.TestCase):
                     n += b - last
                 last = b
             self.assertEqual((lv.fast, round(bpm)), (snel, wil))
-            self.assertAlmostEqual(n, 10 * wil / 60, delta=2)       # zoveel tellen gaan er in de laatste tien seconden voorbij
+            # zoveel tellen gaan er in de laatste tien seconden voorbij
+            self.assertAlmostEqual(n, 10 * wil / 60, delta=2)
 
     def test_praten_heeft_geen_tempo(self):
         deel = []
@@ -97,7 +99,8 @@ class Analyse(unittest.TestCase):
             x, i = np.zeros(A.SR * 20, np.float32), 0
             while i < len(x) - A.SR:                    # losse lettergrepen, telkens anders van lengte
                 n = int(A.SR * r.uniform(0.08, 0.3))
-                x[i:i + n] = 0.2 * np.hanning(n) * np.sin(2 * np.pi * r.uniform(110, 260) * np.arange(n) / A.SR) + 0.02 * r.standard_normal(n)
+                x[i:i + n] = (0.2 * np.hanning(n) * np.sin(2 * np.pi * r.uniform(110, 260) * np.arange(n) / A.SR)
+                        + 0.02 * r.standard_normal(n))
                 i += n + int(A.SR * r.uniform(0.02, 0.5))
             run_live(x, lambda lv, t: uit.append(lv.bpm() is not None))
             deel.append(np.mean(uit))
@@ -110,7 +113,8 @@ class Analyse(unittest.TestCase):
 
             def probe(lv, t):
                 if not seen and t > drop - 2 and lv.section in ("drop", "groove") and lv.drive >= 0.6:
-                    seen.append((t, lv.last_drop - 100))        # nagemaakte muziek herkent het brein niet altijd als drop, maar het licht gaat wel vol aan
+                    # nagemaakte muziek herkent het brein niet altijd als drop, maar het licht gaat wel vol aan
+                    seen.append((t, lv.last_drop - 100))
                 if 12 < t < 28:
                     ph = lv.beat(t + 100)[1]
                     want = (t / (60 / 130)) % 1
@@ -121,7 +125,8 @@ class Analyse(unittest.TestCase):
             self.assertAlmostEqual(3000 / lv.period, 130, delta=1)
             self.assertGreater(lv.club, 0.55)
             self.assertTrue(seen)
-            # nagemaakte muziek door een kamer lijkt op niets wat het brein kent, dus daar mag het later zijn; echte nummers meet testhulp/lat_kamer.py
+            # nagemaakte muziek door een kamer lijkt op niets wat het brein kent, dus daar mag het later zijn; echte
+            # nummers meet testhulp/lat_kamer.py
             self.assertLess(abs(seen[0][0] - drop), 1.6 if naam == "pc" else 4.5)
             self.assertLess(np.percentile(np.abs(errs), 95), 0.07)
 
@@ -132,7 +137,8 @@ class Analyse(unittest.TestCase):
         while i < len(x) - SR:
             n = int(SR * rng.uniform(0.06, 0.3))
             t = np.arange(n) / SR
-            x[i:i + n] = 0.2 * np.hanning(n) * (np.sin(2 * np.pi * rng.uniform(110, 240) * t) + 0.5 * rng.normal(size=n))
+            x[i:i + n] = (0.2 * np.hanning(n)
+                    * (np.sin(2 * np.pi * rng.uniform(110, 240) * t) + 0.5 * rng.normal(size=n)))
             i += n + int(SR * rng.uniform(0.02, 0.5))
         lv = run_live(x)
         print("praten: beat", lv.pulse, "helderheid", round(lv.clar, 2), "club", round(lv.club, 2))
@@ -144,7 +150,9 @@ class Analyse(unittest.TestCase):
         x, rng = techno(130)[0][SR * 5:SR * 25], np.random.default_rng(1)
         for d in (0.0, 0.18, 0.43, 0.97):
             y = np.concatenate([np.zeros(int(d * SR)), x])[:len(x)]
-            y = 0.3 * (y + 0.4 * np.concatenate([np.zeros(900), y])[:len(x)] - 0.6 * np.convolve(y, np.ones(120) / 120, "same"))
+            y = (0.3
+                    * (y + 0.4 * np.concatenate([np.zeros(900), y])[:len(x)]
+                    - 0.6 * np.convolve(y, np.ones(120) / 120, "same")))
             y = (y + 0.01 * rng.standard_normal(len(y))).astype(np.float32)
             m, sure = A.speaker_delay(run_live(x), run_live(y), 100 + len(x) / SR, 18)
             print("speaker", d, "gemeten", round(m, 3), "zekerheid", round(sure, 2))
@@ -161,7 +169,8 @@ class Analyse(unittest.TestCase):
         run_live(x, lambda lv, tt: live.append((tt, lv.drive)))
         live = np.array(live)
         at = lambda a, b: np.median(live[(live[:, 0] > a) & (live[:, 0] < b), 1])
-        print("drive vooraf", [round(float(np.median(d[a * 10:b * 10])), 2) for a, b in ((8, 13), (16, 25), (28, 38))],
+        print("drive vooraf",
+                [round(float(np.median(d[a * 10:b * 10])), 2) for a, b in ((8, 13), (16, 25), (28, 38))],
               "live", [round(at(*q), 2) for q in ((8, 13), (16, 25), (28, 38))])
         self.assertGreater(np.median(d[80:130]), 0.55)
         self.assertLess(np.median(d[160:250]), 0.35)
@@ -182,7 +191,8 @@ class Analyse(unittest.TestCase):
             L = feats(y)[20:]
             k, sc, second = A.align(L, S)
             ko, so, _ = A.align(L, other)
-            print(f"align {start}: fout={(k / 50 - start - 0.4) * 1000:.0f}ms score={sc:.2f} tweede={second:.2f} ander={so:.2f}")
+            print(
+                    f"align {start}: fout={(k / 50 - start - 0.4) * 1000:.0f}ms score={sc:.2f} tweede={second:.2f} ander={so:.2f}")
             self.assertAlmostEqual(k / 50, start + 0.4, delta=0.05)
             self.assertGreater(sc, so + 0.1)
 
@@ -289,7 +299,10 @@ class ZwareKlap(unittest.TestCase):
                 t = i / 50
                 b = divmod(t, 0.4)
                 boom = (1, t - 4.0, 1.0) if 4 <= t < 6 else None
-                o = sh.render(Cue(t=t, club=0.9, section="break", drive=0.1, beat=int(b[0]), phase=b[1] / 0.4, bpm=150, boom=boom, since_kick=9), n, dict(SET, intensity=stand)).max(1)
+                o = sh.render(Cue(t=t, club=0.9, section="break", drive=0.1, beat=int(b[0]), phase=b[1] / 0.4,
+                        bpm=150, boom=boom, since_kick=9),
+                        n, dict(SET, intensity=stand)).max(
+                        1)
                 if vorige is not None and 4 <= t < 4.06:
                     felst.append((o - vorige > 0.25).sum())
                     vorige = np.minimum(vorige, o)
@@ -306,7 +319,8 @@ class EigenKleur(unittest.TestCase):
         from PIL import Image
         from spotify import art_palette
         im = Image.new("RGB", (96, 96), (40, 40, 44))
-        im.paste((30, 100, 165), (0, 0, 96, 40)); im.paste((150, 30, 35), (0, 40, 96, 70)); im.paste((34, 66, 44), (0, 70, 24, 96))
+        im.paste((30, 100, 165), (0, 0, 96, 40)); im.paste((150, 30, 35), (0, 40, 96, 70)); im.paste((34, 66, 44),
+                (0, 70, 24, 96))
         b = io.BytesIO(); im.save(b, "PNG")
         tint = sorted(round(colorsys.rgb_to_hsv(*c)[0] * 360) % 360 for c in art_palette(b.getvalue()))
         self.assertEqual(len(tint), 2, tint)
@@ -322,7 +336,8 @@ class EigenKleur(unittest.TestCase):
                 sh, L = Show(seed), []
                 for i in range(50 * 25):
                     t, stil = 100 + i / 50, i < 150
-                    c = Cue(t=t, bpm=160, beat=int(t * 160 / 60), phase=t * 160 / 60 % 1, section="stil" if stil else "break",
+                    c = Cue(t=t, bpm=160, beat=int(t * 160 / 60), phase=t * 160 / 60 % 1,
+                            section="stil" if stil else "break",
                                  club=1.0, drive=0.1, level=0.0 if stil else 0.5)
                     L.append(np.array(sh.render(c, n, {**SET, "palette": "art"}, None if i < 175 else art)))
                 L = np.array(L)[150 + 50 * 8:]
@@ -333,7 +348,8 @@ class EigenKleur(unittest.TestCase):
         sh, same = Show(3), 0
         for i in range(600):
             t = i / 50
-            c = Cue(t=t, bpm=150, beat=int(t * 2.5), phase=t * 2.5 % 1, section="break", club=1.0, drive=0.2, level=0.4, run=0.05 + 0.9 * i / 600)
+            c = Cue(t=t, bpm=150, beat=int(t * 2.5), phase=t * 2.5 % 1, section="break", club=1.0, drive=0.2,
+                    level=0.4, run=0.05 + 0.9 * i / 600)
             L = np.array(sh.render(c, 6, SET)); on = L[L.max(1) > 0.06]
             same += max([int((np.abs(on - q).max(1) < 0.02).sum()) for q in on], default=0) >= 3
         self.assertLess(same / 600, 0.1)
@@ -361,7 +377,8 @@ class Overgang(unittest.TestCase):
         import analysis as A
         F = self.nummer()
         ruw = np.full(440, 0.0)
-        ruw[:20], ruw[75:246], ruw[251:264], ruw[354:] = 0.9, 0.9, 0.9, 0.9      # zoals de grove meting het ziet: te ruim
+        # zoals de grove meting het ziet: te ruim
+        ruw[:20], ruw[75:246], ruw[251:264], ruw[354:] = 0.9, 0.9, 0.9, 0.9
         on = A.edges(F, ruw, 0.4) >= 0.5
         wissels = np.flatnonzero(on[1:] != on[:-1]) + 1
         self.assertEqual(len(wissels), 3, wissels)
@@ -402,9 +419,11 @@ class Opbouwduur(unittest.TestCase):
         import analysis as A
         vlak, op = np.full(400, 7.5), np.r_[np.full(200, 5.0), np.linspace(5, 11, 200)]
         self.assertAlmostEqual(A.intro_flash(np.full(400, 0.5), vlak, 40.0, 30.0, 0.4), 36.8)
-        self.assertAlmostEqual(A.intro_flash(np.full(400, 0.5), op, 40.0, 30.0, 0.4), 33.6)      # loopt op: hoogstens zestien tellen
+        # loopt op: hoogstens zestien tellen
+        self.assertAlmostEqual(A.intro_flash(np.full(400, 0.5), op, 40.0, 30.0, 0.4), 33.6)
         self.assertAlmostEqual(A.intro_flash(np.linspace(0.2, 0.9, 400), vlak, 40.0, 30.0, 0.4), 33.6)
-        traag = np.r_[np.zeros(100), np.linspace(0, 1, 300) ** 4]     # een lange, trage aanzwelling die pas op het einde sterk wordt
+        # een lange, trage aanzwelling die pas op het einde sterk wordt
+        traag = np.r_[np.zeros(100), np.linspace(0, 1, 300) ** 4]
         self.assertGreater(A.intro_flash(traag, vlak, 40.0, 12.0, 0.4), 35.5)
         self.assertAlmostEqual(A.intro_flash(np.full(400, 0.5), vlak, 40.0, 38.0, 0.4), 38.0)
 
@@ -446,8 +465,10 @@ class Kiezer(unittest.TestCase):
         P[::4, 0], P[4::8, 2], P[2::4, 3] = kracht, kracht, 0.6 * kracht
         for i in range(1500):
             b = i / 50 * 2.5
-            c = dict(t=i / 50, club=0.95, section="groove", drive=drive, level=level, beat=int(b), phase=b % 1, bpm=150, since_kick=b % 1 / 2.5, pattern=lambda bar: P)
-            sh.render(Cue(**{**c, **{k: v(i / 50) if callable(v) else v for k, v in kw.items()}}), 6, {**SET, "energy": 1.0})
+            c = dict(t=i / 50, club=0.95, section="groove", drive=drive, level=level, beat=int(b), phase=b % 1,
+                    bpm=150, since_kick=b % 1 / 2.5, pattern=lambda bar: P)
+            sh.render(Cue(**{**c, **{k: v(i / 50) if callable(v) else v for k, v in kw.items()}}), 6,
+                    {**SET, "energy": 1.0})
             fl, last = fl + (sh.last_t != last), sh.last_t
         return fl / 30
 
@@ -471,8 +492,10 @@ class Kiezer(unittest.TestCase):
             for i in range(3000):
                 t = i / 50
                 b, sec = t * 2.5, ("groove", "break", "build", "drop")[i // 250 % 4]
-                o = sh.render(Cue(t=t, club=1.0, section=sec, since_drop=i % 250 / 50, progress=i % 250 / 250, level=0.9, beat=int(b), phase=b % 1, bpm=150,
-                                  change=0.9 if i % 170 < 4 else 0.0, hit=(i // 8, i % 8 / 50, 0.9, 0.16, i // 250)), 6,
+                o = sh.render(Cue(t=t, club=1.0, section=sec, since_drop=i % 250 / 50, progress=i % 250 / 250,
+                        level=0.9, beat=int(b), phase=b % 1, bpm=150,
+                                  change=0.9 if i % 170 < 4 else 0.0, hit=(i // 8, i % 8 / 50, 0.9, 0.16, i // 250)),
+                                      6,
                               {**SET, "intensity": 0.1, "energy": 1.0}).max(1)
                 if prev is not None and i > 5:
                     self.assertLess((o - prev).max(), 0.2, (sec, t))
@@ -486,7 +509,8 @@ class Kiezer(unittest.TestCase):
             for i in range(900):
                 t = i / 50
                 b = t * 2.5
-                o = sh.render(Cue(t=t, club=0.95, section="drop" if t < 9 else "groove", since_drop=t, since_kick=b % 1 / 2.5, level=0.9, beat=int(b), phase=b % 1, bpm=150),
+                o = sh.render(Cue(t=t, club=0.95, section="drop" if t < 9 else "groove", since_drop=t,
+                        since_kick=b % 1 / 2.5, level=0.9, beat=int(b), phase=b % 1, bpm=150),
                               6, {**SET, "energy": 1.0, "strobe_level": 0.7, "bright": [0, 1]})
                 self.assertLessEqual(((o.min(1) > 0.9 * o.max(1)) & (o.max(1) > 0.5)).sum(), 2)
                 (drop if 0.2 < t < 4.5 else groove if t > 9 else []).append(o.max(1).mean())
@@ -500,7 +524,9 @@ class Kiezer(unittest.TestCase):
         sh, o = Show(2), []
         for i in range(1500):
             b, p = i / 50 * 2.5, i / 1500
-            o.append(sh.render(Cue(t=i / 50, club=0.95, section="build", drive=0.0, level=0.5, beat=int(b), phase=b % 1, bpm=150, progress=p, flash=False),
+            o.append(
+                    sh.render(Cue(t=i / 50, club=0.95, section="build", drive=0.0, level=0.5, beat=int(b),
+                    phase=b % 1, bpm=150, progress=p, flash=False),
                                6, SET).max(1).mean())
         self.assertGreater(np.mean(o[1000:1450]), np.mean(o[150:450]))
 
@@ -531,8 +557,12 @@ class Licht(unittest.TestCase):
             for sec in ("groove", "break", "build", "drop", "stil"):
                 for i in range(300):
                     b = i / 20
-                    o.append(sh.render(Cue(t=len(o) / 50, club=0.95, section=sec, beat=int(b), phase=b % 1, bpm=150, since_drop=i / 50,
-                                           progress=i / 300, drive=1.0 if i < 200 else 0.0, change=float(i % 40 == 0)), n, SET))
+                    o.append(
+                            sh.render(Cue(t=len(o) / 50, club=0.95, section=sec, beat=int(b), phase=b % 1, bpm=150,
+                            since_drop=i / 50,
+                                           progress=i / 300, drive=1.0 if i < 200 else 0.0,
+                                               change=float(i % 40 == 0)),
+                                               n, SET))
             o = np.array(o)
             self.assertEqual(o.shape, (1500, n, 3))
             self.assertTrue(np.isfinite(o).all() and o.min() >= 0 and o.max() <= 1)
@@ -583,7 +613,9 @@ class Licht(unittest.TestCase):
             self.assertTrue(3.5 < duur < 5.5)
             for i in range(int(duur * 50)):
                 t = i / 50
-                sh.render(Cue(t=t, club=0.95, section="drop", since_drop=t, since_kick=t * bps % 1 / bps, beat=int(t * bps), phase=t * bps % 1, bpm=bpm), 6, {**SET, "energy": 1.0})
+                sh.render(Cue(t=t, club=0.95, section="drop", since_drop=t, since_kick=t * bps % 1 / bps,
+                        beat=int(t * bps), phase=t * bps % 1, bpm=bpm),
+                        6, {**SET, "energy": 1.0})
                 if sh.last_t != last:
                     stuk[min(2, int(3 * t / duur))] += 1
                 last = sh.last_t
@@ -593,18 +625,22 @@ class Licht(unittest.TestCase):
 
     def test_strobe_lamp_per_lamp(self):
         """Een witte flits gebruikt een lamp of twee, en naar de drop toe steeds vaker twee. Gekleurde flitsen hoogstens de helft van de lampen."""
-        for naam, kw in (("drop", dict(section="drop")), ("opbouw", dict(section="build")), ("knop", dict(section="groove"))):
+        for naam, kw in (("drop", dict(section="drop")), ("opbouw", dict(section="build")),
+                ("knop", dict(section="groove"))):
             sh, tel, volg, vorig, mee = Show(3), [], [], np.ones(6), np.zeros(6, bool)
             for i in range(1200 if naam == "drop" else 300):  # bij de drop: twee keer, met een rustig stuk ertussen
                 b, k = i / 50 * 2.5, dict(kw)
                 if naam == "drop" and 400 <= i < 900:
                     k = dict(section="break", drive=0.0)
-                c = Cue(t=i / 50, club=0.95, beat=int(b), phase=b % 1, bpm=150, since_drop=(i - 900 if i >= 900 else i) / 50, since_kick=b % 1 / 2.5, progress=min(1, 0.4 + i / 500), **k)
+                c = Cue(t=i / 50, club=0.95, beat=int(b), phase=b % 1, bpm=150,
+                        since_drop=(i - 900 if i >= 900 else i) / 50, since_kick=b % 1 / 2.5,
+                        progress=min(1, 0.4 + i / 500), **k)
                 o = sh.render(c, 6, {**SET, "energy": 1.0}, hold="white" if naam == "knop" else None)
                 on, wit = o.max(1) > 0.31, o.min(1) > 0.6
                 if naam == "opbouw":        # onder de flitsen dooft de zachte gloed nog uit: tel enkel wat opflitst
                     on, vorig = o.max(1) - vorig > 0.25, o.max(1)
-                if k["section"] != "break" and not (naam == "drop" and c.since_drop < 0.2):   # de gloed van daarvoor dooft in 0,15 s
+                # de gloed van daarvoor dooft in 0,15 s
+                if k["section"] != "break" and not (naam == "drop" and c.since_drop < 0.2):
                     tel.append(on.sum())
                     self.assertLessEqual(wit.sum(), 1 if naam == "knop" else 2)
                 if on.sum() == 1 and (not volg or volg[-1] != on.argmax()):
@@ -639,8 +675,10 @@ class Licht(unittest.TestCase):
         for i in range(int(eind * 50)):
             t = i / 50
             b, run, bouw = t * bps, max(0.0, (t - 8) / 8.8), t >= eind - 8 / bps
-            yield Cue(t=t, club=0.95, section="build" if bouw else "break", drive=0.3 if 11 < t < 12 else 0.0, pace=0.8, level=0.5, beat=int(b), phase=b % 1, bpm=150,
-                      run=min(1.0, run), flash=bouw, to_drop=eind - t if bouw else None, progress=max(0.0, 1 - (eind - t) * bps / 8), tension=0.2, since_kick=5.0)
+            yield Cue(t=t, club=0.95, section="build" if bouw else "break", drive=0.3 if 11 < t < 12 else 0.0,
+                    pace=0.8, level=0.5, beat=int(b), phase=b % 1, bpm=150,
+                      run=min(1.0, run), flash=bouw, to_drop=eind - t if bouw else None,
+                          progress=max(0.0, 1 - (eind - t) * bps / 8), tension=0.2, since_kick=5.0)
 
     def test_aanloop_is_zichtbaar(self):
         """Voor de opbouw flikkert er niets, het licht groeit duidelijk, en daarna versnellen de flitsen tot aan de drop."""
@@ -666,7 +704,8 @@ class Licht(unittest.TestCase):
             for i in range(250):
                 t, b = i / 50, i / 50 * 2.5
                 k = b % 1 / 2.5 if t < 1.6 or not weg else t - 1.6
-                yield Cue(t=t, club=0.95, section="drop", since_drop=t, since_kick=k, beat=int(b), phase=b % 1, bpm=150)
+                yield Cue(t=t, club=0.95, section="drop", since_drop=t, since_kick=k, beat=int(b), phase=b % 1,
+                        bpm=150)
         self.assertTrue(self.speel(cues(False))[2][150:200].any())
         self.assertFalse(self.speel(cues(True))[2][150:200].any())
 
@@ -684,7 +723,8 @@ class Licht(unittest.TestCase):
         def cues(p):
             for i in range(1500):
                 b = i / 50 * 2.5
-                yield Cue(t=i / 50, club=0.95, drive=0.9, level=0.8, section="groove", since_kick=b % 1 / 2.5, beat=int(b), phase=b % 1, bpm=150, pattern=lambda bar: p)
+                yield Cue(t=i / 50, club=0.95, drive=0.9, level=0.8, section="groove", since_kick=b % 1 / 2.5,
+                        beat=int(b), phase=b % 1, bpm=150, pattern=lambda bar: p)
         def op(p, stappen):
             fl = self.speel(cues(p))[1]
             s = np.floor(fl * 10 + 0.01).astype(int) % 16
@@ -694,14 +734,20 @@ class Licht(unittest.TestCase):
 
     def test_contrast(self):
         """Rustig = veel zacht licht zonder flitsen. Hard = flitsen met donker ertussen. De opbouw versnelt van het ene naar het andere."""
-        def blok(x):                    # zoals het gehoor het doorgeeft: de verwachting groeit naar het einde van elk blok van 16 tellen
+        # zoals het gehoor het doorgeeft: de verwachting groeit naar het einde van elk blok van 16 tellen
+        def blok(x):
             x = (x - 2700 / 50 * 2.5) % 16
             return (x % 8) / 8 * (1.0 if x >= 8 else 0.75)
         sh, o, fl, last = Show(5), [], [], -99
         for i in range(3600):
             sec = "groove" if i < 900 else "break" if i < 1900 else "build" if i < 2700 else "drop"
-            o.append(sh.render(Cue(t=i / 50, club=0.95, section=sec, drive=0.0 if sec == "break" else 1.0, beat=int(i / 50 * 2.5), phase=i / 50 * 2.5 % 1,
-                                   bpm=150, progress=(i - 1900) / 800, since_drop=(i - 2700) / 50 if i >= 2700 else 99, tension=0.0, swell=blok(i / 50 * 2.5)), 6,
+            o.append(
+                    sh.render(Cue(t=i / 50, club=0.95, section=sec, drive=0.0 if sec == "break" else 1.0,
+                    beat=int(i / 50 * 2.5), phase=i / 50 * 2.5 % 1,
+                                   bpm=150, progress=(i - 1900) / 800,
+                                       since_drop=(i - 2700) / 50 if i >= 2700 else 99, tension=0.0,
+                                       swell=blok(i / 50 * 2.5)),
+                                       6,
                                {**SET, "strobe_level": 0.4}).max(1))
             fl.append(sh.last_t != last)
             last = sh.last_t
@@ -722,9 +768,11 @@ class Licht(unittest.TestCase):
             sh, sec, drive, sd = Show(seed), "groove", 1.0, 0.0
             for i in range(3000):
                 if r.random() < 0.05:
-                    sec, drive, sd = r.choice(["groove", "break", "build", "drop", "stil"]), r.random(), r.choice([0.0, 3.0, 9.0])
+                    sec, drive, sd = r.choice(["groove", "break", "build", "drop", "stil"]), r.random(), r.choice(
+                            [0.0, 3.0, 9.0])
                 b = i / 50 * 2.5
-                o = sh.render(Cue(t=i / 50, club=0.95, section=sec, drive=drive, beat=int(b), phase=b % 1, bpm=150, since_drop=sd + i % 200 / 50,
+                o = sh.render(Cue(t=i / 50, club=0.95, section=sec, drive=drive, beat=int(b), phase=b % 1, bpm=150,
+                        since_drop=sd + i % 200 / 50,
                                   progress=r.random()), 6, {**SET, "strobe": r.random() < 0.95})
                 self.assertTrue(np.isfinite(o).all() and o.min() >= 0 and o.max() <= 1)
 
@@ -734,7 +782,10 @@ class Licht(unittest.TestCase):
         o = np.array([sh.render(Cue(t=i / 50, section="stil"), 6, {**SET, "genre": 0.0}) for i in range(1500)])
         self.assertEqual(np.ptp(o[500:], axis=0).max(), 0)
         sh = Show()
-        o = np.array([sh.render(Cue(t=i / 50, club=0.0, beat=i // 25, phase=i / 25 % 1, pulse=False), 6, {**SET, "genre": 0.0}).max(1)
+        o = np.array(
+                [sh.render(Cue(t=i / 50, club=0.0, beat=i // 25, phase=i / 25 % 1, pulse=False), 6,
+                {**SET, "genre": 0.0}).max(
+                1)
                       for i in range(500)])
         self.assertLess(np.abs(np.diff(o, axis=0)).max(), 0.06)
 
@@ -743,9 +794,11 @@ class Licht(unittest.TestCase):
         for hold in (None, "white", "color"):
             sh = Show()
             o = np.array([sh.render(Cue(t=i / 50, club=0.95, section="drop", since_drop=i / 50 % 5, beat=int(i / 20),
-                                        phase=i / 20 % 1, bpm=150), 6, {**SET, "energy": 1.0, "strobe_level": 0.4}, hold=hold)
+                                        phase=i / 20 % 1, bpm=150), 6, {**SET, "energy": 1.0, "strobe_level": 0.4},
+                                            hold=hold)
                           for i in range(200)])
-            wit = o.max(2)[o.min(2) > 0.9 * o.max(2)].max() if hold is None else o.max()   # gekleurde flitsen mogen voluit
+            # gekleurde flitsen mogen voluit
+            wit = o.max(2)[o.min(2) > 0.9 * o.max(2)].max() if hold is None else o.max()
             self.assertLessEqual(wit, 0.401 if hold else 0.641)
             self.assertGreater(wit, 0.3 if hold else 0.45)
 
@@ -758,8 +811,10 @@ class Licht(unittest.TestCase):
                           for i in range(4000)])
             on = o > 0.3
             lit = on.sum(1)
-            rust = max(max((len(r) for r in "".join("0" if v else "1" for v in ch).split("0")), default=0) / 50 for ch in on.T)
-            print(sec, "gemiddeld aan", lit.mean().round(1), "alle zes", (lit == 6).mean().round(3), "langste rust", rust, "s",
+            rust = max(max((len(r) for r in "".join("0" if v else "1" for v in ch).split("0")), default=0) / 50
+                    for ch in on.T)
+            print(sec, "gemiddeld aan", lit.mean().round(1), "alle zes", (lit == 6).mean().round(3), "langste rust",
+                    rust, "s",
                   "per lamp", on.mean(0).round(2))
             self.assertLess((lit == 6).mean(), 0.03)
             self.assertGreater(on.mean(0).min(), 0.05)
@@ -777,12 +832,14 @@ class Licht(unittest.TestCase):
     def test_ambient_is_smooth(self):
         sh = Show()
         o = np.array([sh.render(Cue(t=i / 50, club=0.05, level=0.5), 5, SET) for i in range(3000)])
-        self.assertLess(np.abs(np.diff(o, axis=0)).max(), 0.08)      # zwellen in minstens een kwart seconde, nooit flitsen
+        # zwellen in minstens een kwart seconde, nooit flitsen
+        self.assertLess(np.abs(np.diff(o, axis=0)).max(), 0.08)
 
     def test_blackout_before_drop(self):
         sh = Show()
         for td in (3.0, 0.2):
-            o = sh.render(Cue(t=5 - td, club=0.9, section="build", to_drop=td, progress=0.9, phase=0.0, bpm=130), 4, SET)
+            o = sh.render(Cue(t=5 - td, club=0.9, section="build", to_drop=td, progress=0.9, phase=0.0, bpm=130), 4,
+                    SET)
             (self.assertGreater if td > 1 else self.assertLess)(o.max(), 0.1)
 
 

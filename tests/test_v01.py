@@ -56,11 +56,13 @@ class Standen(unittest.TestCase):
         for naam, v in MODES.items():
             u, o, delen, zin = self.speel(intensity=v)
             wit = ((o.min(2) > 0.55) & (delen == "drop")[:, None]).any(1).sum()
-            r[naam] = (self.sprong(u), (np.diff((u[3:] - u[:-3] > 0.45).astype(int), axis=0) == 1).sum() / self.demo.dur, wit)
+            r[naam] = (self.sprong(u),
+                    (np.diff((u[3:] - u[:-3] > 0.45).astype(int), axis=0) == 1).sum() / self.demo.dur, wit)
             self.assertTrue(all(isinstance(z, str) and z for z in zin))
             if naam in ("calm", "soft"):
                 self.assertFalse(any("lash" in z or "Drop!" in z for z in zin))
-        print("grootste stap, sprongen per seconde, witte beelden in de drop:", {k: tuple(np.round(v, 2)) for k, v in r.items()})
+        print("grootste stap, sprongen per seconde, witte beelden in de drop:",
+                {k: tuple(np.round(v, 2)) for k, v in r.items()})
         self.assertLess(r["calm"][0], 0.15)
         self.assertLess(r["soft"][0], 0.45)
         self.assertEqual(r["soft"][1], 0)
@@ -91,7 +93,8 @@ class Standen(unittest.TestCase):
         self.assertLess(zacht(0.6, section="build", progress=1.0, flash=True, drive=0.6), 0.05)
         schok = lambda u: ((u[1:] - u[:-1]) > 0.6).sum() * 50 / len(u)
         hard, warm = (schok(self.speel(tot=20, heat=h)[0]) for h in (0.95, 0.55))
-        print("scherpe sprongen per seconde, volle techno en warme groove:", round(float(hard), 2), round(float(warm), 2))
+        print("scherpe sprongen per seconde, volle techno en warme groove:", round(float(hard), 2),
+                round(float(warm), 2))
         self.assertGreater(hard, 1)
         self.assertLess(warm, 0.5 * hard)
 
@@ -156,7 +159,8 @@ class Vanzelf(unittest.TestCase):
     def test_paniek_blijft_de_baas(self):
         with tempfile.TemporaryDirectory() as d:
             c = core(d)
-            c.s["autostart"], c.s["running"], c.s["panic"], c.cue, c.quiet_t = True, False, True, Cue(section="groove"), 0.0
+            c.s["autostart"], c.s["running"], c.s["panic"], c.cue, c.quiet_t = True, False, True, Cue(
+                    section="groove"), 0.0
             c.auto(10.0)
             self.assertFalse(c.s["running"])
             c.lib.close()
@@ -167,7 +171,8 @@ class Muziek(unittest.TestCase):
         g = library.folder_genre
         self.assertEqual(g("Techno/lied.mp3"), "Techno")
         self.assertEqual(g("Mijn muziek/Hardstyle/album/lied.mp3"), "Hardstyle")
-        self.assertEqual(g("Kevin/lied.mp3", "House"), "House")         # een map zonder genre: dan het label in het bestand
+        # een map zonder genre: dan het label in het bestand
+        self.assertEqual(g("Kevin/lied.mp3", "House"), "House")
         self.assertEqual(g("lied.mp3", "Techno"), "Techno")
         self.assertEqual(g("lied.mp3"), "")
         self.assertEqual(g("Kevin\\lied.mp3"), "Kevin")
@@ -176,17 +181,22 @@ class Muziek(unittest.TestCase):
         """Spotify schrijft "Titel - X Remix", je bestand heet "Titel (X Remix)": dat is hetzelfde nummer, vanaf de eerste seconde."""
         class Item:
             def __init__(self, title, artist, dur, name):
-                self.meta, self.a = dict(source="bestand", title=title, artist=artist, id="bestand:" + name), dict(dur=dur)
+                self.meta, self.a = dict(source="bestand", title=title, artist=artist,
+                        id="bestand:" + name), dict(dur=dur)
         L = library.Library.__new__(library.Library)
         L.items = {i: Item(*q) for i, q in enumerate([
-            ("Woops (Dimitri Vegas & Junkie Kid Remix)", "Bountyhunter", 159, "Techno/a.flac"), ("Woops", "Bountyhunter", 159.4, "Techno/b.flac"), ("Heroine", "Dutch Disorder", 143, "Hardcore/Dutch Disorder - Heroine (Pat B Remix).mp3"),
+            ("Woops (Dimitri Vegas & Junkie Kid Remix)", "Bountyhunter", 159, "Techno/a.flac"),
+                ("Woops", "Bountyhunter", 159.4, "Techno/b.flac"),
+                ("Heroine", "Dutch Disorder", 143, "Hardcore/Dutch Disorder - Heroine (Pat B Remix).mp3"),
             ("Feel So Close", "Calvin Harris", 206, "House/c.mp3")])}
         t = lambda *q: (lambda e: e and e.meta["id"][8:])(L.own(*q))
         self.assertEqual(t("Woops - Dimitri Vegas & Junkie Kid Remix", "Dj Bountyhunter", 159.2), "Techno/a.flac")
         self.assertEqual(t("Woops", "Dj Bountyhunter", 159), "Techno/b.flac", "het gewone nummer is niet de remix")
-        self.assertEqual(t("Heroine - Pat B Remix", "Dutch Disorder", 143.5), "Hardcore/Dutch Disorder - Heroine (Pat B Remix).mp3")
+        self.assertEqual(t("Heroine - Pat B Remix", "Dutch Disorder", 143.5),
+                "Hardcore/Dutch Disorder - Heroine (Pat B Remix).mp3")
         self.assertEqual(t("Feel So Close - Radio Edit", "Calvin Harris", 206), "House/c.mp3")
-        self.assertIsNone(t("Woops - Iemand Anders Remix", "Dj Bountyhunter", 159), "een andere remix is een ander nummer")
+        self.assertIsNone(t("Woops - Iemand Anders Remix", "Dj Bountyhunter", 159),
+                "een andere remix is een ander nummer")
         self.assertIsNone(t("Woops - Dimitri Vegas & Junkie Kid Remix", "Dj Bountyhunter", 170))
 
     def test_mappen_bekijken(self):
@@ -198,7 +208,8 @@ class Muziek(unittest.TestCase):
             r = app.browse(d)
             self.assertEqual((r["folders"], r["songs"]), (["pop", "Techno"], 2))
             self.assertEqual(os.path.normpath(r["parent"]), os.path.dirname(os.path.normpath(d)))
-            self.assertEqual(app.browse(os.path.join(d, "weg", "nog verder"))["path"], os.path.normpath(d))      # verdwenen map: de eerste die er wel is
+            # verdwenen map: de eerste die er wel is
+            self.assertEqual(app.browse(os.path.join(d, "weg", "nog verder"))["path"], os.path.normpath(d))
 
     def test_karakter(self):
         """De lijst toont een hard nummer als energiek en een stille synth als rustig."""
@@ -283,11 +294,13 @@ class Pagina(unittest.IsolatedAsyncioTestCase):
         return r.status, await r.json()
 
     async def test_alleen_aangemeld(self):
-        for p in ("/api/hello", "/api/about", "/api/library", "/api/library/song", "/api/folders", "/api/access", "/api/backup", "/api/wave"):
+        for p in ("/api/hello", "/api/about", "/api/library", "/api/library/song", "/api/folders", "/api/access",
+                "/api/backup", "/api/wave"):
             self.assertEqual((await self.web.get(p)).status, 401, p)
         for p in ("/api/music", "/api/clear", "/api/export"):
             self.assertEqual((await self.web.post(p, json=dict(path="/", what="heard"))).status, 401)
-        r = await self.web.post("/api/music", json=dict(path="/"), headers={**self.ik, "Origin": "https://elders.example"})
+        r = await self.web.post("/api/music", json=dict(path="/"),
+                headers={**self.ik, "Origin": "https://elders.example"})
         self.assertEqual(r.status, 403)
         self.assertEqual((await self.get("/api/hello"))[1]["version"], app.VERSION)
 
@@ -309,7 +322,8 @@ class Pagina(unittest.IsolatedAsyncioTestCase):
         d["settings"].update(strobe_level=99, running=True, onzin=1, bright=[3, -1])
         r = await self.web.post("/api/backup", json=d, headers=self.ik)
         self.assertEqual(r.status, 200)
-        self.assertEqual((c.s["intensity"], c.s["strobe_level"], c.s["running"], c.s["bright"]), (0.4, 1.0, False, [0, 1]))
+        self.assertEqual((c.s["intensity"], c.s["strobe_level"], c.s["running"], c.s["bright"]),
+                (0.4, 1.0, False, [0, 1]))
         self.assertNotIn("onzin", c.s)
         self.assertEqual(c.cfg["presets"]["Zolder"]["intensity"], 0.2)
         for fout in ({}, {"app": "iets anders", "settings": {}}, {"app": "licht-show", "settings": 5}):
@@ -336,24 +350,30 @@ class Pagina(unittest.IsolatedAsyncioTestCase):
         st, w = await self.get("/api/library/song", params=dict(id="bestand:1"))
         self.assertEqual(st, 200)
         self.assertGreater(len(w["drops"]), 0)
-        self.assertEqual((await self.web.get("/api/library/song", params=dict(id="weg"), headers=self.ik)).status, 404)
+        self.assertEqual((await self.web.get("/api/library/song", params=dict(id="weg"), headers=self.ik)).status,
+                404)
 
     async def test_volledige_kopie(self):
         """Export heeft nooit sleutels, tenzij je erom vraagt; een volledige kopie zet alles terug en een beschadigde verandert niets."""
         c = self.c
         for p in ("/api/export", "/api/backup"):
             self.assertEqual((await self.web.post(p, json=dict(what="keys"))).status, 401)
-        hue = dict(ip="127.0.0.1", user="u" * 40, clientkey="AB" * 16, cert="0f" * 32, app_id="a" * 36, area="zone", off=["lamp1"])
+        hue = dict(ip="127.0.0.1", user="u" * 40, clientkey="AB" * 16, cert="0f" * 32, app_id="a" * 36, area="zone",
+                off=["lamp1"])
         sp = dict(client_id="c" * 32, refresh="r" * 60, scope="user-modify-playback-state")
         c.cfg["hue"].clear(), c.cfg["hue"].update(hue), c.cfg["spotify"].clear(), c.cfg["spotify"].update(sp)
         code = c.cfg["key"]
         st, gewoon = await self.get("/api/backup")
         kijk = await self.web.post("/api/export", json=dict(what="looks"), headers=self.ik)
         for d in (gewoon, await kijk.json()):
-            self.assertFalse(any(q in json.dumps(d) for q in (code, c.cfg["cookie"], hue["user"], hue["clientkey"], sp["refresh"])))
+            self.assertFalse(
+                    any(q in json.dumps(d)
+                    for q in (code, c.cfg["cookie"], hue["user"], hue["clientkey"], sp["refresh"])))
         r = await self.web.post("/api/export", json=dict(what="keys"), headers=self.ik)
         vol = await r.json()
-        self.assertEqual((r.headers["Cache-Control"], vol["keys"]["hue"], vol["keys"]["spotify"], vol["keys"]["key"]), ("no-store", hue, sp, code))
+        self.assertEqual((r.headers["Cache-Control"], vol["keys"]["hue"], vol["keys"]["spotify"],
+                vol["keys"]["key"]),
+                ("no-store", hue, sp, code))
         self.assertNotIn(c.cfg["cookie"], json.dumps(vol))
         self.assertEqual((await self.web.post("/api/export", json=dict(what="alles"), headers=self.ik)).status, 400)
         c.cfg["hue"].clear(), c.cfg["spotify"].clear()                        # een nieuwe server
@@ -366,7 +386,8 @@ class Pagina(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.web.post("/api/backup", json=vol, headers=self.ik)).status, 200)
         self.assertEqual((c.cfg["hue"], c.cfg["spotify"], c.cfg["key"]), (hue, sp, code))
         self.assertIs(c.hue.cfg, c.cfg["hue"])
-        c.cfg["spotify"]["refresh"] = "nieuwer" * 5                           # een werkende koppeling wordt niet vervangen door een oudere sleutel
+        # een werkende koppeling wordt niet vervangen door een oudere sleutel
+        c.cfg["spotify"]["refresh"] = "nieuwer" * 5
         self.assertEqual((await self.web.post("/api/backup", json=vol, headers=self.ik)).status, 200)
         self.assertEqual(c.cfg["spotify"]["refresh"], "nieuwer" * 5)
 
@@ -377,7 +398,8 @@ class Pagina(unittest.IsolatedAsyncioTestCase):
         c.command(dict(cmd="save_palette", name="  Zonsondergang  "), "ik")
         self.assertEqual(c.state()["palettes"], [dict(name="Zonsondergang", colors=["#ff0040", "#00ff80"])])
         c.command(dict(cmd="set", values=dict(custom=["#123456"])), "ik")
-        self.assertEqual(c.cfg["palettes"]["Zonsondergang"], ["#ff0040", "#00ff80"])         # later wijzigen raakt het bewaarde niet
+        # later wijzigen raakt het bewaarde niet
+        self.assertEqual(c.cfg["palettes"]["Zonsondergang"], ["#ff0040", "#00ff80"])
         c.command(dict(cmd="save_palette", name="Zonsondergang"), "ik")
         self.assertEqual(c.cfg["palettes"], {"Zonsondergang": ["#123456"]})                   # dezelfde naam vervangt
         for name in ("", "   ", None, 5):
@@ -482,7 +504,8 @@ class Zachtheid(unittest.TestCase):
         from show import TUNE
         sh = Show()
         sh.reset(6)
-        for q in (Cue(t=9, section="groove", heat=0.4, drive=0.5), Cue(t=9, section="drop", since_drop=1, heat=0.95, drive=1.0)):
+        for q in (Cue(t=9, section="groove", heat=0.4, drive=0.5),
+                Cue(t=9, section="drop", since_drop=1, heat=0.95, drive=1.0)):
             auto, scherp, half, zacht = (sh.softly(q, {**TUNE, "softness": v}) for v in (0.5, 0, 0.75, 1))
             self.assertEqual((scherp, zacht), (0, 1))
             self.assertTrue(auto < half < 1, (auto, half))
@@ -524,7 +547,8 @@ class Voorbeelden(unittest.TestCase):
             c.lib.close()
 
     def test_instellingen(self):
-        self.assertEqual(app.clean(dict(lang="nl", debug=True, intensity=9, fade=0.5)), dict(lang="nl", debug=True, intensity=1.3))
+        self.assertEqual(app.clean(dict(lang="nl", debug=True, intensity=9, fade=0.5)),
+                dict(lang="nl", debug=True, intensity=1.3))
         self.assertEqual(app.clean(dict(lang="xx", debug="ja")), {})
 
     def test_vertalingen(self):

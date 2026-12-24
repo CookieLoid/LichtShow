@@ -61,9 +61,12 @@ def back(T):
     """De tonen die echt terugkomen: minstens drie die op elkaar lijken, op een vast ritme."""
     out = []
     for a in T:
-        like = [b for b in T if abs(b[0] - a[0]) < 28 * FPS and float(a[2] @ b[2]) > 0.8 and (a[3] or b[3] or 0.4 < (a[1] - a[0]) / (b[1] - b[0]) < 2.5)]
+        like = [b
+                for b in T if abs(b[0] - a[0]) < 28 * FPS and float(a[2] @ b[2]) > 0.8
+                and (a[3] or b[3] or 0.4 < (a[1] - a[0]) / (b[1] - b[0]) < 2.5)]
         gap = np.diff([b[0] for b in like]) / FPS
-        if len(like) >= 3 and np.median(np.abs(gap - np.median(gap))) < 0.22 * np.median(gap) and np.median(gap) > 2.5:
+        if (len(like) >= 3 and np.median(np.abs(gap - np.median(gap))) < 0.22 * np.median(gap)
+                and np.median(gap) > 2.5):
             out.append(a)
     return out
 

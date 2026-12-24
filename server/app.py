@@ -42,16 +42,24 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 VERSION = "0.1"
 # Verandert er iets aan de pagina, dan herlaadt een pagina die nog openstaat zichzelf zodra ze weer verbonden is.
-BUILD = hashlib.sha256(b"".join(open(os.path.join(HERE, "static", f), "rb").read() for f in sorted(os.listdir(os.path.join(HERE, "static"))))).hexdigest()[:12]
+BUILD = hashlib.sha256(
+        b"".join(open(os.path.join(HERE, "static", f), "rb").read()
+        for f in sorted(os.listdir(os.path.join(HERE, "static"))))).hexdigest()[:12]
 
-# Hoe de show eruitziet; hier bestaat ook een opgeslagen stemming uit. De regelaars uit TUNE staan in show.py uitgelegd.
-LOOK = dict(TUNE, energy=0.7, size="auto", strobe=True, lasers=True, strobe_level=0.6, bright=[0.05, 1.0], palette="art",
+# Hoe de show eruitziet; hier bestaat ook een opgeslagen stemming uit. De regelaars uit TUNE staan in show.py
+# uitgelegd.
+LOOK = dict(TUNE, energy=0.7, size="auto", strobe=True, lasers=True, strobe_level=0.6, bright=[0.05, 1.0],
+        palette="art",
             custom=["#ff0040", "#00c8ff", "#7a00ff"], saturation=1.0, lighting="own")
-# Wat er op het podium van de pagina staat. Dit verandert niets aan de echte lampen, dus het hoort niet bij een stemming.
-STAGE = dict(crowd=True, performers=True, lasers=True, wall=True, smoke=True, decor=True, moving=True, motion="full", set="club")          # set: welk podium, van de app of een eigen (zie stages.py)
+# Wat er op het podium van de pagina staat. Dit verandert niets aan de echte lampen, dus het hoort niet bij een
+# stemming.
+# set: welk podium, van de app of een eigen (zie stages.py)
+STAGE = dict(crowd=True, performers=True, lasers=True, wall=True, smoke=True, decor=True, moving=True, motion="full",
+        set="club")
 MOTION = ("still", "gentle", "full")
 LOCKED = dict(strobe=False, lasers=False)       # wat Focus vastzet, wat een pagina of sneltoets ook vraagt
-DEFAULTS = dict(LOOK, stage=STAGE, focus=False, running=False, panic=False, source="auto", latency_ms=60, delay_ms=0, remember=True, lookup=False, lyrics=False, spotify_data=False, device="",
+DEFAULTS = dict(LOOK, stage=STAGE, focus=False, running=False, panic=False, source="auto", latency_ms=60, delay_ms=0,
+        remember=True, lookup=False, lyrics=False, spotify_data=False, device="",
                 advanced=False, autostart=False, stop_after=0, idle="glow", debug=False, lang="en")
 PRESETS = {
     "Party": dict(LOOK, intensity=MODES["high"], energy=0.8),
@@ -87,7 +95,8 @@ def modern(d):
         d["strobe"] = True
     if white is False:
         d.setdefault("white", 0.0)
-    if d.get("strobe_level", 1) < 0.5:       # een flits groeit nu naar de drop toe: met de oude waarde zie je het begin van een opbouw niet
+    # een flits groeit nu naar de drop toe: met de oude waarde zie je het begin van een opbouw niet
+    if d.get("strobe_level", 1) < 0.5:
         d["strobe_level"] = 0.5
     return d
 
@@ -103,18 +112,28 @@ def number(v):
 def clean(d):
     """Laat alleen geldige instellingen door."""
     out = {}
-    num = dict(intensity=(0, 1.3), softness=(0, 1), white=(0, 1), genre=(0, 1), beat=(0, 2), flow=(0.4, 2), builds=(0, 2), drops=(0, 2), contrast=(0, 2), voice=(0, 2),
-               energy=(0, 1), strobe_level=(0.1, 1), saturation=(0, 1), latency_ms=(-500, 1000), delay_ms=(0, 1500), stop_after=(0, 240))
-    opt = dict(lighting=("own", "festival"), size=("auto", "1", "25", "50", "100"), palette=("auto", "art", "custom"), source=("auto", "pc", "gsm"), idle=("glow", "dim", "off"), lang=("en", "nl", "fr", "de"))
+    num = dict(intensity=(0, 1.3), softness=(0, 1), white=(0, 1), genre=(0, 1), beat=(0, 2), flow=(0.4, 2),
+            builds=(0, 2), drops=(0, 2), contrast=(0, 2), voice=(0, 2),
+               energy=(0, 1), strobe_level=(0.1, 1), saturation=(0, 1), latency_ms=(-500, 1000), delay_ms=(0, 1500),
+                   stop_after=(0, 240))
+    opt = dict(lighting=("own", "festival"), size=("auto", "1", "25", "50", "100"),
+            palette=("auto", "art", "custom"), source=("auto", "pc", "gsm"), idle=("glow", "dim", "off"),
+            lang=("en", "nl", "fr", "de"))
     for k, v in d.items():
         if k in num and number(v) is not None:
             out[k] = min(max(number(v), num[k][0]), num[k][1])
         elif k in opt and v in opt[k]:
             out[k] = v
-        elif k in ("strobe", "running", "panic", "remember", "lookup", "spotify_data", "advanced", "autostart", "debug", "lasers", "lyrics", "focus") and isinstance(v, bool):
+        elif (k in ("strobe", "running", "panic", "remember", "lookup", "spotify_data", "advanced", "autostart",
+                "debug", "lasers", "lyrics", "focus")
+                and isinstance(v, bool)):
             out[k] = v
         elif k == "stage" and isinstance(v, dict):
-            q = {a: b for a, b in v.items() if a in STAGE and (b in MOTION if a == "motion" else isinstance(b, str) and re.fullmatch(r"[a-z0-9]{2,20}", b) is not None if a == "set" else isinstance(b, bool))}
+            q = {a: b
+                    for a, b in v.items() if a in STAGE
+                    and (b in MOTION if a == "motion"
+                    else isinstance(b, str) and re.fullmatch(r"[a-z0-9]{2,20}", b) is not None if a == "set"
+                    else isinstance(b, bool))}
             if q:
                 out[k] = q
         elif k == "device" and isinstance(v, str) and len(v) <= 120:
@@ -137,8 +156,10 @@ def scene(cue, picture="", extra=None):
     """Wat het podium op de pagina naast de lampen nodig heeft: welk deel, hoe ver de opbouw is, de plaats in de maat, hoe lang de drop
     geleden is, hoe voluit de show mag, het tempo, of het een grote drop was, het beeld dat bij de tekst van dit moment hoort, en hoe luid het nu is
     tegenover de luide stukken van het nummer (zo weet het orkest wie er meespeelt), en wat de andere lampen op het podium doen (fixtures.py)."""
-    return [PARTS.get(cue.section, 2), round(100 * min(1.0, max(cue.progress, cue.run))), round(cue.beat + cue.phase, 2), round(min(cue.since_drop, 99.0), 2),
-            round(100 * cue.heat), round(cue.bpm), int(cue.big), picture, round(100 * min(1.0, max(0.0, float(cue.level)))), extra]
+    return [PARTS.get(cue.section, 2), round(100 * min(1.0, max(cue.progress, cue.run))),
+            round(cue.beat + cue.phase, 2), round(min(cue.since_drop, 99.0), 2),
+            round(100 * cue.heat), round(cue.bpm), int(cue.big), picture,
+                round(100 * min(1.0, max(0.0, float(cue.level)))), extra]
 
 
 class Demo:
@@ -150,7 +171,9 @@ class Demo:
     def load(cls):
         """Rekent het demonummer een keer uit. Dat duurt even, dus niet in de lus van de lampen."""
         F = np.load(os.path.join(HERE, "demo.npz"))["F"].astype(np.float32)
-        e = Entry(dict(id="demo", title="Demo", artist="", source="bestand", genre="techno", analysis=A.analyse_track(F)), None)
+        e = Entry(dict(id="demo", title="Demo", artist="", source="bestand", genre="techno",
+                analysis=A.analyse_track(F)),
+                None)
         e._F = F
         cls.song, cls.dur = e.ready(), len(F) / A.FPS
 
@@ -166,7 +189,8 @@ class Demo:
             self.t += 1 / A.FPS
             cue = Cue(t=self.t, **self.song.cue(self.t % self.dur))
             cue.heat = 0.95
-            out.append((np.clip(self.show.render(cue, 6, dict(s, panic=False), None), 0, 1) * 255).astype(int).tolist())
+            out.append(
+                    (np.clip(self.show.render(cue, 6, dict(s, panic=False), None), 0, 1) * 255).astype(int).tolist())
             lasers.append(self.show.beam)
         self.aim = self.show.motion.aim
         return out, self.show.doing(cue), scene(cue, extra=self.show.extra.now), lasers if any(lasers) else None
@@ -186,11 +210,15 @@ class Examples:
                 return
             cue, art = Cue(t=self.t, **Demo.song.cue(self.t % Demo.dur)), None
             cue.heat = 0.95
-        elif s["running"]:                      # dezelfde kleuren als de echte lampen, dan zie je enkel het verschil in intensiteit
+        elif s["running"]:
+            # dezelfde kleuren als de echte lampen, dan zie je enkel het verschil in intensiteit
             for w in self.shows:
-                w.song, w.pals, w.pal0, w.pal_step, w.pal_key = like.song, dict(like.pals), like.pal0, like.pal_step, like.pal_key
+                w.song, w.pals, w.pal0, w.pal_step, w.pal_key = like.song, dict(
+                        like.pals), like.pal0, like.pal_step, like.pal_key
         s = dict(s, panic=False)
-        self.out.append((now, [(np.clip(w.render(cue, n, dict(s, intensity=v), art), 0, 1) * 255).astype(int).tolist() for w, v in zip(self.shows, MODES.values())]))
+        self.out.append((now,
+                [(np.clip(w.render(cue, n, dict(s, intensity=v), art), 0, 1) * 255).astype(int).tolist()
+                for w, v in zip(self.shows, MODES.values())]))
 
     def at(self, late):
         return next((q for t, q in reversed(self.out) if t <= late), None)
@@ -216,13 +244,17 @@ class Core:
             c["presets"] = {k: {**LOOK, **modern(v)} for k, v in c["presets"].items()}
             c["settings"] = modern(c.get("settings", {}))
             c["versie"] = 3
-        c.setdefault("setup", bool(c["hue"].get("user")))       # wie al een bridge gekoppeld heeft, krijgt geen uitleg voor beginners
-        old = {"Feest": "Party", "Nachtclub": "Nightclub", "Gamen": "Gaming"}  # eenmalig: de eigen namen van de app in het Engels
+        # wie al een bridge gekoppeld heeft, krijgt geen uitleg voor beginners
+        c.setdefault("setup", bool(c["hue"].get("user")))
+        # eenmalig: de eigen namen van de app in het Engels
+        old = {"Feest": "Party", "Nachtclub": "Nightclub", "Gamen": "Gaming"}
         if any(k in c["presets"] and v not in c["presets"] for k, v in old.items()):
-            c["presets"] = {old[k] if k in old and old[k] not in c["presets"] else k: v for k, v in c["presets"].items()}
+            c["presets"] = {old[k] if k in old and old[k] not in c["presets"] else k: v
+                    for k, v in c["presets"].items()}
         self.s = c["settings"] = {**DEFAULTS, **clean(c.get("settings", {})), "panic": False}
         self.s["stage"] = {**STAGE, **self.s["stage"]}
-        if self.s["focus"]:                     # ook na een herstart blijft alles vast, en blijft gekend wat er terug moet komen
+        # ook na een herstart blijft alles vast, en blijft gekend wat er terug moet komen
+        if self.s["focus"]:
             c["before"] = {**{q: self.s[q] for q in LOOK}, **self.only_look(c.get("before"))}
             self.s.update(LOCKED)
         else:
@@ -241,14 +273,19 @@ class Core:
         self.brake, self.brake_t = Brake(), 0.0         # Focus: de laatste rem, vlak voor de echte lampen
         self.colours, self.cue, self.known = np.zeros((6, 3)), Cue(), None
         self.frames = []                    # de laatste beelden, voor het podium op de pagina
-        self.scenes = collections.deque(maxlen=100)      # en wat er verder op dat podium gebeurt, even laat als de lampen
+        # en wat er verder op dat podium gebeurt, even laat als de lampen
+        self.scenes = collections.deque(maxlen=100)
         self.demos, self.demo = set(), None  # pagina's die het demonummer willen zien
-        self.viewers, self.examples, self.trial, self.odd = set(), Examples(), Examples(), False      # pagina's die de vier standen tonen
-        self.heard_t, self.t0 = time.monotonic(), time.time()                 # wanneer er laatst geluid was terwijl Spotify speelt; sinds wanneer de server draait
+        # pagina's die de vier standen tonen
+        self.viewers, self.examples, self.trial, self.odd = set(), Examples(), Examples(), False
+        # wanneer er laatst geluid was terwijl Spotify speelt; sinds wanneer de server draait
+        self.heard_t, self.t0 = time.monotonic(), time.time()
         self.loud_t = time.monotonic()
         self.age = self.age_t = 0.0             # hoeveel seconden muziek deze show al duurt
-        self.by_hand, self.quiet_t = False, time.monotonic()     # zelf gestopt? dan start de show niet vanzelf opnieuw in hetzelfde nummer
-        self.by_ear, self.told = 0.0, set()  # na een fout: tot wanneer alleen het gehoor telt; welke fouten al gemeld zijn
+        # zelf gestopt? dan start de show niet vanzelf opnieuw in hetzelfde nummer
+        self.by_hand, self.quiet_t = False, time.monotonic()
+        # na een fout: tot wanneer alleen het gehoor telt; welke fouten al gemeld zijn
+        self.by_ear, self.told = 0.0, set()
         self.calib = None       # lopende of laatste meting van de speakervertraging
         self.queue = []         # berekend licht dat nog op een trage speaker wacht
         self.holds, self.clients, self.tasks = {}, set(), set()
@@ -259,7 +296,8 @@ class Core:
         self.watch = {}
         self.ears = {k: genre.Ear() for k in self.live}     # genre van muziek die nog niemand kent
         self.names = Names(os.path.join(DATA, "genres.json"))
-        self.band, self.shown = band.Band(), None          # wie er op het podium staat, en wat de pagina daarvan al weet
+        # wie er op het podium staat, en wat de pagina daarvan al weet
+        self.band, self.shown = band.Band(), None
         self.lyrics = Lyrics(os.path.join(DATA, "lyrics.json"))
         self.spot = None     # (nummer, positie, moment, speelt) van de vorige keer, om spoelen te merken
         self.part, self.part_t = None, -99.0  # wat er al gehoord is van een nummer dat nog niet helemaal gekend is
@@ -267,7 +305,8 @@ class Core:
         self.new_t = -99.0   # wanneer Spotify het laatst naar een ander nummer ging
         self.agent = {}         # wat het pc-programma beluistert
         self.fail, self.wrong, self.mine = 0, False, (None, 0, None, None)
-        self.on, self.turn = None, asyncio.Event()      # titel, artiest en id die nu spelen, en een seintje als dat verandert
+        # titel, artiest en id die nu spelen, en een seintje als dat verandert
+        self.on, self.turn = None, asyncio.Event()
         self.taught = -99.0  # laatste keer dat een plan bijleerde
         self.pulse_t = -99.0    # laatste keer een echte beat
         self.beat_key, self.beat_s, self.beat_at = None, 0.0, None  # hoelang wat er nu speelt al een beat had
@@ -299,7 +338,8 @@ class Core:
         while True:
             try:
                 return await loop()
-            except asyncio.CancelledError as e:     # a page that drops out can cancel what it shares; only stopping the app may end the loop
+            except asyncio.CancelledError as e:
+                # a page that drops out can cancel what it shares; only stopping the app may end the loop
                 if asyncio.current_task().cancelling():
                     raise
                 self.tell(loop.__name__, e)
@@ -329,7 +369,9 @@ class Core:
         """Is dit zeker het geluid van Spotify? Alleen dan mag de app er een Spotify-nummer uit leren."""
         if self.wrong:
             return False
-        return kind == "gsm" or self.agent.get("app") == "spotify" and self.agent.get("state") == "ok" and now - self.agent["t"] < 30
+        return (kind == "gsm"
+                or self.agent.get("app") == "spotify" and self.agent.get("state") == "ok"
+                and now - self.agent["t"] < 30)
 
     def entry(self):
         """Analyse van het nummer dat Spotify speelt: je eigen bestand met dezelfde titel en lengte, of wat er eerder geleerd is.
@@ -338,11 +380,13 @@ class Core:
         if not t:
             return None
         if self.mine[:2] != (t["id"], self.lib.gen) or self.mine[3] != (t["name"], t["artist"]):
-            self.mine = (t["id"], self.lib.gen, self.lib.own(t["name"], t["artist"], t["dur"]), (t["name"], t["artist"]))
+            self.mine = (t["id"], self.lib.gen, self.lib.own(t["name"], t["artist"], t["dur"]),
+                    (t["name"], t["artist"]))
         e, own = self.lib.items.get("spotify:" + t["id"]), self.mine[2]
         if e:
             return own if own and t["id"] not in self.other and not e.meta.get("anders") else e
-        plan = self.plans.items.get(t.get("real") or t["id"]) if self.s["spotify_data"] else None      # de analyse van Spotify zelf, enkel als je dat wilt
+        # de analyse van Spotify zelf, enkel als je dat wilt
+        plan = self.plans.items.get(t.get("real") or t["id"]) if self.s["spotify_data"] else None
         if self.part and self.part.tid == t["id"] and self.sp.position(time.monotonic()) < self.part.until - 2:
             plan = self.part                # dit stuk is al eens gehoord
         if t["id"] in self.other:
@@ -376,10 +420,12 @@ class Core:
         ent = self.entry()
         if ent is None:
             return None
-        o = self.learn.offs[-7:] if self.learn.track and self.sp.track and self.learn.track["id"] == self.sp.track["id"] else []
+        o = (self.learn.offs[-7:]
+                if self.learn.track and self.sp.track and self.learn.track["id"] == self.sp.track["id"] else [])
         nul = self.sp.pos_t - self.sp.pos
         mid = -float(np.median(o)) if o else nul
-        return ent, (nul if abs(mid - nul) > 1.5 else mid), "klok"      # net gespoeld: de oude metingen tellen niet meer
+        # net gespoeld: de oude metingen tellen niet meer
+        return ent, (nul if abs(mid - nul) > 1.5 else mid), "klok"
 
     def jumped(self, now):
         """Er is gespoeld: volg meteen de nieuwe plek. Het geluid van daarvoor zegt niets meer over waar we nu zijn."""
@@ -395,10 +441,12 @@ class Core:
         """Is er in het nummer gespoeld? Geldt ook voor een nummer dat de app nog niet kent."""
         t, on, pos, old = self.sp.track, self.sp.playing, self.sp.position(now), self.spot
         same = bool(t and old and old[0] == t["id"])
-        self.spot = (t and t["id"], pos if on or not same else old[1], now, on)     # op pauze: onthoud waar het stopte
+        # op pauze: onthoud waar het stopte
+        self.spot = (t and t["id"], pos if on or not same else old[1], now, on)
         if not same or not on:
             return False
-        return abs(pos - old[1] - (now - old[2]) * old[3]) > (2 if old[3] else 8)    # pauzeren en hervatten komt soms seconden later binnen
+        # pauzeren en hervatten komt soms seconden later binnen
+        return abs(pos - old[1] - (now - old[2]) * old[3]) > (2 if old[3] else 8)
 
     # --- nummerherkenning -------------------------------------------------
     async def matcher(self):
@@ -406,7 +454,8 @@ class Core:
         miss = 0
         while True:
             try:
-                await asyncio.wait_for(self.turn.wait(), 1.5)      # een ander nummer: niet wachten op de volgende ronde
+                # een ander nummer: niet wachten op de volgende ronde
+                await asyncio.wait_for(self.turn.wait(), 1.5)
             except TimeoutError:
                 pass
             self.turn.clear()
@@ -426,10 +475,12 @@ class Core:
                     done = self.learn.spotify(tr, self.sp.pos, self.sp.pos_t, old and old.F)
                     if done and self.s["remember"]:
                         t, F = done
-                        own = self.lib.own(t["name"], t["artist"], t["dur"])       # ook een andere versie heeft hetzelfde genre
+                        # ook een andere versie heeft hetzelfde genre
+                        own = self.lib.own(t["name"], t["artist"], t["dur"])
                         diff = bool(own) and not await asyncio.to_thread(same, F, own.F)
                         (self.other.add if diff else self.other.discard)(t["id"])
-                        await asyncio.to_thread(self.lib.add, "spotify:" + t["id"], t["name"], t["artist"], "spotify", F, heard=HEARD,
+                        await asyncio.to_thread(self.lib.add, "spotify:" + t["id"], t["name"], t["artist"],
+                                "spotify", F, heard=HEARD,
                                                 anders=diff, genre=own.meta.get("genre", "") if own else "")
                 src = self.source(now)
                 pid = self.sp.track and self.s["spotify_data"] and (self.sp.track.get("real") or self.sp.track["id"])
@@ -450,7 +501,8 @@ class Core:
                         if ent._F is None:
                             await asyncio.to_thread(ent.keep, True)
                         self.lock = self.clock()
-                if self.lock and self.lock[0].meta["source"] != "plan":     # het nummer dat speelt, krijgt een nieuwe analyse het eerst, ook als het op gehoor herkend is
+                # het nummer dat speelt, krijgt een nieuwe analyse het eerst, ook als het op gehoor herkend is
+                if self.lock and self.lock[0].meta["source"] != "plan":
                     was = self.lock[0]
                     now_e = self.lib.items.get(was.meta["id"])
                     if now_e and now_e.meta.get("rev") != REV:
@@ -470,7 +522,8 @@ class Core:
                     await asyncio.to_thread(ent.keep, True)
                 if ent and ent.meta["source"] == "plan":  # exacte stand uit Spotify zelf
                     self.lock, self.fail, self.wrong = self.clock(), 0, False
-                    if src and self.from_spotify(src, now) and now - self.taught > 4 and self.learn.track and (self.learn.track.get("real") or self.learn.track["id"]) == ent.tid:
+                    if (src and self.from_spotify(src, now) and now - self.taught > 4 and self.learn.track
+                            and (self.learn.track.get("real") or self.learn.track["id"]) == ent.tid):
                         self.taught = now  # wat al te horen was, leert het plan wat er nog komt
                         v = self.learn.view()
                         new = v and await asyncio.to_thread(ent.teach, *v)
@@ -486,7 +539,8 @@ class Core:
                 lv = self.live[src]
                 span = min(10.0, now - (self.jump_t if ent else self.new_t) - 0.5)
                 if span < 6 and not ent:
-                    self.lock = None             # te kort na een wissel: anders herkent de app het nummer van daarnet opnieuw
+                    # te kort na een wissel: anders herkent de app het nummer van daarnet opnieuw
+                    self.lock = None
                     continue
                 if span < 6 and self.lock and self.lock[2] == "klok" and not lv.silent(now):
                     self.lock = self.clock()     # nog te weinig gehoord sinds het spoelen om te vergelijken
@@ -496,10 +550,13 @@ class Core:
                 if lv.silent(now) or len(L) < 6 * A.FPS:
                     self.lock = None
                     continue
-                own = self.mine[2] if self.sp.playing and self.sp.track and self.mine[0] == self.sp.track["id"] else None
+                own = (self.mine[2] if self.sp.playing and self.sp.track and self.mine[0] == self.sp.track["id"]
+                        else None)
                 if own and ent is not own and self.mine[0] in self.other and now - self.again > 4:
                     self.again = now             # toch niet te snel geoordeeld? Dan komt je eigen bestand terug
-                    self.fits((await asyncio.to_thread(A.align, L, own.F, self.sp.position(t0) * A.FPS - 200, self.sp.position(t0) * A.FPS + 200))[1])
+                    self.fits(
+                            (await asyncio.to_thread(A.align, L, own.F, self.sp.position(t0) * A.FPS - 200,
+                            self.sp.position(t0) * A.FPS + 200))[1])
                 if self.lock and self.lock[2] == "geluid" and (not ent or self.lock[0] is ent):
                     e, off, _ = self.lock
                     c = (t0 - off) * A.FPS
@@ -528,9 +585,11 @@ class Core:
                             and not (self.good[0] == self.sp.track["id"] and self.good[1] >= 4):
                         old = self.lib.items.get("spotify:" + self.sp.track["id"])
                         if old and not old.meta.get("anders") and await asyncio.to_thread(same, old.F, ent.F):
-                            self.good = (self.sp.track["id"], 4)     # wat eerder geleerd is, bewijst dat het dezelfde versie is
+                            # wat eerder geleerd is, bewijst dat het dezelfde versie is
+                            self.good = (self.sp.track["id"], 4)
                             continue
-                        self.other.add(self.sp.track["id"])  # je eigen bestand is een andere versie: live volgen en opnieuw leren
+                        # je eigen bestand is een andere versie: live volgen en opnieuw leren
+                        self.other.add(self.sp.track["id"])
                         self.lock, self.wrong = None, False
                         continue
                     self.wrong = self.fail >= 4  # 6 s lang iets anders dan wat Spotify speelt
@@ -544,7 +603,9 @@ class Core:
     def search(self, L, bpm):
         """Zoekt het fragment bij nummers met hetzelfde tempo; alleen een duidelijke winnaar telt."""
         res = []
-        near = [e for e in self.lib.items.values() if not is_sample(e.meta) and any(abs(bpm * m / e.a["bpm"] - 1) < 0.015 for m in (0.5, 1, 2))]
+        near = [e
+                for e in self.lib.items.values() if not is_sample(e.meta)
+                and any(abs(bpm * m / e.a["bpm"] - 1) < 0.015 for m in (0.5, 1, 2))]
         for e in near[:150]:
             time.sleep(0.001)  # laat de lichtlus voorgaan
             k, sc, second = A.align(L, e.F)
@@ -559,12 +620,14 @@ class Core:
         t = now + self.s["latency_ms"] / 1000
         src = self.source(now)
         n = self.sp.track and (self.sp.track["id"], self.sp.track["name"], self.sp.track["artist"])
-        if n != self.on:                # een ander nummer: laat het vorige meteen los, ook als er snel wordt doorgeklikt
+        # een ander nummer: laat het vorige meteen los, ook als er snel wordt doorgeklikt
+        if n != self.on:
             if self.on and n and n[1:] != self.on[1:]:
                 self.lock = None
             self.on = n
             self.turn.set()
-        if self.moved(now) or self.lock and self.lock[2] == "geluid" and self.lock[0] is self.last_ent and self.sp.playing and self.sp.track and now - self.sp.pos_t < 20 \
+        if self.moved(
+                now) or self.lock and self.lock[2] == "geluid" and self.lock[0] is self.last_ent and self.sp.playing and self.sp.track and now - self.sp.pos_t < 20 \
                 and abs(now - self.lock[1] - self.sp.position(now)) > 2:
             self.jumped(now)
         lock = self.lock
@@ -576,18 +639,21 @@ class Core:
         elif lock and lock[2] == "klok" and not self.sp.playing:
             lock = None
         if lock and lock[0].meta["source"] == "plan" and src and self.from_spotify(src, now):
-            lock = None  # de app hoort de muziek: dan leidt haar eigen analyse. Wat Spotify zelf weet, is alleen reserve
+            # de app hoort de muziek: dan leidt haar eigen analyse. Wat Spotify zelf weet, is alleen reserve
+            lock = None
         if lock:
             pos = t - lock[1]
             if 0 <= pos <= lock[0].a["dur"] + 1:
                 self.known = lock[0].meta["title"] or (self.sp.track or {}).get("name") or "?"
                 c = Cue(t=now, **lock[0].cue(pos))
-                if lock[0].meta["source"] == "plan" and lock[0].sure is None:  # nooit gehoord: de drop is een schatting
+                # nooit gehoord: de drop is een schatting
+                if lock[0].meta["source"] == "plan" and lock[0].sure is None:
                     c.to_drop, c.dark = None, False
                 return c
         self.known = None
         lv = self.live.get(src)
-        if lv is None and self.sp.playing and now - self.heard < HUSH:      # daarnet hoorden we het nog: dit is stilte in het nummer zelf, of het einde
+        # daarnet hoorden we het nog: dit is stilte in het nummer zelf, of het einde
+        if lv is None and self.sp.playing and now - self.heard < HUSH:
             return Cue(t=now, club=0.0, drive=0.0, pulse=False, level=0.05, power=0.0, bare=1.0, gap=1.0)
         if lv is None and self.sp.playing:  # muziek die we niet horen en niet kennen: rustig bewegend licht
             return Cue(t=now, club=0.0, drive=0.0, pulse=False, level=0.6)
@@ -635,8 +701,10 @@ class Core:
 
     def perform(self, now, src, e):
         """Beslist wie er op het podium staat. Een bekend nummer is in een keer beoordeeld, de rest terwijl het speelt."""
-        md, t, lv = self.media.shown(now, self.sp.playing), self.sp.track if self.sp.playing else None, self.live.get(src)
-        self.band.step(now, t["id"] if t else self.media.cur["id"] if md else (src, lv and lv.born), self.feel()[1], e and e.energy, e and e.played, (lv.F, lv.count, lv.born) if lv else None,
+        md, t, lv = self.media.shown(now,
+                self.sp.playing), self.sp.track if self.sp.playing else None, self.live.get(src)
+        self.band.step(now, t["id"] if t else self.media.cur["id"] if md else (src, lv and lv.born), self.feel()[1],
+                e and e.energy, e and e.played, (lv.F, lv.count, lv.born) if lv else None,
                        (e.like if e else self.ears[src].what if src else None) or None)
 
     def sounding(self):
@@ -654,10 +722,15 @@ class Core:
             return self.felt                # het nummer valt even stil of sterft uit: dan blijft het wat het was
         energy = e.energy if e else self.ears[src].now if src else 0.85
         t = self.sp.track if self.sp.playing else None
-        tags = self.names.of(t.get("lead"), t.get("album"), t.get("name"), energy if e or src and self.ears[src].sure > 0.4 else None) if t and self.s["lookup"] and not self.wrong else []
-        if e and e.genres:                 # eigen bestand: de map zegt al hoe energiek het is, de databank hooguit preciezer wat het is
+        tags = (self.names.of(t.get("lead"), t.get("album"), t.get("name"),
+                energy if e or src and self.ears[src].sure > 0.4 else None)
+                if t and self.s["lookup"] and not self.wrong else [])
+        # eigen bestand: de map zegt al hoe energiek het is, de databank hooguit preciezer wat het is
+        if e and e.genres:
             level = genre.named(*e.genres)[0]
-            near = [n for n, _ in tags if genre.exact(n) == 1 and abs(genre.named(n)[0] - level) < 0.13 and genre.norm(n) not in map(genre.norm, e.genres)]
+            near = [n
+                    for n, _ in tags if genre.exact(n) == 1 and abs(genre.named(n)[0] - level) < 0.13
+                    and genre.norm(n) not in map(genre.norm, e.genres)]
             self.felt = energy, near[:1] + e.genres
         else:
             self.felt = genre.tagged(energy, tags)
@@ -666,7 +739,8 @@ class Core:
     def picture(self, now):
         """Het beeld dat het ledscherm nu mag tonen, omdat het nummer erover zingt; meestal ""."""
         if self.media.shown(now, self.sp.playing):
-            return self.lyrics.at("", self.media.cur.get("name", ""), self.media.at(now), self.cue, False) if self.media.cur["playing"] else ""
+            return (self.lyrics.at("", self.media.cur.get("name", ""), self.media.at(now), self.cue, False)
+                    if self.media.cur["playing"] else "")
         t = self.sp.track
         if not t or not self.sp.playing or self.wrong:
             return ""
@@ -684,14 +758,16 @@ class Core:
                     print("Genre lookup:", type(e).__name__)
             if self.s["lyrics"] and self.sp.playing and t and t.get("lead"):
                 try:
-                    await self.lyrics.look(t["lead"], t.get("name", ""), t.get("album", ""), t.get("dur") or 0, time.monotonic())
+                    await self.lyrics.look(t["lead"], t.get("name", ""), t.get("album", ""), t.get("dur") or 0,
+                            time.monotonic())
                 except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError, KeyError, TypeError) as e:
                     print("Lyrics lookup:", type(e).__name__)
 
     def live_cue(self, lv, t, now):
         """Toestand op gehoor alleen."""
         beat, ph, bpm = lv.count_at(t)
-        mo = self.watch.setdefault(id(lv), moments.Watch())      # bijzondere momenten: een zwellende stem, een muur van gitaren, een drumslag
+        # bijzondere momenten: een zwellende stem, een muur van gitaren, een drumslag
+        mo = self.watch.setdefault(id(lv), moments.Watch())
         if len(lv.F):
             mo.step(lv.F, lv.count, lv.born or 0)
         f = lv.F[-3:, 8].max() / mo.high
@@ -701,12 +777,23 @@ class Core:
         drum = (d[0], (lv.count - d[0]) / A.FPS, d[1]) if d and lv.count - d[0] < 50 else None
         kaal, gat = moments.gone(lv.F, len(lv.F), moments.span_of(bpm)) if len(lv.F) else (0.0, 0.0)
         note, tune = lv.tones.at((t - lv.time_of(0)) * A.FPS)
-        return Cue(t=now, step=lv.step, note=note, tune=tune, air=mo.air, toll=mo.toll, bare=kaal, gap=gat, lean=lv.ahead.lean(), power=lv.ahead.power(), good=lv.ahead.feel.good if lv.section == "build" or climb and climb.run else 0.5, omen=lv.ahead.omen(), mid=lv.mid, swell=lv.swell(t), wall=mo.wall, bloom=mo.voice, drum=drum, lift=ear.lift if ear else 0.0, force=ear.past[-1] if ear and ear.past else 0.0, zest=ear.nature[0] if ear else 0.0, busy=ear.nature[1] if ear else 0.4, vim=ear.nature[2] if ear else 0.0, riff=ear.riff if ear else 0.0, club=lv.style, drive=lv.drive, section=lv.section, held=held, run=climb.run if climb else 0.0, beat=beat, phase=ph, bpm=bpm,
+        return Cue(t=now, step=lv.step, note=note, tune=tune, air=mo.air, toll=mo.toll, bare=kaal, gap=gat,
+                lean=lv.ahead.lean(), power=lv.ahead.power(),
+                good=lv.ahead.feel.good if lv.section == "build" or climb and climb.run else 0.5,
+                omen=lv.ahead.omen(), mid=lv.mid, swell=lv.swell(t), wall=mo.wall, bloom=mo.voice, drum=drum,
+                lift=ear.lift if ear else 0.0, force=ear.past[-1] if ear and ear.past else 0.0,
+                zest=ear.nature[0] if ear else 0.0, busy=ear.nature[1] if ear else 0.4,
+                vim=ear.nature[2] if ear else 0.0, riff=ear.riff if ear else 0.0, club=lv.style, drive=lv.drive,
+                section=lv.section, held=held, run=climb.run if climb else 0.0, beat=beat, phase=ph, bpm=bpm,
                    level=lv.level(), since_kick=now - lv.last_kick, since_drop=now - lv.last_drop,
-                   progress=max(min(1.0, 0.85 * lv.brain.near + 0.2 * lv.tension * lv.swell(t)), 0.75 * climb.run) if lv.section == "build" and held is None else 0, tension=lv.tension if lv.section in ("break", "build") else 0,
-                   **lv.trail.at(), dark=lv.section == "build" and lv.level() < 0.12, flash=lv.flash, pace=lv.pace * (1 if lv.seen > 40 else 0.3), high=float(np.clip(f, 0, 1)), pulse=lv.pulse,
+                   progress=max(min(1.0, 0.85 * lv.brain.near + 0.2 * lv.tension * lv.swell(t)), 0.75 * climb.run)
+                       if lv.section == "build" and held is None else 0,
+                       tension=lv.tension if lv.section in ("break", "build") else 0,
+                   **lv.trail.at(), dark=lv.section == "build" and lv.level() < 0.12, flash=lv.flash,
+                       pace=lv.pace * (1 if lv.seen > 40 else 0.3), high=float(np.clip(f, 0, 1)), pulse=lv.pulse,
                    change=lv.change(), pattern=lv.pattern, big=lv.big, hit=lv.ear.at(t) if held is None else None,
-                   boom=(lv.boom[0], t - lv.boom[0], lv.boom[1]) if lv.boom and held is None and 0 <= t - lv.boom[0] < 2 else None)
+                   boom=(lv.boom[0], t - lv.boom[0], lv.boom[1])
+                       if lv.boom and held is None and 0 <= t - lv.boom[0] < 2 else None)
 
     def delayed(self, out, now, direct=False):
         """Houdt het licht even vast voor een bluetooth-speaker. Een microfoon hoort die speaker zelf, dus daar niet."""
@@ -743,7 +830,8 @@ class Core:
         else:
             c["text"] = "Listening"
         if dur > 60:
-            c.update(state="mislukt", text="No clear measurement. Turn the music up, hold your phone closer to the speaker or pick another song.")
+            c.update(state="mislukt",
+                    text="No clear measurement. Turn the music up, hold your phone closer to the speaker or pick another song.")
 
     async def calib_loop(self):
         while True:
@@ -763,7 +851,8 @@ class Core:
                 e, names = self.feel()
                 self.cue.vim = genre.lively(names, self.cue.vim)
                 want = genre.heat(e, self.cue.vim, names)
-                self.heat += float(np.clip(want - self.heat, -0.01, 0.01))         # een nieuw oordeel over het genre schuift in, zonder schok
+                # een nieuw oordeel over het genre schuift in, zonder schok
+                self.heat += float(np.clip(want - self.heat, -0.01, 0.01))
                 self.cue.heat = self.heat
                 self.cue.zest = genre.groovy(names, self.cue.zest)
                 self.cue.edge = genre.edge(names)
@@ -778,16 +867,21 @@ class Core:
                     self.hue.send(self.colours)
                 else:
                     self.colours, self.queue = np.zeros((n, 3)), []
-                    if not self.hue.proc:       # de lampen luisteren niet meer: een nieuwe start komt rustig op vanuit het donker
+                    # de lampen luisteren niet meer: een nieuwe start komt rustig op vanuit het donker
+                    if not self.hue.proc:
                         self.brake.last = self.colours
             except Exception as e:
                 self.rescue(e, now, n)
             on = self.s["running"] and not self.s["panic"]
-            self.scenes.append((now, scene(self.cue, self.picture(now), self.show.extra.now if on and not self.s["focus"] else None), self.show.beam if on else None, self.show.motion.aim if on and self.moving() else None))
+            self.scenes.append((now,
+                    scene(self.cue, self.picture(now), self.show.extra.now if on and not self.s["focus"] else None),
+                    self.show.beam if on else None, self.show.motion.aim if on and self.moving() else None))
             self.odd = not self.odd
             if self.viewers and self.odd:
                 try:
-                    self.examples.step(self.cue, min(6, max(1, sum(q["on"] for q in self.lamps()))), self.s, self.media.colours() if self.media.shown(now, self.sp.playing) else self.sp.palette, now, self.show)
+                    self.examples.step(self.cue, min(6, max(1, sum(q["on"] for q in self.lamps()))), self.s,
+                            self.media.colours() if self.media.shown(now, self.sp.playing) else self.sp.palette, now,
+                            self.show)
                 except Exception as e:            # een voorbeeld mag de echte lampen nooit storen
                     self.examples = Examples()
                     if repr(e) not in self.told:
@@ -814,7 +908,8 @@ class Core:
         """Start de show vanzelf als er muziek speelt, en stopt ze na lange stilte. Wie zelf stopt, blijft de baas tot de muziek ophoudt."""
         self.aging(now)
         if self.cue.section != "stil":
-            if self.s["autostart"] and not self.s["running"] and not self.s["panic"] and not self.by_hand and now - self.quiet_t > 1.5:
+            if (self.s["autostart"] and not self.s["running"] and not self.s["panic"] and not self.by_hand
+                    and now - self.quiet_t > 1.5):
                 self.s["running"] = True
                 self.save()
             self.loud_t = now
@@ -828,7 +923,8 @@ class Core:
     def render(self, now, n, hold=None):
         L = self.lamps()
         on = [i for i, q in enumerate(L) if q["on"]] if n == len(L) else list(range(n))
-        out = self.show.render(self.cue, len(on), self.s, self.media.colours() if self.media.shown(now, self.sp.playing) else self.sp.palette, hold)
+        out = self.show.render(self.cue, len(on), self.s,
+                self.media.colours() if self.media.shown(now, self.sp.playing) else self.sp.palette, hold)
         if not np.isfinite(out).all():
             raise ValueError("light is not a number")
         full = np.zeros((n, 3))         # een lamp die uit staat, blijft donker; de show verdeelt zich over de andere
@@ -889,7 +985,8 @@ class Core:
     def sound_cue(self, now):
         """Zonder analyse vooraf: enkel wat er nu te horen is."""
         src = self.source(now)
-        return self.live_cue(self.live[src], now + self.s["latency_ms"] / 1000, now) if src else Cue(t=now, section="stil", level=0.4)
+        return (self.live_cue(self.live[src], now + self.s["latency_ms"] / 1000, now) if src
+                else Cue(t=now, section="stil", level=0.4))
 
     def rescue(self, e, now, n):
         """Een fout mag de lampen nooit laten bevriezen: begin met een schone show en volg 10 s lang alleen het gehoor."""
@@ -929,26 +1026,50 @@ class Core:
         look = self.look()
         return dict(
             video=md and dict(app=self.agent.get("app") or "", seek=md.cur["seek"] and md.cur["dur"] > 0),
-            settings=self.s, version=VERSION, setup=self.cfg["setup"], doing=self.show.doing(self.cue) if self.s["running"] else "", beat=bool(c.pulse), age=round(self.age, 1),
-            presets=[dict(name=k, intensity=v.get("intensity", 1), palette=v.get("palette"), on=all(look[q] == v[q] for q in LOOK if q in v)) for k, v in self.cfg["presets"].items()],
-            palettes=[dict(name=k, colors=v) for k, v in self.cfg["palettes"].items()], palettes_max=PALETTES, stages=self.stages.rev,
-            colours=(np.clip(self.show.scene.pal[:6], 0, 1) * 255).astype(int).tolist() if hasattr(self.show, "scene") else [], rising=bool(c.run),
+            settings=self.s, version=VERSION, setup=self.cfg["setup"],
+                doing=self.show.doing(self.cue) if self.s["running"] else "", beat=bool(c.pulse),
+                age=round(self.age, 1),
+            presets=[dict(name=k, intensity=v.get("intensity", 1), palette=v.get("palette"),
+                on=all(look[q] == v[q] for q in LOOK if q in v))
+                for k, v in self.cfg["presets"].items()],
+            palettes=[dict(name=k, colors=v) for k, v in self.cfg["palettes"].items()], palettes_max=PALETTES,
+                stages=self.stages.rev,
+            colours=(np.clip(self.show.scene.pal[:6], 0, 1) * 255).astype(int).tolist()
+                if hasattr(self.show, "scene") else [],
+                rising=bool(c.run),
             music=dict(path=self.lib.music or "", ok=bool(self.lib.music) and os.path.isdir(self.lib.music)),
-            track=md.track() if md else sp.track and {k: sp.track[k] for k in ("id", "name", "artist", "art", "dur")}, playing=md.cur["playing"] if md else sp.playing,
-            pos=round(md.at(now), 2) if md else round(max(0.0, sp.position(now)), 2) if sp.track else None, shuffle=sp.shuffle, repeat=sp.repeat,
-            control=md.cur["pause"] and self.agent_ws is not None if md else self.agent_ws is not None if sp.at_pc(now) else sp.can_control,
-            agent={k: self.agent.get(k) for k in ("state", "app", "dev", "outs")} if self.agent and now - self.agent["t"] < 30 else None,
+            track=md.track() if md
+                else sp.track and {k: sp.track[k] for k in ("id", "name", "artist", "art", "dur")},
+                playing=md.cur["playing"] if md else sp.playing,
+            pos=round(md.at(now), 2) if md else round(max(0.0, sp.position(now)), 2) if sp.track else None,
+                shuffle=sp.shuffle, repeat=sp.repeat,
+            control=md.cur["pause"] and self.agent_ws is not None if md
+                else self.agent_ws is not None if sp.at_pc(now) else sp.can_control,
+            agent={k: self.agent.get(k) for k in ("state", "app", "dev", "outs")}
+                if self.agent and now - self.agent["t"] < 30 else None,
             wrong=self.wrong, level=round(float(c.level), 2),
-            known=self.known, plan=bool(self.lock and self.lock[0].meta["source"] == "plan"), origin=self.lock[0].meta["source"] if self.lock and self.known else None, sync=self.lock[2] if self.lock and self.known else None,
+            known=self.known, plan=bool(self.lock and self.lock[0].meta["source"] == "plan"),
+                origin=self.lock[0].meta["source"] if self.lock and self.known else None,
+                sync=self.lock[2] if self.lock and self.known else None,
             learning=round(self.learn.cover(), 2) if sp.playing and self.learn.rows else None,
-            silent=now - self.heard_t > 12, feather=round(self.show.feather, 2), heat=round(float(self.heat), 2), pairing=self.pairing["code"] if self.pairing and not self.pairing["ok"] else None,
+            silent=now - self.heard_t > 12, feather=round(self.show.feather, 2), heat=round(float(self.heat), 2),
+                pairing=self.pairing["code"] if self.pairing and not self.pairing["ok"] else None,
             source=src, connected={k: now - v.last_rx < 1.5 for k, v in self.live.items()},
-            section=c.section, club=round(c.club * (0.1 + 0.9 * c.drive), 2), style=round(c.club, 2), bpm=round(c.bpm),
-            tempo=round(c.bpm * (0.5 if self.lock[0].a.get("half") else 1)) if self.known and self.lock else self.live[src].bpm() if src else None,      # None zolang het niet zeker is
-            ahead=self.live[src].ahead.sketch() if src and (md.cur["playing"] if md else sp.playing) and (not self.known or self.lock and self.lock[0].meta["source"] == "gehoord") else None,      # enkel bij wat nog niet helemaal gekend is
+            section=c.section, club=round(c.club * (0.1 + 0.9 * c.drive), 2), style=round(c.club, 2),
+                bpm=round(c.bpm),
+            # None zolang het niet zeker is
+            tempo=round(c.bpm * (0.5 if self.lock[0].a.get("half") else 1)) if self.known and self.lock
+                else self.live[src].bpm() if src else None,
+            # enkel bij wat nog niet helemaal gekend is
+            ahead=self.live[src].ahead.sketch()
+                if src and (md.cur["playing"] if md else sp.playing)
+                and (not self.known or self.lock and self.lock[0].meta["source"] == "gehoord")
+                else None,
             to_drop=c.to_drop and round(c.to_drop, 1), genre=self.genre_text(),
-            hue=dict(status="simulatie" if SIM else self.hue.status, ip=self.cfg["hue"].get("ip"), paired=bool(self.cfg["hue"].get("user")),
-                     areas=[{k: a[k] for k in ("id", "name", "n")} for a in self.hue.areas], area=self.cfg["hue"].get("area"), lamps=self.lamps()),
+            hue=dict(status="simulatie" if SIM else self.hue.status, ip=self.cfg["hue"].get("ip"),
+                paired=bool(self.cfg["hue"].get("user")),
+                     areas=[{k: a[k] for k in ("id", "name", "n")} for a in self.hue.areas],
+                         area=self.cfg["hue"].get("area"), lamps=self.lamps()),
             spotify=dict(status=sp.status, client_id=self.cfg["spotify"].get("client_id", ""),
                          linked=bool(self.cfg["spotify"].get("refresh")), pc=sp.at_pc(now)),
             calib=self.calib and {q: self.calib[q] for q in ("state", "text")},
@@ -963,9 +1084,11 @@ class Core:
         vim, groove = genre.lively(names, vim), genre.groovy(names, groove)
         h = genre.heat(e, vim, names)
         ear = self.ears[src] if src and not k else None
-        if ear and ear.sure < 0.5 and len(ear.past) < 4 and not any(genre.exact(n) == 1 for n in names):       # nog te weinig gehoord: zeg dat dan ook, en gok niet
+        # nog te weinig gehoord: zeg dat dan ook, en gok niet
+        if ear and ear.sure < 0.5 and len(ear.past) < 4 and not any(genre.exact(n) == 1 for n in names):
             return dict(name="", wait=True, energy=round(float(h), 2), groove=0.0, level=-1)
-        return dict(name=", ".join(names[:2]) if names else "sounds like " + (like or genre.words(e)), energy=round(float(h), 2), groove=round(groove, 2),
+        return dict(name=", ".join(names[:2]) if names else "sounds like " + (like or genre.words(e)),
+                energy=round(float(h), 2), groove=round(groove, 2),
                     level=round(genre.level(h, vim, groove), 2))
 
     def meters(self):
@@ -976,7 +1099,8 @@ class Core:
             return [0] * meters.N, 0
         if src:
             return self.bars[src].read()
-        if self.lock and self.lock[2] == "klok" and self.lock[0] and self.lock[0]._F is not None:  # bekend nummer zonder geluid
+        # bekend nummer zonder geluid
+        if self.lock and self.lock[2] == "klok" and self.lock[0] and self.lock[0]._F is not None:
             i = int((now - self.lock[1]) * A.FPS)
             return meters.from_features(self.lock[0]._F[max(0, i - 400):max(0, i)])
         return [0] * meters.N, 0
@@ -991,14 +1115,16 @@ class Core:
             return {"id": None}
         if e and e.meta["source"] == "gehoord":
             F, have = self.learn.view() or (e.F, np.asarray(e.F).any(1))
-            return dict(id=t["id"], full=False, bins=wave(F, have), dur=t["dur"], drops=[d for d in e.a["drops"] if d < e.until],
+            return dict(id=t["id"], full=False, bins=wave(F, have), dur=t["dur"],
+                    drops=[d for d in e.a["drops"] if d < e.until],
                         builds=[b for b in e.ready().flow[1] if b[1] < e.until], breaks=[])
         if e:
             if e.wave is None:
                 e.wave = wave(np.asarray(e.F, np.float32))
             a = e.a
             lead = self.known is not None or e.meta["source"] != "plan"  # toon alleen drops die het licht ook volgt
-            return dict(id=t["id"], full=True, bins=e.wave, dur=a["dur"], drops=a["drops"] if lead else [], builds=e.ready().flow[1] if lead else [], breaks=a["breaks"])
+            return dict(id=t["id"], full=True, bins=e.wave, dur=a["dur"], drops=a["drops"] if lead else [],
+                    builds=e.ready().flow[1] if lead else [], breaks=a["breaks"])
         v = self.learn.view() if self.learn.track and self.learn.track["id"] == t["id"] else None
         return dict(id=t["id"], full=False, bins=wave(*v) if v else [], dur=t["dur"], drops=[], builds=[], breaks=[])
 
@@ -1007,13 +1133,16 @@ class Core:
         if e.wave is None:
             e.wave = wave(np.asarray(e.F, np.float32))
         a = e.a
-        return dict(id=e.meta["id"], full=True, bins=e.wave, dur=a["dur"], drops=a["drops"], builds=Entry(e.meta, e.path).ready().flow[1], breaks=a["breaks"])
+        return dict(id=e.meta["id"], full=True, bins=e.wave, dur=a["dur"], drops=a["drops"],
+                builds=Entry(e.meta, e.path).ready().flow[1], breaks=a["breaks"])
 
     def message(self, i):
         bars, kick = self.meters()
         late = time.monotonic() - (self.s["delay_ms"] / 1000 if self.queue else 0)
-        then = [q for q in self.scenes if q[0] <= late][-2:]       # de hele lijst: met een trage speaker ligt dit tot 1,5 s terug
-        m = {"lamps": self.frames, "sp": bars, "k": kick, "fx": then[-1][1] if then else None}      # de laatste twee beelden: zo toont de pagina elke flits
+        # de hele lijst: met een trage speaker ligt dit tot 1,5 s terug
+        then = [q for q in self.scenes if q[0] <= late][-2:]
+        # de laatste twee beelden: zo toont de pagina elke flits
+        m = {"lamps": self.frames, "sp": bars, "k": kick, "fx": then[-1][1] if then else None}
         if any(q[2] for q in then):         # twee laserbeelden, zoals van de lampen
             m["lz"] = [q[2] for q in then]
         if then and then[-1][3]:                # waar elke spot nu naartoe wijst; zonder dit hangen ze stil
@@ -1070,7 +1199,8 @@ class Core:
             if "focus" in v:
                 self.focus(v.pop("focus"))
             self.take(v)
-        elif k == "burn" and self.s["running"]:                    # wie het geheim kent, hoeft niet te wachten; en kan het ook terugdraaien
+        elif k == "burn" and self.s["running"]:
+            # wie het geheim kent, hoeft niet te wachten; en kan het ook terugdraaien
             self.age = self.fate() if self.age < self.fate() < math.inf else 0.0
         elif k == "preset" and m.get("name") in self.cfg["presets"]:
             self.take(self.only_look(self.cfg["presets"][m["name"]]))
@@ -1080,7 +1210,8 @@ class Core:
         elif k == "save_preset" and isinstance(m.get("name"), str) and m["name"].strip():
             if len(self.cfg["presets"]) < 30:
                 self.cfg["presets"][m["name"].strip()[:30]] = self.look()
-        elif k == "save_palette" and isinstance(m.get("name"), str):       # de eigen kleuren van nu bewaren; dezelfde naam vervangt de oude
+        elif k == "save_palette" and isinstance(m.get("name"), str):
+            # de eigen kleuren van nu bewaren; dezelfde naam vervangt de oude
             self.cfg["palettes"] = palettes({**self.cfg["palettes"], m["name"]: list(self.s["custom"])})
         elif k == "del_palette":
             self.cfg["palettes"].pop(m.get("name"), None)
@@ -1091,7 +1222,8 @@ class Core:
         elif k == "del_preset":
             self.cfg["presets"].pop(m.get("name"), None)
         elif k == "hold":
-            if m.get("kind") in ("white", "color") and self.s["running"] and not self.s["panic"] and not self.s["focus"]:
+            if (m.get("kind") in ("white", "color") and self.s["running"] and not self.s["panic"]
+                    and not self.s["focus"]):
                 self.holds[who] = m["kind"]
             else:
                 self.holds.pop(who, None)
@@ -1103,7 +1235,8 @@ class Core:
         elif k == "agent":
             outs = [dict(name=str(o.get("name"))[:120], apps=[str(a)[:40] for a in list(o.get("apps") or [])[:8]])
                     for o in (m.get("outs") if isinstance(m.get("outs"), list) else [])[:32] if isinstance(o, dict)]
-            self.agent = dict(t=time.monotonic(), outs=outs, **{q: str(m.get(q) or "")[:120] for q in ("state", "app", "dev")})
+            self.agent = dict(t=time.monotonic(), outs=outs,
+                    **{q: str(m.get(q) or "")[:120] for q in ("state", "app", "dev")})
             return
         elif k == "song":
             self.sp.local(m, time.monotonic())
@@ -1118,8 +1251,12 @@ class Core:
         elif k == "toggle":
             self.by_hand = self.s["running"]
             self.s.update(running=not self.s["running"], panic=False)
-        elif k == "defaults":                       # het algoritme weer zoals het bedoeld is; kleuren en helderheid blijven
-            self.take({q: v for q, v in LOOK.items() if q not in ("palette", "custom", "bright", "saturation", "intensity", "lighting")})
+        elif k == "defaults":
+            # het algoritme weer zoals het bedoeld is; kleuren en helderheid blijven
+            self.take({q: v
+                    for q,
+                    v in LOOK.items() if q not in ("palette", "custom", "bright", "saturation", "intensity",
+                    "lighting")})
         elif k == "setup" and isinstance(m.get("done"), bool):
             self.cfg["setup"] = m["done"]
         elif k == "demo":                           # een zelfgemaakt nummer op de Look-pagina, zonder de echte lampen
@@ -1208,7 +1345,8 @@ async def pair_ask(req):
         return web.json_response({"state": "ok", "key": core.cfg["key"]})
     if p:
         raise RuntimeError("There already is a request; allow or deny it on the page")
-    core.pairing = dict(id=secrets.token_urlsafe(24), code=f"{secrets.randbelow(9000) + 1000}", ok=False, t=time.monotonic())
+    core.pairing = dict(id=secrets.token_urlsafe(24), code=f"{secrets.randbelow(9000) + 1000}", ok=False,
+            t=time.monotonic())
     return web.json_response({"id": core.pairing["id"], "code": core.pairing["code"]})
 
 
@@ -1247,7 +1385,8 @@ async def ws_ui(req):
                     if d.get("cmd") == "agent" and kind == "pc":
                         core.agent_ws = ws
                     if d.get("cmd") == "agent":  # Spotify weet zelf het best of het speelt; Windows loopt wat achter
-                        await ws.send_json({"device": core.s["device"], "spotify": core.sp.playing if core.sp.linked(time.monotonic()) else None})
+                        await ws.send_json({"device": core.s["device"],
+                                "spotify": core.sp.playing if core.sp.linked(time.monotonic()) else None})
     finally:
         core.clients.discard(ws)
         if core.agent_ws is ws:
@@ -1334,7 +1473,8 @@ async def cover_get(req):
     art = core.sp.art if req.query.get("v") == core.sp.tag else core.media.art
     if not art:
         raise web.HTTPNotFound
-    return web.Response(body=art, content_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
+    return web.Response(body=art, content_type="image/jpeg",
+            headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
 
 
 @routes.post("/api/plan")
@@ -1363,11 +1503,16 @@ async def player(req):
             raise RuntimeError("That button only works for Spotify")
         if core.agent_ws is None:
             raise RuntimeError("The PC program is not running")
-        await core.agent_ws.send_json({"media": {"action": act, "value": float(val) if act == "seek" else None, "id": core.media.cur["id"]}})
+        await core.agent_ws.send_json(
+                {"media": {"action": act, "value": float(val) if act == "seek" else None,
+                "id": core.media.cur["id"]}})
         return web.json_response({})
-    if act != "song" and core.sp.at_pc(time.monotonic()) and core.agent_ws is not None:      # Spotify op je pc: Windows bedient die, zonder web-API
+    # Spotify op je pc: Windows bedient die, zonder web-API
+    if act != "song" and core.sp.at_pc(time.monotonic()) and core.agent_ws is not None:
         num = isinstance(val, (int, float)) and not isinstance(val, bool) and 0 <= val < 36000
-        if not (act in ("play", "pause", "next", "previous") or act == "seek" and num or act == "shuffle" and isinstance(val, bool) or act == "repeat" and val in ("off", "context", "track")):
+        if not (act in ("play", "pause", "next", "previous") or act == "seek" and num
+                or act == "shuffle" and isinstance(val, bool)
+                or act == "repeat" and val in ("off", "context", "track")):
             raise RuntimeError("Unknown button")
         await core.agent_ws.send_json({"song": {"action": act, "value": val}})
         return web.json_response({})
@@ -1426,7 +1571,8 @@ async def access(req):
 
 def the_keys():
     """Wat je nodig hebt voor een volledige kopie: de koppelingen met Hue en Spotify, de toegangscode en de muziekmap."""
-    return dict(hue=core.cfg["hue"], spotify=core.cfg["spotify"], key=core.cfg["key"], music=core.cfg.get("music") or "")
+    return dict(hue=core.cfg["hue"], spotify=core.cfg["spotify"], key=core.cfg["key"],
+            music=core.cfg.get("music") or "")
 
 
 @routes.post("/api/export")
@@ -1435,9 +1581,11 @@ async def export(req):
     what = (await req.json()).get("what")
     if what not in ("keys", "looks"):
         raise RuntimeError("Unknown export")
-    d = dict(app="licht-show", version=VERSION, settings={}, presets=core.cfg["presets"], palettes=core.cfg["palettes"])
+    d = dict(app="licht-show", version=VERSION, settings={}, presets=core.cfg["presets"],
+            palettes=core.cfg["palettes"])
     if what == "keys":
-        d.update(settings={k: v for k, v in core.whole().items() if k not in ("running", "panic")}, stages=core.stages.all, keys=the_keys())
+        d.update(settings={k: v for k, v in core.whole().items() if k not in ("running", "panic")},
+                stages=core.stages.all, keys=the_keys())
     return web.json_response(d, headers={"Cache-Control": "no-store"})
 
 
@@ -1446,9 +1594,11 @@ async def take_keys(d):
     import ipaddress
     text = lambda v, rule: isinstance(v, str) and re.fullmatch(rule, v)
     h, p = d.get("hue"), d.get("spotify")
-    h, p = h if isinstance(h, dict) and h.get("user") else None, p if isinstance(p, dict) and p.get("refresh") else None
+    h, p = h if isinstance(h, dict) and h.get("user") else None, p if isinstance(p,
+            dict) and p.get("refresh") else None
     try:
-        ok = not h or (ipaddress.ip_address(str(h.get("ip"))).is_private and text(h["user"], r"[\w-]{8,100}") and text(h.get("clientkey"), r"[0-9A-Fa-f]{32}")
+        ok = not h or (ipaddress.ip_address(str(h.get("ip"))).is_private and text(h["user"], r"[\w-]{8,100}")
+                and text(h.get("clientkey"), r"[0-9A-Fa-f]{32}")
                        and text(h.get("cert"), r"[0-9a-f]{64}") and text(h.get("app_id"), r"[\w-]{8,100}"))
     except ValueError:
         ok = False
@@ -1459,7 +1609,8 @@ async def take_keys(d):
     if isinstance(d.get("music"), str) and d["music"] and os.path.isdir(d["music"]):
         core.cfg["music"] = core.lib.music = d["music"]
     now = core.cfg["spotify"]
-    if p and not (now.get("refresh") and now.get("client_id") == p["client_id"]):       # Spotify vernieuwt deze sleutel: een werkende koppeling is altijd nieuwer dan de kopie
+    # Spotify vernieuwt deze sleutel: een werkende koppeling is altijd nieuwer dan de kopie
+    if p and not (now.get("refresh") and now.get("client_id") == p["client_id"]):
         now.clear()
         now.update(client_id=p["client_id"], refresh=p["refresh"], scope=str(p.get("scope", "")))
         core.sp.token, core.sp.exp = None, 0
@@ -1467,13 +1618,15 @@ async def take_keys(d):
     if h:
         await core.hue.stop()
         core.cfg["hue"].clear()
-        core.cfg["hue"].update({k: h[k] for k in ("ip", "user", "clientkey", "cert", "app_id")}, area=str(h.get("area") or ""),
+        core.cfg["hue"].update({k: h[k] for k in ("ip", "user", "clientkey", "cert", "app_id")},
+                area=str(h.get("area") or ""),
                                off=[str(q) for q in h["off"]][:200] if isinstance(h.get("off"), list) else [])
         core.hue.areas, core.hue.channels, core.hue.status, core.cfg["setup"] = [], [], "klaar", True
         core.save()
         try:
             await core.hue.load()
-        except (aiohttp.ClientError, HueError, OSError, asyncio.TimeoutError):          # de bridge is er nu niet: de show probeert het later zelf opnieuw
+        except (aiohttp.ClientError, HueError, OSError, asyncio.TimeoutError):
+            # de bridge is er nu niet: de show probeert het later zelf opnieuw
             pass
 
 
@@ -1490,7 +1643,8 @@ async def body(req, most):
 @routes.get("/api/stages")
 async def stages_get(req):
     """De eigen podia. De pagina haalt ze op zodra stages in de toestand verandert."""
-    return web.json_response(dict(rev=core.stages.rev, max=stages.MAX, stages=core.stages.all), headers={"Cache-Control": "no-store"})
+    return web.json_response(dict(rev=core.stages.rev, max=stages.MAX, stages=core.stages.all),
+            headers={"Cache-Control": "no-store"})
 
 
 @routes.post("/api/stages")
@@ -1514,14 +1668,17 @@ async def stages_remove(req):
 @routes.get("/api/backup")
 async def backup(req):
     """Instellingen en stemmingen, zonder sleutels of koppelingen."""
-    d = dict(app="licht-show", version=VERSION, settings={k: v for k, v in core.whole().items() if k not in ("running", "panic", "device")}, presets=core.cfg["presets"], palettes=core.cfg["palettes"], stages=core.stages.all)
+    d = dict(app="licht-show", version=VERSION,
+            settings={k: v for k, v in core.whole().items() if k not in ("running", "panic", "device")},
+            presets=core.cfg["presets"], palettes=core.cfg["palettes"], stages=core.stages.all)
     return web.json_response(d, headers={"Content-Disposition": 'attachment; filename="licht-show-settings.json"'})
 
 
 @routes.post("/api/backup")
 async def restore(req):
     try:
-        d = json.loads(await body(req, 1 << 21))     # met twintig eigen podia erin past het niet meer in de gewone grens
+        # met twintig eigen podia erin past het niet meer in de gewone grens
+        d = json.loads(await body(req, 1 << 21))
     except (ValueError, RecursionError):
         d = None
     if not isinstance(d, dict) or d.get("app") != "licht-show" or not isinstance(d.get("settings"), dict):
@@ -1544,7 +1701,8 @@ async def restore(req):
 
 def weight(path):
     """Hoeveel plaats een map inneemt, in bytes."""
-    return sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(path) for f in fs if os.path.exists(os.path.join(r, f)))
+    return sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(path)
+            for f in fs if os.path.exists(os.path.join(r, f)))
 
 
 def stored():
@@ -1561,8 +1719,10 @@ def stored():
 async def about(req):
     """Technische gegevens voor onderaan de instellingen. Geen sleutels."""
     n = collections.Counter(e.meta["source"] for e in core.lib.items.values())
-    return web.json_response(dict(version=VERSION, analysis=REV, python=sys.version.split()[0], port=PORT, bridge=core.cfg["hue"].get("ip"), uptime=int(time.time() - core.t0),
-                                  data=DATA, size=await asyncio.to_thread(stored), files=n["bestand"], heard=n["spotify"], genres=len(core.names.tags), lyrics=len(core.lyrics.songs)))
+    return web.json_response(dict(version=VERSION, analysis=REV, python=sys.version.split()[0], port=PORT,
+            bridge=core.cfg["hue"].get("ip"), uptime=int(time.time() - core.t0),
+                                  data=DATA, size=await asyncio.to_thread(stored), files=n["bestand"],
+                                      heard=n["spotify"], genres=len(core.names.tags), lyrics=len(core.lyrics.songs)))
 
 
 @routes.post("/api/clear")
@@ -1588,8 +1748,10 @@ async def lib_remove(req):
     return web.json_response({})
 
 
-HIDDEN = {"proc", "sys", "dev", "etc", "usr", "bin", "sbin", "lib", "lib64", "boot", "run", "app", "tmp", "var", "root", "opt", "srv",
-          "Windows", "Program Files", "Program Files (x86)", "ProgramData", "$Recycle.Bin", "System Volume Information"}
+HIDDEN = {"proc", "sys", "dev", "etc", "usr", "bin", "sbin", "lib", "lib64", "boot", "run", "app", "tmp", "var",
+        "root", "opt", "srv",
+          "Windows", "Program Files", "Program Files (x86)", "ProgramData", "$Recycle.Bin",
+              "System Volume Information"}
 
 
 def browse(path):
@@ -1617,10 +1779,13 @@ def home_made(crt, key):
     from cryptography.hazmat.primitives import hashes, serialization as ser
     from cryptography.hazmat.primitives.asymmetric import rsa
     k = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    name, now = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "lichtshow")]), datetime.datetime.now(datetime.timezone.utc)
-    c = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(k.public_key()).serial_number(x509.random_serial_number())
+    name, now = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "lichtshow")]), datetime.datetime.now(
+            datetime.timezone.utc)
+    c = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(k.public_key()).serial_number(
+            x509.random_serial_number())
          .not_valid_before(now - datetime.timedelta(days=1)).not_valid_after(now + datetime.timedelta(days=3650))
-         .add_extension(x509.SubjectAlternativeName([x509.DNSName("lichtshow.local")]), False).sign(k, hashes.SHA256()))
+         .add_extension(x509.SubjectAlternativeName([x509.DNSName("lichtshow.local")]), False).sign(k,
+             hashes.SHA256()))
     with open(key, "wb") as f:
         f.write(k.private_bytes(ser.Encoding.PEM, ser.PrivateFormat.TraditionalOpenSSL, ser.NoEncryption()))
     with open(crt, "wb") as f:
@@ -1634,7 +1799,8 @@ def certificate():
             home_made(crt, key)
         else:
             subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650", "-subj",
-                            "/CN=lichtshow", "-addext", "subjectAltName=DNS:lichtshow.local", "-keyout", key, "-out", crt],
+                            "/CN=lichtshow", "-addext", "subjectAltName=DNS:lichtshow.local", "-keyout", key, "-out",
+                                crt],
                            check=True, capture_output=True)
         os.chmod(key, 0o600)
     c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -1647,11 +1813,13 @@ async def local(app):
     https for the sound program, or for phones on the same network when PHONE=1."""
     run = web.AppRunner(app, access_log=None, shutdown_timeout=3)
     await run.setup()
-    await web.TCPSite(run, "0.0.0.0" if os.environ.get("PHONE") == "1" else "127.0.0.1", PORT, ssl_context=certificate()).start()
+    await web.TCPSite(run, "0.0.0.0" if os.environ.get("PHONE") == "1" else "127.0.0.1", PORT,
+            ssl_context=certificate()).start()
     await web.TCPSite(run, "127.0.0.1", PORT + 1).start()
     with open(os.path.join(DATA, "cert.pem"), encoding="utf8") as f:
         cert = hashlib.sha256(ssl.PEM_cert_to_DER_cert(f.read())).hexdigest()
-    with open(os.path.join(DATA, "pc.json"), "w", encoding="utf8") as f:      # the sound program on this same PC needs no pairing
+    # the sound program on this same PC needs no pairing
+    with open(os.path.join(DATA, "pc.json"), "w", encoding="utf8") as f:
         json.dump(dict(server=f"127.0.0.1:{PORT}", key=core.cfg["key"], cert=cert), f)
     try:
         await asyncio.Event().wait()
@@ -1660,7 +1828,8 @@ async def local(app):
 
 
 async def on_start(app):
-    for loop in (core.lights, core.genre_loop, core.names_loop, core.calib_loop, core.hue_loop, core.matcher, core.broadcast, core.sp.run):
+    for loop in (core.lights, core.genre_loop, core.names_loop, core.calib_loop, core.hue_loop, core.matcher,
+            core.broadcast, core.sp.run):
         core.spawn(core.keep(loop))
     core.spawn(asyncio.to_thread(core.lib.scan))
     core.spawn(asyncio.to_thread(Demo.load))

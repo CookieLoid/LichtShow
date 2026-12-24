@@ -60,7 +60,9 @@ class Hits(unittest.TestCase):
         sh, o = Show(1), []
         for i in range(200):
             t = i / 50
-            o.append(sh.render(Cue(t=t, club=0.95, section="build", beat=int(t / PER), phase=t / PER % 1, bpm=160, progress=0.9, to_drop=5 - t, song="lied",
+            o.append(
+                    sh.render(Cue(t=t, club=0.95, section="build", beat=int(t / PER), phase=t / PER % 1, bpm=160,
+                    progress=0.9, to_drop=5 - t, song="lied",
                                    hit=(int(t / 0.1), t % 0.1, 0.9, 0.1, 1)), 6, {**SET, "energy": 1.0}).max(1))
         o = np.array(o)[25:]
         who = o.argmax(1)
@@ -75,9 +77,11 @@ class Verloop(unittest.TestCase):
         a, b, c = (np.abs(r.normal(0.3, 0.2, A.NF)) for _ in range(3))
         a[:9], c[:9], b[:9] = 0.8, 0.8, 0.1
         a[3:5], c[7:9] = 0.1, 0.05
-        F = np.concatenate([np.tile(v, (16 * 100, 1)) for v in (b, a, b, c, b, a)]).astype(np.float32) + r.normal(0, 0.01, (9600, A.NF)).astype(np.float32)
+        F = (np.concatenate([np.tile(v, (16 * 100, 1)) for v in (b, a, b, c, b, a)]).astype(np.float32)
+                + r.normal(0, 0.01, (9600, A.NF)).astype(np.float32))
         s = 16 * 2.0
-        J = journey.Journey(F, np.arange(96) * 2.0, np.arange(96), [s, 3 * s, 5 * s], [], [(0, s), (2 * s, 3 * s), (4 * s, 5 * s)])
+        J = journey.Journey(F, np.arange(96) * 2.0, np.arange(96), [s, 3 * s, 5 * s], [],
+                [(0, s), (2 * s, 3 * s), (4 * s, 5 * s)])
         L = [J.at(s * k + 9, 0.5) for k in range(6)]
         self.assertEqual(L[1]["look"], L[5]["look"])
         self.assertNotEqual(L[1]["look"], L[3]["look"])
@@ -96,7 +100,9 @@ class Verloop(unittest.TestCase):
         sh, o = Show(1), []
         for i in range(500):
             t = i / 50
-            o.append(sh.render(Cue(t=t, club=0.95, section="drop", since_drop=3 + t, beat=int(t / PER), phase=t / PER % 1, bpm=160,
+            o.append(
+                    sh.render(Cue(t=t, club=0.95, section="drop", since_drop=3 + t, beat=int(t / PER),
+                    phase=t / PER % 1, bpm=160,
                                    hit=(int(t / 0.2), t % 0.2, 0.9, 0.2, 1)), 6, {**SET, "energy": 1.0}).max(1))
         up = (np.diff(np.array(o), axis=0) > 0.2).any(1)
         self.assertGreater(up.sum(), 30)

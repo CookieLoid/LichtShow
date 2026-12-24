@@ -76,7 +76,10 @@ class Volgen(unittest.TestCase):
         for i in range(len(F)):
             t = i / 50
             note, c = tones.at(N, C, t)
-            O.append(sh.render(Cue(t=100 + t, section="break", drive=0.0, club=1.0, heat=1.0, bpm=120, beat=int(t * 2), phase=t * 2 % 1, level=0.5, power=power, note=note, tune=c, pulse=False, song="x"),
+            O.append(
+                    sh.render(Cue(t=100 + t, section="break", drive=0.0, club=1.0, heat=1.0, bpm=120,
+                    beat=int(t * 2), phase=t * 2 % 1, level=0.5, power=power, note=note, tune=c, pulse=False,
+                    song="x"),
                                n, SET, [(1, 0, 0), (0, 0, 1), (0, 1, 0)]).max(1))
         return np.array(O), at
 
@@ -115,7 +118,8 @@ class Wissel(unittest.TestCase):
             lv.F, lv.count, lv.base = np.full((1500, A.NF), 0.3, np.float32), 1500, nu - 30
             lv.silent = lambda now: False
             c.source, c.search = lambda now: "pc", lambda L, bpm: gezocht.append(len(L))
-            c.sp.track, c.sp.playing, c.sp.pos, c.sp.pos_t, c.sp.seen = dict(id="n" * 22, name="Nieuw", artist="b", dur=200.0, art=None), True, 1.0, nu, (c.sp.seen or 0) + 1
+            c.sp.track, c.sp.playing, c.sp.pos, c.sp.pos_t, c.sp.seen = dict(id="n" * 22, name="Nieuw", artist="b",
+                    dur=200.0, art=None), True, 1.0, nu, (c.sp.seen or 0) + 1
 
             async def speel(tijd):
                 m = asyncio.create_task(c.matcher())
@@ -173,7 +177,8 @@ class Tempo(unittest.TestCase):
         self.assertFalse(A.halved(np.zeros((500, A.NF), np.float32), np.arange(20) * 17.0, 17.0))
 
     def test_getoond_tempo(self):
-        self.assertEqual([library.tempo(dict(bpm=100, **q)) for q in ({}, dict(fast=True), dict(half=True))], [100, 200, 50])
+        self.assertEqual([library.tempo(dict(bpm=100, **q)) for q in ({}, dict(fast=True), dict(half=True))],
+                [100, 200, 50])
 
 
 class Brom(unittest.TestCase):

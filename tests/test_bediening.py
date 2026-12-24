@@ -14,7 +14,8 @@ class Bediening(unittest.TestCase):
     def test_automatisch_instellen(self):
         with tempfile.TemporaryDirectory() as d:
             app.DATA = d
-            c, real, metingen = app.Core(), app.A.speaker_delay, iter([(0.30, 1.0), (0.52, 1.5), (0.83, 1.4), (0.84, 1.4)])
+            c, real, metingen = app.Core(), app.A.speaker_delay, iter([(0.30, 1.0), (0.52, 1.5), (0.83, 1.4),
+                    (0.84, 1.4)])
             for v in c.live.values():
                 v.silent = lambda n: False
             app.A.speaker_delay = lambda *a: next(metingen)
@@ -72,7 +73,8 @@ class Bediening(unittest.TestCase):
             lv.silent = lambda now: False
             lv.push(np.random.default_rng(0).normal(size=22050 * 2).astype(np.float32) * 0.1, 100.0)
             tr = dict(id="1", name="a", artist="b", dur=100, art=None)
-            for speelt, beat, track, wil in ((False, False, None, "stil"), (False, True, None, "groove"), (False, True, tr, "groove"), (True, False, tr, "groove")):
+            for speelt, beat, track, wil in ((False, False, None, "stil"), (False, True, None, "groove"),
+                    (False, True, tr, "groove"), (True, False, tr, "groove")):
                 c.pulse_t = -99.0
                 c.sp.playing, lv.pulse, c.sp.track = speelt, beat, track
                 self.assertEqual(c.make_cue(100.0).section, wil, (speelt, beat))
@@ -165,7 +167,8 @@ class Bediening(unittest.TestCase):
             c.live_cue = lambda lv, t, now: app.Cue(t=now, section="break", song="gehoor")
             self.assertEqual(c.make_cue(now).song, "gehoor")
             self.assertIsNone(c.known)
-            self.assertEqual(c.wave()["drops"], [])                    # de pagina toont geen drops die het licht niet volgt
+            # de pagina toont geen drops die het licht niet volgt
+            self.assertEqual(c.wave()["drops"], [])
 
     def test_spoelen(self):
         """Na spoelen volgt het licht meteen de nieuwe plek, ook als het nummer eerst op geluid gevolgd werd."""
@@ -287,7 +290,9 @@ class Bediening(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             app.DATA = d
             c = app.Core()
-            c.command(dict(cmd="agent", state="ok", app="firefox", dev="JBL", outs=[dict(name="JBL", apps=["firefox"]), "onzin", dict(name="x" * 500, apps=None)]), 1)
+            c.command(dict(cmd="agent", state="ok", app="firefox", dev="JBL",
+                    outs=[dict(name="JBL", apps=["firefox"]), "onzin", dict(name="x" * 500, apps=None)]),
+                    1)
             a = c.state()["agent"]
             self.assertEqual([len(o["name"]) for o in a["outs"]], [3, 120])
             c.command(dict(cmd="agent", state="ok", outs="fout"), 1)
@@ -304,14 +309,18 @@ class Bediening(unittest.TestCase):
             c.cfg.update(versie=2, hue={"user": "u"})
             del c.cfg["setup"]
             c.cfg["settings"] = dict(strobe=True, strobe_white=False, mode="club", energy=0.6, strobe_level=0.4)
-            c.cfg["presets"] = {"Chill": dict(mode="ambient", strobe=False, energy=0.3), "Gamen": dict(mode="auto", strobe=False), "Eigen": dict(mode="auto", strobe=True, strobe_white=True)}
+            c.cfg["presets"] = {"Chill": dict(mode="ambient", strobe=False, energy=0.3),
+                    "Gamen": dict(mode="auto", strobe=False),
+                    "Eigen": dict(mode="auto", strobe=True, strobe_white=True)}
             c.save()
             c = app.Core()
-            self.assertEqual((c.s["intensity"], c.s["genre"], c.s["white"], c.s["energy"]), (1.0, 0.0, 0.0, 0.6))      # Club: voluit voor elk genre
+            # Club: voluit voor elk genre
+            self.assertEqual((c.s["intensity"], c.s["genre"], c.s["white"], c.s["energy"]), (1.0, 0.0, 0.0, 0.6))
             P = c.cfg["presets"]
             self.assertEqual([P[k]["intensity"] for k in ("Chill", "Gaming", "Eigen")], [0.1, 0.4, 1.0])
             self.assertTrue(P["Gaming"]["strobe"] and "mode" not in c.s and "strobe_white" not in c.s)
-            self.assertTrue(c.cfg["setup"])                    # wie al gekoppeld is, krijgt geen uitleg voor beginners
+            # wie al gekoppeld is, krijgt geen uitleg voor beginners
+            self.assertTrue(c.cfg["setup"])
             c.s["white"] = 0.5
             c.save()
             self.assertEqual(app.Core().s["white"], 0.5)       # daarna blijft je eigen keuze staan
@@ -338,7 +347,9 @@ class Bediening(unittest.TestCase):
                     asyncio.run(c.sp.control(a, v))
 
     def test_invalid_settings(self):
-        self.assertEqual(app.clean(dict(max_hz=99, saturation=9, energy="x", mode="y", bright=[2, -1], custom=["rood"], key="z")),
+        self.assertEqual(
+                app.clean(dict(max_hz=99, saturation=9, energy="x", mode="y", bright=[2, -1], custom=["rood"],
+                key="z")),
                          dict(saturation=1, bright=[0, 1]))
 
 

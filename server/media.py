@@ -41,9 +41,12 @@ class Media:
         if not isinstance(mid, str) or not mid:
             self.cur = None
             return
-        num = lambda k: float(m[k]) if isinstance(m.get(k), (int, float)) and math.isfinite(m[k]) and 0 <= m[k] < 1e6 else 0.0
-        new = dict(id=mid[:40], name=str(m.get("title") or "")[:200], artist=str(m.get("artist") or "")[:200], dur=num("dur"),
-                   pos=num("pos"), playing=m.get("playing") is True, pause=m.get("pause") is True, seek=m.get("seek") is True)
+        num = lambda k: float(m[k]) if isinstance(m.get(k),
+                (int, float)) and math.isfinite(m[k]) and 0 <= m[k] < 1e6 else 0.0
+        new = dict(id=mid[:40], name=str(m.get("title") or "")[:200], artist=str(m.get("artist") or "")[:200],
+                dur=num("dur"),
+                   pos=num("pos"), playing=m.get("playing") is True, pause=m.get("pause") is True,
+                       seek=m.get("seek") is True)
         if self.cur is None or self.cur["id"] != new["id"] or abs(self.cur["dur"] - new["dur"]) > 2:
             if (new["id"], round(new["dur"])) != getattr(self, "last", None):
                 self.clear()
@@ -95,5 +98,6 @@ class Media:
         X = self.sum / np.maximum(self.n, 1)[:, None]
         top = np.percentile(X[ok], 95, axis=0) + 1e-6 if ok.any() else 1
         Y = (np.clip(X / top, 0, 1) * 100).astype(int).tolist()
-        return dict(id="media:" + self.cur["id"], full=False, bins=[y if o else None for y, o in zip(Y, ok)], dur=self.cur["dur"],
+        return dict(id="media:" + self.cur["id"], full=False, bins=[y if o else None for y, o in zip(Y, ok)],
+                dur=self.cur["dur"],
                     drops=[round(d, 1) for d in self.drops], builds=[], breaks=[])
