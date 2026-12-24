@@ -4,7 +4,7 @@
 // Nor does it ever shine in anyone's eyes: a laser that stands lower than the heads aims up steeply, one that stands higher may shoot flat.
 // HEADS: how high the crowd reaches; FIRST: how far away the first of them stand
 const SIDE = 5, N = SIDE * 2, HEAD = 13, EYE = .45, FAR = 1.9, NEAR = .16, HEADS = .25, FIRST = .45;
-const FLOOR = [1, 2.5, 4, 5.5, 7], TRUSS = [1, 2, 4, 6, 7];        // the place in the row
+const FLOOR = [1, 2.5, 4, 5.5, 7], TRUSS = [0, 2, 4, 6, 8];        // the place in the row, beside the blinders and strobes
 const lim = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), TAU = Math.PI * 2;
 const make = (w, h) => Object.assign(document.createElement("canvas"),
     {width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h))});
@@ -47,15 +47,16 @@ export class Lasers {
     return [this.cx + X * e * this.H, this.eye - (Y - EYE) * e * this.H, e];
   }      // a point in the room, seen from the crowd: x, y and how large things are there
 
-  place(w, top, floor, edge, gap, s, small) {
-    const H = this.H = floor - top;
+  // r is the radius of a moving head on this stage: a laser is a bit narrower than one of those, never larger
+  place(w, top, floor, edge, gap, s, small, r) {
+    const H = this.H = floor - top, u = this.u = Math.min(.72 * s, r * .052);
     this.cx = w / 2;
     this.eye = floor - EYE * H;
     this.at = Array.from({length: N}, (_, i) => {
       // the light leaves through the window at the open side of the box
       const up = i < SIDE, x = edge + gap * (up ? FLOOR[i] : TRUSS[i - SIDE]),
-          y = up ? floor + (small ? 0 : 13 * s) : top + (small ? 2 : 6),
-          oy = small ? y : up ? y - 9.5 * s : y + 9.5 * s;
+          y = up ? floor + (small ? 0 : 6 * s) : top + (small ? 2 : -14.5),
+          oy = small ? y : up ? y - 9.5 * u : y + 9.5 * u;
       return {x, y, up, ox: x, oy, X: (x - this.cx) / H, Y: EYE + (this.eye - oy) / H};
     });
   }
@@ -213,9 +214,9 @@ export class Lasers {
   }
 
   // plain boxes with a window: clearly not the round moving heads
-  housings(g, s, small) {
+  housings(g, small) {
     if (this.out < .02 || small) return;
-    const f = this.now, hw = 12 * s, hh = 14 * s;
+    const f = this.now, u = this.u, hw = 12 * u, hh = 14 * u;
     this.at.forEach(({x, y, up}, i) => {
       const lit = f ? f[HEAD + 2 * N + i] / 100 * this.level : 0;
       g.save();
@@ -226,28 +227,28 @@ export class Lasers {
       g.clip();
       g.translate(0, (1 - this.out) * hh * 1.2);
       g.strokeStyle = "#4a5268";
-      g.lineWidth = 1.6 * s;
+      g.lineWidth = 1.6 * u;
       g.beginPath();
-      g.moveTo(-hw - 2.4 * s, 0);
-      g.lineTo(-hw - 2.4 * s, -hh * .55);
-      g.moveTo(hw + 2.4 * s, 0);
-      g.lineTo(hw + 2.4 * s, -hh * .55);
+      g.moveTo(-hw - 2.4 * u, 0);
+      g.lineTo(-hw - 2.4 * u, -hh * .55);
+      g.moveTo(hw + 2.4 * u, 0);
+      g.lineTo(hw + 2.4 * u, -hh * .55);
       g.stroke();      // the bracket it hangs in
       g.fillStyle = "#3f475d";
       g.beginPath();
-      g.roundRect(-hw, -hh, hw * 2, hh, 2 * s);
+      g.roundRect(-hw, -hh, hw * 2, hh, 2 * u);
       g.fill();
       g.fillStyle = "#5c6680";
-      g.fillRect(-hw + 1.5 * s, -hh, hw * 2 - 3 * s, 1.2 * s);
+      g.fillRect(-hw + 1.5 * u, -hh, hw * 2 - 3 * u, 1.2 * u);
       g.fillStyle = "#07080d";
       // the window
-      g.fillRect(-hw * .62, -hh + 2.2 * s, hw * 1.24, 4.8 * s);
+      g.fillRect(-hw * .62, -hh + 2.2 * u, hw * 1.24, 4.8 * u);
       if (lit > .03) {
         g.fillStyle = `rgba(${this.c},${lim(.4 + .6 * lit)})`;
-        g.fillRect(-hw * .5, -hh + 3.4 * s, hw, 2.4 * s);
+        g.fillRect(-hw * .5, -hh + 3.4 * u, hw, 2.4 * u);
       }
       g.strokeStyle = "#2c3347";
-      g.lineWidth = .9 * s;
+      g.lineWidth = .9 * u;
       g.beginPath();
       for (let k = 0; k < 3; k++) {
         g.moveTo(hw * (.3 + k * .2), -hh * .36);
@@ -256,7 +257,7 @@ export class Lasers {
       g.stroke();      // cooling
       g.fillStyle = lit > .03 ? "#ff5a4d" : "#57e08a";
       g.beginPath();
-      g.arc(-hw * .66, -hh * .24, 1.1 * s, 0, 7);
+      g.arc(-hw * .66, -hh * .24, 1.1 * u, 0, 7);
       g.fill();                           // red while it shines, green when it waits
       g.restore();
     });
@@ -271,7 +272,7 @@ export class Lasers {
     this.at.forEach(({ox, oy}, i) => {
       const lit = f[HEAD + 2 * N + i] / 100 * this.level;
       if (lit < .05) return;
-      const r = (small ? 4 : 11) * s * (.7 + .5 * lit) * (.7 + 1.5 * (f[HEAD + 3 * N + i] / 100) ** 2),
+      const r = (small ? 4 * s : 11 * Math.max(this.u, .45 * s)) * (.7 + .5 * lit) * (.7 + 1.5 * (f[HEAD + 3 * N + i] / 100) ** 2),
           q = g.createRadialGradient(ox, oy, 0, ox, oy, r), c = this.c;
       q.addColorStop(0, `rgba(${c.map(v => Math.round(v * .4 + 153))},${.95 * lit})`);
       q.addColorStop(.16, `rgba(${c},${.62 * lit})`);

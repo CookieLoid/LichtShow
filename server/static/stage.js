@@ -295,7 +295,8 @@ export class Stage {
     }
     const la = this.lasers;
     la.step(dt, !laser);
-    la.place(w, top, floor, edge, gap, s, small);
+    const sizes = P ? P.spots.map((_, i) => R(i)).sort((a, b) => a - b) : [];
+    la.place(w, top, floor, edge, gap, s, small, sizes.length ? sizes[sizes.length >> 1] : size);
     if (P) {
       P.beams(la, s, V.crowd);
       P.lz = laser ? la : null;
@@ -450,7 +451,7 @@ export class Stage {
       this.head(g, X(i), Y, Y + hr * 1.42, hr, o.own ? {...o, dx: o.own[0], dy: o.own[1]} : o, v, rgb, dark, small);
       g.restore();
     });
-    if (V.lasers && !fire) la.housings(g, s, small);
+    if (V.lasers && !fire) la.housings(g, small);
     const beams = laser && la.beams(w, h, s, small, Math.min(1, this.acc / 20), small || !V.smoke ? null : q => {
       q.globalAlpha = 1;
       e.smoke(q, w, h, 137, .55);

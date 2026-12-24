@@ -643,7 +643,7 @@ export class Podium {
       if (low && crowd)
         // never down among the people: it stands on something just above their heads
         y = Math.min(y, this.h - 54 * s);
-      const x = r.x + dx * r.w, oy = up ? y - 9.5 * s : y + 9.5 * s;
+      const x = r.x + dx * r.w, oy = up ? y - 9.5 * la.u : y + 9.5 * la.u;
       Object.assign(q, {x, y, up, ox: x, oy, X: (x - la.cx) / la.H, Y: .45 + (la.eye - oy) / la.H});
     });
   }
