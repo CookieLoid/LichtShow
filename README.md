@@ -16,6 +16,16 @@ switch all flashing off at any time. See [Flashing light](#flashing-light).
 
 On your own PC is the easiest. On a server the show is always ready, also when your PC is off.
 
+## New in 0.2
+
+- **Better at the music.** It recognises build-ups, drops and calm parts more often and sooner, tells genres apart by ear, and dims the room when the band drops out.
+- **It looks ahead.** In a song it doesn't know yet, the play bar shows in grey what it expects of the next half minute.
+- **More stages.** A fairy-tale festival, a concert hall, a clearing in the forest or only light, each with its own style of light. The performers follow the music, and you can [build and share your own](#making-and-sharing-stages).
+- **More kinds of light on the stage.** LED bars, strobes, blinders and bulbs, each used for what it is for on a real stage.
+- **The Festival style**, for your real lights too, and **Focus mode**, in which nothing flashes.
+- **Easier on Windows:** installing, updating and removing from the Start menu.
+- **Easier to change:** the code is tidied up and has [a guide](docs/CODE.md).
+
 ## What you need
 
 - A Philips Hue Bridge and at least one colour light. One entertainment area holds up to 10 lights: that is a limit of Philips for the fast stream the show needs, not of this app.
@@ -77,47 +87,12 @@ Repeat step 2 after every update of the code. Dockge's Update button only fetche
 
 ## The page
 
-- **Show:** a stage that plays what your lights do. The spots and the LED wall take their colour and brightness from your real lights. Below it is a list of your lights; tap one to switch it on or off, and the show spreads over the rest. It works with one light and with twenty.
+- **Show:** a stage that plays what your lights do, with the player below it. Tap one of your lights to switch it on or off; the show spreads over the rest.
 - **Songs:** everything the app has analysed, sorted the way the algorithm sees it: how energetic, how danceable, how many build-ups, how fast. Tap a song to see its course.
-- **Look:** the intensity, which colours (you can save up to twelve sets of your own), how bright, and moods to save. Small pictures show what each setting does; the four intensity buttons show the real algorithm with the music of that moment.
-- **Settings:** sound, music folder, lights, Spotify, automatic start and stop, and a backup: **Export** leaves out all keys, and the arrow next to it makes a full copy with your Hue and Spotify connection, encrypted in your browser with a PIN you choose (AES-256). Learned songs are not part of it.
+- **Look:** how wild, which colours and how bright, with moods to save that in, and which stage you see.
+- **Settings:** sound, music folder, lights, Spotify, starting and stopping by itself, language and backup.
 
-**Style of the lights** decides how the same music looks. *Free* gives every light its own part, in all the colours of the song. *Festival* works like the main stage
-of a big festival at night: a song is one colour, with a neighbour beside it. Lights work in groups that hold a picture for a whole phrase, quiet parts are nearly dark,
-and everything is held back for the drop, where nearly white light bursts out of the middle over a contrasting colour. What happens when, and how wild it may get, still comes from the
-same algorithm. You can save the style in a mood.
-
-**The other lights on the stage** each have a job of their own, just like on a real one. LED bars, whose heads shine and tilt one by one, make curtains, waves and
-running lights. Strobes only join at the end of a build-up, in the first beats of a drop and for a short burst at the end of a phrase. Blinders open for a moment when a
-drop lands, or slowly and warmly when a chorus starts. LED bulbs glow when the music is quiet and sparkle along in a drop. They are only in the picture; with *Flashing
-lights* off none of them flashes. You can add them to a stage of your own in the builder.
-
-Under **Stage** on the Look page you choose what stands on the stage in the picture: the crowd, the performers, lasers, LED wall, smoke, speakers and moving spots, and how much it all moves (*Still*, *Gentle* or *Full*). The server decides where the spots point: every part of a song gets its own figures, they change on whole phrases, and they never move faster than real moving heads can. On High your own lights feel that movement too: a light pulses when its spot whips past on the beat, and swells while it turns towards the room.
-This changes only the picture; your lights always stay in it.
-
-Who performs follows the music: a DJ for dance music, a band with the instruments that suit the genre, an orchestra, or one or two people with a guitar or a piano. The app hears whether there are drums; the other
-instruments are a guess from the genre.
-
-**Which stage** is up to you: the club, a fairy-tale festival stage, a concert hall, a clearing in the forest, or only light. Every stage has its own style of light: flames, fireworks and roof lights that swing out over the crowd on a festival, petals and light that opens like a flower, warm slow light in a concert hall, fireflies in the forest. The energy and the timing always come from the music. See *Making and sharing stages* below.
-
-**Focus mode**, at the top of Settings, is for whoever finds all of this too much. Nothing flashes, the colours turn pastel, every change is slow, the stage is quiet and the page shows less. It starts at Calm; you may raise
-the intensity, which moves more but still never flashes. Flashes, lasers and the stage are locked as long as it is on, for every device and hotkey. Switch it off and everything is back as it was.
-
-Look and Settings each have a **Simple** and an **Advanced** view. Under **This app** in Settings you choose the language (English, Dutch, French or German), clear saved analyses and
-make a backup. **Technical**, in the Advanced view, has the access code for your phone, the addresses and version of the app, and **Debug**: it shows everything the algorithm measures and decides, as it happens. With Debug on, a stage that takes over after another one has burnt down is also in the list of stages.
-
-### Making and sharing stages
-
-Choose a stage under **Look > Stage** and press **Build your own from this one**. The builder shows the real stage with your lights on it:
-
-- Tap a part under **Add** (lights, buildings, plants, technique, backgrounds) and drag it to its place. The square handles change the size, the round one at the end of the line turns it. It works with a mouse and with a finger.
-- **Part** has the rest: mirror it, show it on both sides, bring it forward, give it a colour, let it turn, sway or breathe. Lanterns, windows, gems and other lights can **show one of your lights**; so does every moving spot. The app shares your lights out over those places from left to right, whether you have 1 or 50.
-- **Stage** has the floor, the edge of the stage and the dashed boxes for the performers and the lasers.
-- **Play demo light** and **Try it with** show how it looks with music, with another number of lights, and with a DJ, a band, an orchestra or a singer.
-- Keys: arrows move (with Shift in larger steps), Delete removes, Ctrl+Z and Ctrl+Y undo and redo, Ctrl+D duplicates, R turns a quarter, Ctrl+S saves.
-
-You can keep 20 stages of your own. **Export** makes a small file that you can give to somebody else, and **Import a stage** adds theirs. A stage file is a plain list of parts and numbers. The server checks it and
-keeps only what the app itself can draw: no pictures, links or code can come along. Your stages are part of the backup under Settings. Please don't share stages with names, logos or artwork that are not yours.
+Look and Settings each have a **Simple** and an **Advanced** view. The page speaks English, Dutch, French and German.
 
 ### Intensity
 
@@ -128,9 +103,57 @@ keeps only what the app itself can draw: no pictures, links or code can come alo
 | Default | The full show, with flashes and strobes where the music asks for them |
 | High | One step further: more hits on every kick and bass, and bigger drops |
 
-They are four stops on one slider, which you find under Advanced. A step is a ceiling, not an order: a ballad stays gentle in High too.
-How softly a flash rises and fades is up to the algorithm: a hard drop snaps, a warm groove swells. Under Advanced you can make that sharper or softer, and set how many flashes there are and how white, how much the beat, the voice,
-build-ups and drops count, and how much the genre may decide.
+They are four stops on one slider, which you find under Advanced. A step is a ceiling, not an order: a ballad stays gentle in High too. The small pictures on the buttons show the real algorithm with the music of that moment.
+
+How softly a flash rises and fades is up to the algorithm: a hard drop snaps, a warm groove swells. Under Advanced you can make that sharper or softer. There you also set how many flashes there are and how white, how much the beat, the voice, build-ups and drops count, and how much the genre may decide.
+
+### Colours and style
+
+The colours come from the cover of the song, or you choose them yourself. You can save up to twelve sets of your own.
+
+**Style of the lights** decides how the same music looks:
+
+- *Free* gives every light its own part, in all the colours of the song.
+- *Festival* works like the main stage of a big festival at night. A song is one colour, with a neighbour beside it. Lights work in groups that hold a picture for a whole phrase, and quiet parts are nearly dark. Everything is held back for the drop, where nearly white light bursts out of the middle over a contrasting colour.
+
+What happens when, and how wild it may get, comes from the same algorithm in both.
+
+### The stage
+
+The stage is a picture of your show. Its spots and LED wall take their colour and brightness from your real lights; whatever you change here changes only the picture, never your lights.
+
+- **Which stage:** the club, a fairy-tale festival, a concert hall, a clearing in the forest, or only light. Each has its own style: flames and fireworks at the festival, warm slow light in the concert hall, fireflies in the forest. These stages always stay in the list. You can lock your own, so that you don't delete one by accident.
+- **What stands on it:** crowd, performers, lasers, LED wall, smoke, speakers and moving spots can each be switched off. *Still*, *Gentle* or *Full* sets how much it all moves.
+- **Who performs** follows the music: a DJ for dance music, a band with the instruments that suit the genre, an orchestra, or one or two people with a guitar or a piano. The app hears whether there are drums; the other instruments are a guess from the genre.
+
+The other lights on the stage each have a job of their own, just like on a real one. They are only in the picture, and with *Flashing lights* off none of them flashes:
+
+- **LED bars**, whose heads shine and tilt one by one, make curtains, waves and running lights.
+- **Strobes** only join at the end of a build-up, in the first beats of a drop and for a short burst at the end of a phrase.
+- **Blinders** open for a moment when a drop lands, or slowly and warmly when a chorus starts.
+- **LED bulbs** glow when the music is quiet and sparkle along in a drop.
+
+### Focus mode
+
+For whoever finds all of this too much. You find it at the top of Settings. Nothing flashes, the colours turn pastel, every change is slow, the stage is quiet and the page shows less. It starts at Calm; a higher intensity moves more, but still never flashes. Flashes, lasers and the stage are locked as long as it is on, for every device and hotkey. Switch it off and everything is back as it was.
+
+### Backup and technical
+
+Under **This app** in Settings you make a backup and see how much space the saved analyses take. **Export** leaves out all keys. The arrow next to it makes a full copy with your Hue and Spotify connection, encrypted in your browser with a PIN you choose (AES-256). Learned songs are not part of either.
+
+**Technical**, in the Advanced view, has the access code for your phone, the addresses and version of the app, and **Debug**, which shows everything the algorithm measures and decides, as it happens.
+
+### Making and sharing stages
+
+Choose a stage under **Look > Stage** and press **Build your own from this one**. The builder shows the real stage with your lights on it:
+
+- Tap a part under **Add** (lights, buildings, plants, technique, backgrounds) and drag it to its place. The square handles change the size, the round one at the end of the line turns it. It works with a mouse and with a finger.
+- **Part** has the rest: mirror it, show it on both sides, bring it forward, give it a colour, let it turn, sway or breathe. **Turn 90°** hangs a light on a mast, a wall or upside down. Lanterns, windows, gems and other lights can **show one of your lights**; so does every moving spot. The app shares your lights out over those places from left to right, whether you have 1 or 50.
+- **Stage** has the floor, the edge of the stage and the dashed boxes for the performers and the lasers.
+- **Play demo light** and **Try it with** show how it looks with music, with another number of lights, and with a DJ, a band, an orchestra or a singer.
+- Keys: arrows move (with Shift in larger steps), Delete removes, Ctrl+Z and Ctrl+Y undo and redo, Ctrl+D duplicates, R turns a quarter, Ctrl+S saves.
+
+You can keep 20 stages of your own. **Export** makes a small file that you can give to somebody else, and **Import a stage** adds theirs. A stage file is a plain list of parts and numbers. The server checks it and keeps only what the app itself can draw: no pictures, links or code can come along. Your stages are part of the backup under Settings. Please don't share stages with names, logos or artwork that are not yours.
 
 ## Sound
 
@@ -189,25 +212,32 @@ A song inside a DJ set that is also in your music folder is recognised by its so
 
 ## How the show follows the music
 
+**What it knows**
+
 - **A song it knows** is mapped beforehand: intro, calm part, build-up, drop, groove and ending, each with its own energy. Music that returns gets its colours back.
-- **A song it hears for the first time** starts calm. A small neural network listens to the last sixteen seconds, ten times per second, and estimates how hard the music is and whether a drop is coming. It can't know the future: a drop is judged on the spot and again after 0.3 and 0.6 seconds, and taken back if it was a single hit.
-- **Looking ahead:** a second small network estimates what the next thirty seconds will bring, from what it hears and from what this song did before. Build-ups and lasers use it to start in time. A third one draws the grey piece on the play bar: how loud the next half minute will be, fainter where it is less sure. A fourth one expects the next big moment, a drop or a chorus. Its open mark stays put and counts down; in songs it had never heard, about half of those marks came true to within three seconds. When it expects a song to get louder or quieter, that direction is right about four times in five; the exact height more than ten seconds away stays a guess. It is an estimate, not a certainty. While the app does not know a song yet, the play bar shows it in grey: how strong the next half minute will be, with an open mark where a drop is expected.
+- **A song it hears for the first time** starts calm. A small neural network listens to the last sixteen seconds, ten times per second, and estimates how hard the music is and whether a drop is coming. A drop is judged on the spot and again after 0.3 and 0.6 seconds, and taken back if it was a single hit.
+- **Looking ahead:** other small networks estimate the next thirty seconds, from what they hear and from what this song did before. Build-ups and lasers use that to start in time. The play bar shows it in grey: how loud it will get, fainter where the app is less sure, and an open mark that counts down to the next drop or chorus. It is an estimate. In songs it had never heard, it was right about four times in five whether the music would get louder or quieter, and about half of the marks came true to within three seconds.
+- **Genre and energy:** the sound itself decides how energetic a song is. A name (your folder, or *Look up genres online*) only corrects it a little. Looking up sends only the song, album and artist name to iTunes and [MusicBrainz](https://musicbrainz.org).
+
+**What the lights do**
+
 - **Calm music** never flashes. One light at a time slowly swells, and the room opens up when a voice or a long note takes over.
 - **Floating, ethereal music** drifts: slow waves glide through the room and melt into each other. The more powerful the music, the higher the waves, but the room is never fully lit.
-- **A riff or melody without a beat** in dance music plays the lights: each note gets its own light, and when the riff returns, so does the pattern.
 - **When the band drops out** and only a voice is left, the room dims: one light breathes with the voice and the rest nearly goes out. In dance music the same happens in a real gap before the drop.
 - **Pop, rock and disco** don't flash either, but the livelier the song itself is, the more the lights move: one light per kick when the beat is danceable, quicker changes for loud guitars.
 - **Dance music** flashes on the hits that matter. For every sixteenth note the app weighs kick, bass, snare, voice and hi-hat, and only what stands out counts. Fast rolls jump from light to light.
+- **A riff or melody without a beat** in dance music plays the lights: each note gets its own light, and when the riff returns, so does the pattern.
 - **Build-ups** start in colour, about once per beat, get faster and whiter, and use two lights at a time more and more often. Just before a known drop the room goes dark.
 - **Drops** start with one or two bright lights, then white strobes on the beat for a few seconds, then colour.
-- **Lasers (High only):** five lasers on the stage and five up high, whose beams come over the heads of the crowd and never into them, with a layer of their own in the algorithm. For every part of a song it weighs what the music asks for: a riff, a flowing melody, floating sounds, a roll or a climb. Build-ups, breakdowns and grooves get lasers most easily, a drop only when the song really calls for it, and the longer they have been on, the more reason it takes. Floating parts get wide, thin, slow fans. When the music holds its breath before a drop, every light and laser goes out. While the lasers lead, the same movement rolls through your room. You can switch them off under Look.
-- **Moving spots:** the server decides where every spot points, with the speed and the braking of a real moving head. On High your lights follow along: when a spot whips past or turns on the beat, its light takes the flash.
 - **Never everything at once:** a flash uses about a third of the lights, and never more than half.
-- **Genre and energy:** the sound itself decides how energetic a song is. A name (your folder, or *Look up genres online*) only corrects it a little. Looking up sends only the song, album and artist name to iTunes and [MusicBrainz](https://musicbrainz.org).
 
-- **Pictures from the lyrics:** when a song sings of rain, a train or a lion, the LED wall on the page shows it for a moment. It knows 47 pictures. This uses a word list in five languages on your own server, not an AI service. The title always counts. Turn on *Pictures from the lyrics* to look up the lyrics at [LRCLIB](https://lrclib.net) too: only song, artist and length are sent, and only the moments and the names of the pictures are kept, never the lyrics themselves.
+**On the stage**
 
-Every new version of the algorithm is applied to all stored songs, automatically after an update.
+- **Moving spots** turn with the speed and the braking of a real moving head. Every part of a song gets its own figures, which change on whole phrases. On High your real lights follow along, also when the picture doesn't show the spots: when one whips past or turns on the beat, its light takes the flash.
+- **Lasers (High only)** have a layer of their own in the algorithm, which weighs for every part of a song whether it asks for them. Build-ups, breakdowns and grooves get them most easily, a drop only when the song really calls for it, and the longer they have been on, the more reason it takes. The beams go over the heads of the crowd, never into them. While the lasers lead, the same movement rolls through your room. When the music holds its breath before a drop, every light and laser goes out.
+- **Pictures from the lyrics:** when a song sings of rain, a train or a lion, the LED wall shows it for a moment. It knows 47 pictures. This uses a word list in five languages on your own server, not an AI service. The title always counts. Turn on *Pictures from the lyrics* to look up the lyrics at [LRCLIB](https://lrclib.net) too: only song, artist and length are sent, and only the moments and the names of the pictures are kept, never the lyrics themselves.
+
+When an update changes how songs are analysed, the app goes over all stored songs again by itself.
 
 ## Flashing light
 
@@ -216,8 +246,8 @@ trigger a seizure in people who are sensitive to it. Turn *Flashing lights* off 
 
 ## Your data
 
-Everything stays in the `data` folder, on your own server or PC: settings, keys for your bridge and Spotify, and the features of your songs. *Export*
-under Settings makes a file with your settings and moods, without keys or passwords.
+Everything stays in the `data` folder, on your own server or PC: settings, keys for your bridge and Spotify, and the features of your songs, never the sound itself. Outside your home
+it only contacts Philips, to find your bridge while linking, and what you switch on: Spotify, looking up genres and looking up lyrics. See [Backup and technical](#backup-and-technical) for copies.
 
 ## Changing the code
 
