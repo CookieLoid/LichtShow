@@ -8,6 +8,7 @@ import os
 
 import numpy as np
 
+import turns
 import vibe
 
 FPS, ROW = 50, 25                       # een rij per halve seconde
@@ -21,6 +22,10 @@ NET = {k: v.astype(np.float32) for k, v in np.load(_f).items()} if os.path.exist
 _c = os.path.join(os.path.dirname(os.path.abspath(__file__)), "course.npz")
 COURSE = {k: v.astype(np.float32) for k, v in np.load(_c).items()} if os.path.exists(_c) else None
 SPAN = 2                                # het verwachte verloop komt in stukken van zoveel seconden
+_m = os.path.join(os.path.dirname(os.path.abspath(__file__)), "turns.npz")
+MOMENT = {k: v.astype(np.float32) for k, v in np.load(_m).items()} if os.path.exists(_m) else None
+SHOW_IT, DROP_IT, HOLD = 0.35, 0.05, 0.5  # vanaf deze kans een moment tonen, eronder weer weghalen, en hoe zwaar wat het al dacht meetelt
+SLOT = (np.arange(60) + 0.5) / 2        # per halve seconde, een halve minuut vooruit
 PIECES = 15                             # samen dertig seconden
 
 
@@ -70,6 +75,7 @@ class Ahead:
         self.C = np.zeros((LONGEST + 65, 11), np.float32)
         self.n, self.top, self.parts, self.hard, self.since, self.out, self.old = 0, np.full(9, 1e-3), [], False, 0, None, 0
         self.loud, self.line = 1e-3, None                       # het luidste tot nu toe over twee seconden, en het verwachte verloop
+        self.turns, self.odds, self.S, self.per = turns.Turns(), np.zeros(len(SLOT)), None, 0.0
         self.goal, self.sure = None, 0.0                        # wanneer de volgende drop verwacht wordt (in halve seconden sinds het begin), en hoe zeker
 
     def add(self, rows, raw, hard):
@@ -77,6 +83,7 @@ class Ahead:
         if self.n >= LONGEST + 64:                              # een dj-set: het oudste vergeten
             self.H[:LONGEST] = self.H[64:].copy()
             self.n = LONGEST
+            self.turns.forget(64)
             self.C[1:self.n + 1] = np.cumsum(self.H[:self.n], 0)
         v = np.concatenate([rows[:, :5].mean(0), np.minimum(rows[:, 5:9], 3).mean(0)])
         self.top = np.maximum(self.top * 0.9995, np.maximum(v, self.top + 0.25 * np.maximum(v - self.top, 0)))
@@ -87,6 +94,7 @@ class Ahead:
         if self.n >= 4:
             self.loud = max(self.loud, float(self.C[self.n, 0] - self.C[self.n - 4, 0]) / 4)
         on = 0.5 * (raw + hard) >= 0.5
+        self.turns.add(self.C, self.n, self.loud)
         self.since += 1
         if on != self.hard and self.since >= (6 if on else 4):  # een deel duurt minstens twee tot drie seconden
             self.parts = self.parts[-7:] + [self.since]
@@ -149,7 +157,7 @@ class Ahead:
         w, ok = np.maximum(b - a, 1), b > 0
         o = [np.where(ok, (V[b] - V[a]) / w, -0.3), np.where(ok, (W[b] - W[a]) / w, -0.3)]
         Z = np.log(self.H[:n, :9] / self.top + 0.05)
-        S = np.concatenate([np.zeros((1, 9), np.float32), np.cumsum(Z, 0)])
+        S = self.S = np.concatenate([np.zeros((1, 9), np.float32), np.cumsum(Z, 0)])
         for q in (16, 32, 64):
             e = n - 8 - q                                       # wat volgde, moet minstens vier seconden lang te horen geweest zijn
             if e < 4:
@@ -178,21 +186,33 @@ class Ahead:
         x = self.look(per, seen, say)
         y = think(NET, x)
         if COURSE is not None:
-            self.line = think(COURSE, np.concatenate([x, self.past()])).mean(0)
+            z = np.concatenate([x, self.past()])
+            self.line = think(COURSE, z).mean(0)
+            if MOMENT is not None:
+                self.per = per / 50                             # van stapjes naar seconden per tel
+                self.aim(z)
         self.out = dict(zip(OUT, (1 / (1 + np.exp(-np.clip(y, -30, 30)))).mean(0).astype(float)))
-        self.aim()
         return self.out
 
-    def aim(self):
-        """Schat het moment van de volgende drop uit de kansen op 8, 16 en 30 s. Op 30 nummers kwam ruim 8 op 10 van wat hier zeker genoeg is ook
-        echt, met een fout van zo'n 4 s; daarom schuift het maar langzaam mee."""
-        p = np.maximum.accumulate([0.0] + [self.out[f"drop{h}"] for h in SOON])
-        self.sure += 0.4 * (float(p[-1]) - self.sure)
-        if self.sure < (0.4 if self.goal else 0.55) or self.goal and self.goal - self.old < 1:
-            self.goal = None
-            return
-        at = self.old + 2 * float(np.interp(p[-1] / 2, p, (0,) + SOON))
-        self.goal = at if self.goal is None else self.goal + 0.25 * (at - self.goal)
+    def aim(self, x):
+        """Wanneer komt de volgende grote wending (het refrein, de drop)? Het net geeft een kans per twee seconden. Die kansen schuiven met de tijd
+        mee en worden met elke nieuwe schatting bijgesteld. Staat er een moment vast, dan telt het gewoon af; het verdwijnt pas als de kans erop echt
+        weg is. Op 206 nummers die het net niet kende, kwam ongeveer de helft van wat hier aangekondigd werd ook echt, op 3 s na."""
+        y = np.concatenate([think({k[6:]: v for k, v in MOMENT.items() if k.startswith(g)}, q) for g, q in (("alles", np.concatenate([x, self.turns.feats(self.S, self.per)])), ("basis", x))])
+        p = np.exp(y - y.max(1, keepdims=True))
+        p = (p / p.sum(1, keepdims=True)).mean(0)
+        self.odds = HOLD * np.append(self.odds[1:], self.odds[-1]) + (1 - HOLD) * np.interp(SLOT, 2 * np.arange(PIECES) + 1.0, p[:PIECES]) / 4
+        near = np.convolve(self.odds, np.ones(9), "same")        # de kans dat het binnen twee seconden rond dat moment valt
+        k = int(near.argmax())
+        if self.goal is not None:
+            left = self.goal - self.old
+            self.sure = float(near[int(np.clip(left, 0, len(near) - 1))])
+            if left <= 0 or self.sure < DROP_IT and left > 4:
+                self.goal = None
+            elif abs(k - left) <= 8 and near[k] > 0.5 * SHOW_IT:
+                self.goal += 0.1 * (self.old + 2 * SLOT[k] - self.goal)
+        elif near[k] > SHOW_IT and SLOT[k] > 2:
+            self.goal, self.sure = self.old + 2 * SLOT[k], float(near[k])
 
     def sketch(self):
         """Wat er de komende 30 s te verwachten valt, voor de afspeelbalk: per twee seconden hoe luid het wordt (100 = het luidste tot nu toe) en hoe

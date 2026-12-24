@@ -85,6 +85,36 @@ class Vooruit(unittest.TestCase):
         self.assertGreater(len(fout), 20)
         self.assertLess(np.mean(fout), 0.8 * np.mean(stil))
 
+    def test_aangekondigd_moment_blijft_staan(self):
+        """Een verwachte drop telt af naar zijn eigen moment. Hij schuift niet telkens verder op, en in een nummer dat zich herhaalt, komt hij meestal ook echt."""
+        F = song([(24, 0.15), (24, 0.95)] * 5)
+        merken, nu = [], None
+        for t, lv in listen(F, 25):
+            a = lv.ahead
+            if a.goal is not None:
+                g = t + (a.goal - a.old) / 2
+                nu = [g, g, t] if nu is None else [nu[0], g, t]
+            elif nu:
+                merken.append(nu)
+                nu = None
+        self.assertTrue(merken)
+        self.assertLess(np.mean([abs(b - a) for a, b, _ in merken]), 3.0)
+        self.assertGreater(np.mean([g - t <= 1 for _, g, t in merken]), 0.7)
+        echt = np.arange(24, 240, 48)
+        self.assertGreaterEqual(sum(np.abs(echt - g).min() <= 3 for _, g, _ in merken), 2, merken)
+
+    def test_lange_set_onthoudt_de_juiste_wendingen(self):
+        """Na tien minuten vergeet de voorspeller het oudste stuk; de onthouden wendingen schuiven mee."""
+        a = ahead.Ahead()
+        r = np.random.default_rng(1)
+        for i in range(ahead.LONGEST + 400):
+            hard = (i // 60) % 2
+            a.add(np.full((25, 16), 0.15 + 0.7 * hard, np.float32) + r.random((25, 16)).astype(np.float32) * 0.02, hard, hard)
+            self.assertEqual(a.turns.n, a.n)
+        self.assertTrue(a.turns.at)
+        for t in a.turns.at:
+            self.assertGreater(a.mean(t + 2, t + 10)[0], a.mean(t - 10, t - 2)[0] + 0.3)
+
     def test_new_song_forgets(self):
         for _, lv in listen(self.F):
             pass
