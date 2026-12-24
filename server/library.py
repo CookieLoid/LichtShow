@@ -20,6 +20,7 @@ import hits
 import journey
 import moments
 import tease
+import tones
 import vibe
 
 EXT = (".mp3", ".flac", ".wav", ".m4a", ".ogg", ".opus", ".aac", ".wma", ".aif", ".aiff")
@@ -169,6 +170,7 @@ class Entry:
         self.gate = threading.RLock()
         self.top = self.drive = self.pace = self.wave = self.flow = self.trip = None
         self.energy, self.genres, self.like, self.riff = None, [], "", None
+        self.notes, self.tune = np.zeros((0, 4)), np.zeros(1)      # de noten van riff of melodie, en hoe duidelijk die zijn
         self.bloom, self.drums, self.drum_t, self.wall, self.mid = None, [], [], None, None
         self.fast = None        # tellen de lampen dubbel zo snel als het raster? (hardcore van 200 bpm)
         self.might = np.full(1, 0.7)    # hoe krachtig dit moment is binnen het nummer, 0..1 per 0,5 s
@@ -209,6 +211,8 @@ class Entry:
                 and genre.song(self.F, self.drive, "", done=self.traits)[0] >= A.HEAVY
         if self.riff is None:
             self.riff = genre.riff(self.F)
+            self.notes = tones.notes(self.F) if self.meta["source"] != "plan" else np.zeros((0, 4))
+            self.tune = tones.clear(self.notes, len(self.F))
         if self.lift is None:
             self.lift = genre.course(self.force)
             H = vibe.rows(self.F) if self.meta["source"] != "plan" else np.zeros((0, 5))      # een plan van Spotify heeft geen echte klank
@@ -328,7 +332,8 @@ class Entry:
         drum = (self.drum_t[j], pos - self.drum_t[j], self.drums[j][1]) if j >= 0 and pos - self.drum_t[j] < 1 else None
         wall = float(self.wall[min(max(int(pos * A.FPS), 0), len(self.wall) - 1)]) if len(self.wall) else 0.0
         kaal, gat = (float(q) for q in self.bare[:, min(max(int(pos * 10), 0), self.bare.shape[1] - 1)])
-        return dict(bare=kaal, gap=gat, good=good, power=float(self.might[min(max(int(pos * 2), 0), len(self.might) - 1)]), lean=float(self.lean[min(max(int(pos * 2), 0), len(self.lean) - 1)]), held=held, wall=wall, bloom=bloom, drum=drum, mid=mid, lift=lift, force=force, zest=self.nature[0], busy=self.nature[1], vim=self.nature[2], climb=climb, club=self.club, drive=drive, section=sec, beat=beat, phase=float(np.clip(ph, 0, 0.999)), bpm=bpm,
+        note, tune = tones.at(self.notes, self.tune, pos)
+        return dict(note=note, tune=tune, bare=kaal, gap=gat, good=good, power=float(self.might[min(max(int(pos * 2), 0), len(self.might) - 1)]), lean=float(self.lean[min(max(int(pos * 2), 0), len(self.lean) - 1)]), held=held, wall=wall, bloom=bloom, drum=drum, mid=mid, lift=lift, force=force, zest=self.nature[0], busy=self.nature[1], vim=self.nature[2], climb=climb, club=self.club, drive=drive, section=sec, beat=beat, phase=float(np.clip(ph, 0, 0.999)), bpm=bpm,
                     level=lv[int(np.clip(pos * 10, 0, len(lv) - 1))] if lv else 0.5,
                     since_kick=pos - a["kicks"][k] if k >= 0 else 9.0, since_drop=since, to_drop=to, tension=tension, **{"arc": float(np.interp(pos * 10, np.arange(len(arc)), arc)), "song": self.meta["id"], **story}, dark=any(s <= pos < e for s, e in stops),
                     progress=prog, run=run, flash=flash, pace=pace, hit=hit, boom=boom, riff=float(self.riff[min(max(int(pos * 10), 0), len(self.riff) - 1)]), high=float(np.clip(hi, 0, 1)), pattern=self.pattern,

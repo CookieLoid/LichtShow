@@ -84,6 +84,8 @@ class Cue:
     bloom: float = 0.0          # een stem of melodie zwelt nu op, 0..1
     drum: tuple | None = None   # laatste slag van een korte drumsolo: (welke, leeftijd, gewicht)
     riff: float = 0.0           # kort, afgebeten loopje: in rustigere genres mag dat er even uitspringen
+    note: tuple | None = None   # laatste noot van riff of melodie: (welke, leeftijd, gewicht, toon 0..11, hoogte 0..1)
+    tune: float = 0.0           # hoe duidelijk er noten te volgen zijn, 0..1
     song: str = ""              # welk nummer: het verhaal van de lampen begint per nummer opnieuw
     part: str = ""              # intro, calm, build, drop, groove, outro
     look: int | None = None     # delen met hetzelfde nummer klinken hetzelfde en krijgen dezelfde aanblik
@@ -271,6 +273,8 @@ class Show:
         self.duo = None                                                       # met twee lampen: wie er even wacht
         self.mv_t, self.mv_a, self.mv_c, self.mv_of, self.mv_n = np.full(n, -99.0), np.zeros(n), np.zeros((n, 3)), of(n), []
         self.mv_h, self.mv_w, self.mv_s, self.mv_k = np.zeros(n), np.full(n, -99.0), np.full(n, -99.0), None        # wie er straks op de tel een puls krijgt; dit zijn de pulsen op de beweging van de spots
+        self.tn_t, self.tn_a, self.tn_c, self.tn_d = np.full(n, -99.0), np.zeros(n), np.zeros((n, 3)), np.ones(n)        # de noten van een riff
+        self.tn_id, self.tn_k, self.tn_map, self.tn_part, self.tn_last, self.tn_s, self.tn_p = None, 0.0, {}, None, [], -99.0, 0.0
         self.le = 0.0                                                          # waar het naartoe gaat, traag gevolgd
         self.st_part, self.st_dir, self.st_wide, self.st_v, self.st_w = None, 1, 0.8, 1.0, 0.8
         self.n = n
@@ -422,6 +426,8 @@ class Show:
                 if self.g > 0.5 and sec != "drop":
                     glow = brightest(glow, self.accent(cue, n, pal))
                 glow = self.stream(cue, n, glow)
+                if not gentle:
+                    glow = self.follow(cue, n, pal, glow, quiet)
                 if gentle:
                     glow = self.sway(cue, n, pal, glow)
                 if gentle:
@@ -882,6 +888,42 @@ class Show:
         light = np.maximum(bed.max(1, keepdims=True), k) * (1 - 0.42 * s["contrast"] ** 0.5 * (1 - self.pw))      # stille stukken zacht, luide voluit
         mix = bed * (1 - k) + self.sw_c * k
         return mix / np.maximum(mix.max(1, keepdims=True), 1e-6) * light
+
+    def follow(self, cue, n, pal, glow, quiet):
+        """Dansmuziek zonder beat: de lampen spelen de riff of melodie mee. Elke noot krijgt haar eigen lamp, gekozen op toon en plaats in de maat:
+        komt de riff terug, dan komt het patroon terug. De gloed eronder wijkt, zodat je de noten ook echt ziet. Een noot zwelt vlug aan en
+        dooft zacht uit: levendig, maar geen strobe."""
+        t, r = cue.t, self.rng
+        dt = float(np.clip(t - self.tn_p, 0, 0.1))
+        self.tn_p = t
+        goal = cue.tune * float(np.clip((cue.heat - GENTLE) / 0.15, 0, 1)) if quiet and not cue.dark and cue.gap < 0.5 else 0.0
+        self.tn_k += float(np.clip(goal * (1 - 0.35 * self.st_k) - self.tn_k, -dt / 0.4, dt / 1.2))
+        if self.tn_k <= 0.02:
+            return glow
+        part = cue.beat // 64
+        if part != self.tn_part:                   # na zestien maten een nieuwe verdeling, zodat het niet eindeloos hetzelfde blijft
+            self.tn_part, self.tn_map = part, {}
+        q, beat = cue.note, 60 / max(cue.bpm, 40)
+        hard = min(1.0, self.pw / 0.55)                  # een stil stuk zwelt zacht en volgt enkel de noten die eruit springen, een riff op volle kracht slaat aan
+        if q and q[0] != self.tn_id and q[1] < 0.25 and self.tn_k > 0.15 and t - self.tn_s > 0.16 + 0.3 * (1 - hard) * (1.4 - q[2]):
+            self.tn_id = q[0]
+            place = (int(q[3]), round((cue.beat % 8 + cue.phase - q[1] / beat) * 2) % 16)
+            free = [i for i in range(n) if i not in self.tn_last] or list(range(n))
+            i = self.tn_map.get(place)
+            if i is None or i not in free and n > 2:
+                used = list(self.tn_map.values())
+                i = min(free, key=lambda j: used.count(j) + 0.5 * r.random())
+                self.tn_map[place] = i
+            gap = min(1.2, t - self.tn_s) if self.tn_s > 0 else 0.5
+            lamps = [i] + r.sample([j for j in free if j != i], min(max(0, len(free) - 1), many(n, 1 + (q[2] > 0.85 and n > 4 and gap > 0.3)) - 1))
+            c = pal[int(q[3]) % len(pal)]
+            for j in lamps:
+                self.tn_t[j], self.tn_a[j], self.tn_c[j], self.tn_d[j] = t, 0.62 + 0.38 * q[2], c, float(np.clip(1.5 * gap, 0.4, 1.3))
+                self.tn_last = (self.tn_last + [j])[-max(1, n // 2):] if n > 1 else []
+            self.tn_s = t
+        x, up = t - self.tn_t, 0.07 + 0.13 * (1 - hard) + 0.05 * (1 - cue.heat)
+        env = np.where(x < up, np.clip(x / up, 0, 1), np.clip(1 - (x - up - 0.05) / self.tn_d, 0, 1) ** 1.6) * self.tn_a
+        return brightest(glow * (1 - (0.58 + 0.12 * hard) * self.tn_k * min(1.0, self.s["contrast"])), self.tn_c * (env * (0.62 + 0.38 * hard) * min(1.0, 2 * self.tn_k))[:, None])
 
     def glow_now(self, t):
         x = t - self.gt

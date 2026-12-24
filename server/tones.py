@@ -63,4 +63,44 @@ def clear(N, n, hop=5):
     k = np.hanning(43)[1:-1]
     k /= k.sum()
     sum1 = np.convolve(np.pad(c, 20), k, "valid")[:m] * 10                      # gewogen noten per seconde
-    return np.clip((sum1 - 0.35) / 0.6, 0, 1)
+    return np.clip((sum1 - 0.4) / 0.7, 0, 1)
+
+
+def at(N, C, pos, hop=5):
+    """((welke, leeftijd, gewicht, toon, hoogte) of None, duidelijkheid) op seconde `pos`, uit de noten van een heel nummer."""
+    i = int(np.searchsorted(N[:, 0], pos * FPS, "right")) - 1 if len(N) else -1
+    c = float(C[min(max(int(pos * FPS / hop), 0), len(C) - 1)]) if len(C) else 0.0
+    if i < 0 or pos - N[i, 0] / FPS > 1.5:
+        return None, c
+    return (i, pos - N[i, 0] / FPS, *(float(q) for q in N[i, 1:3]), float(N[i, 3])), c
+
+
+class Ear:
+    """Hetzelfde terwijl de muziek speelt: elke noot is drie rijen na haar begin bekend."""
+
+    def __init__(self):
+        self.n, self.top, self.last, self.got = 0, None, None, []
+
+    def frame(self, F, count):
+        """Roep dit op voor elke nieuwe rij; `count` is het nummer van de laatste rij van F."""
+        if len(F) < 2 * FPS:
+            return
+        self.n += 1
+        if self.top is None or self.n % 50 == 0:
+            self.top = np.percentile(F[-20 * FPS::3, 1:4], 95, axis=0) + 0.05
+        s = onset(F[-70:], self.top)
+        x = s[-4:] - np.median(s[6:])
+        if not (x[1] > x[0] and x[1] >= x[2] and x[1] > 0.16):
+            return
+        at, v = count - 4, float(min(1.0, x[1] / 0.6))              # de top viel twee rijen geleden, de noot begon twee rijen eerder
+        if self.last and at - self.last[0] < GAP * FPS:
+            return
+        self.last = (at, v, *key(F, len(F) - 5))
+        self.got = [q for q in self.got if at - q[0] < 4 * FPS] + [(at, v)]
+
+    def at(self, count):
+        """Zoals at() hierboven, voor de noot van nu."""
+        c = float(np.clip((sum(v for i, v in self.got if count - i < 4 * FPS) / 4 - 0.4) / 0.7, 0, 1))
+        if not self.last or count - self.last[0] > 1.5 * FPS:
+            return None, c
+        return (self.last[0], (count - self.last[0]) / FPS, self.last[1], float(self.last[2]), self.last[3]), c

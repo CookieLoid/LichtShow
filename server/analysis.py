@@ -9,6 +9,7 @@ import ahead
 import brain
 import tease
 import klap
+import tones
 
 SR, HOP, WIN, FPS = 22050, 441, 1024, 50
 # 24 smalle banden, samengevat in vier groepen: bas, laag-midden, midden, hoog
@@ -961,6 +962,7 @@ class Live:
         self.style, self.drive, self.soft_t = 0.0, 0.0, 0.0  # stijl van het nummer (traag) en hoe hard het nu gaat (snel)
         self.floor = 0.0        # kiest de gebruiker 'Club', dan worden drops altijd gezocht
         self.ear = Ear()        # snelle slagen en roffels
+        self.tones = tones.Ear()        # de noten van riff of melodie
         self.ahead = ahead.Ahead()  # en waar het nummer de komende halve minuut naartoe gaat
         self.brain = brain.Brain()  # wat er waarschijnlijk komt, geleerd uit hele nummers
         self.raw, self.raw_n, self.on, self.off_n = 0.0, 0, False, 0  # hoe hard volgens de vaste regel, en het oordeel van regel en brein samen
@@ -1049,6 +1051,7 @@ class Live:
             self.last_kick = t
             self.kicks = [q for q in self.kicks if t - q < 4] + [t]
         up = self.tension if self.section in ("break", "build") else 0
+        self.tones.frame(F[:k + 1], idx)
         self.ear.frame(F[:k + 1], t, self.period, 0.35 + 0.65 * up if self.section == "build" else 0.4 if up > 0.2 else 0)
         if k > 60 and F[k - 2, 5] + F[k - 2, 6] >= F[k - 5:k + 1, 5:7].sum(1).max() and (self.boom is None or t - self.boom[0] > 1.5 * self.period / FPS):
             w = heavy(F[:k + 1], k - 2, self.low, self.hit, 3)
