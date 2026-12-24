@@ -19,6 +19,7 @@ import features
 import rhythm
 import structure
 import band
+import bounce
 import genre
 import hits
 import journey
@@ -391,6 +392,7 @@ class Entry:
         kaal, gat = (float(q) for q in self.bare[:, min(max(int(pos * 10), 0), self.bare.shape[1] - 1)])
         note, tune = tones.at(self.notes, self.tune, pos)
         return dict(step=step if held is None and sec == "build" else 0, note=note, tune=tune,
+                wub=bounce.wub(F, int(pos * features.FPS)) if sec in ("drop", "groove") else 0.0,
                 toll=float(self.toll[min(max(int(pos * 10), 0), len(self.toll) - 1)]),
                 air=float(self.air[min(max(int(pos * 2), 0), len(self.air) - 1)]), bare=kaal, gap=gat, good=good,
                 power=float(self.might[min(max(int(pos * 2), 0), len(self.might) - 1)]),

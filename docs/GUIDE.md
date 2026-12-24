@@ -210,10 +210,13 @@ A song inside a DJ set that is also in your music folder is recognised by its so
 - **Drops** start with one or two bright lights, then white strobes on the beat for a few seconds, then colour.
 - **Never everything at once:** a flash uses about a third of the lights, and never more than half.
 
+- **Dubstep bounces:** there the light does not flash on the beat but hangs on a spring. Every stroke of the growling bass throws it across the room, it shoots past, bounces back and swings out, while the brightness follows the growl itself.
+- **Before the build-up:** when a calm part of a dance track grows fuller, one colour per beat starts to travel through your lights. A truly quiet part stays quiet.
+
 **On the stage**
 
 - **Moving spots** turn with the speed and the braking of a real moving head. Every part of a song gets its own figures, which change on whole phrases. On High your real lights follow along, also when the picture doesn't show the spots: when one whips past or turns on the beat, its light takes the flash.
-- **Lasers (High only)** have a layer of their own in the algorithm, which weighs for every part of a song whether it asks for them. Build-ups, breakdowns and grooves get them most easily, a drop only when the song really calls for it, and the longer they have been on, the more reason it takes. The beams go over the heads of the crowd, never into them. While the lasers lead, the same movement rolls through your room. When the music holds its breath before a drop, every light and laser goes out.
+- **Lasers** join in at High, and also at Default if you switch that on under Look. They have a layer of their own in the algorithm, which weighs for every part of a song whether it asks for them. Build-ups, breakdowns and grooves get them most easily, a drop only when the song really calls for it, and the longer they have been on, the more reason it takes. The beams go over the heads of the crowd, never into them. While the lasers lead, the same movement rolls through your room. When the music holds its breath before a drop, every light and laser goes out.
 - **Pictures from the lyrics:** when a song sings of rain, a train or a lion, the LED wall shows it for a moment. It knows 47 pictures. This uses a word list in five languages on your own server, not an AI service. The title always counts. Turn on *Pictures from the lyrics* to look up the lyrics at [LRCLIB](https://lrclib.net) too: only song, artist and length are sent, and only the moments and the names of the pictures are kept, never the lyrics themselves.
 
 When an update changes how songs are analysed, the app goes over all stored songs again by itself.

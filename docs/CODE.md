@@ -37,6 +37,7 @@ sound (PC program or phone) ──> features.py   21 numbers, 50 times a second
 | when something counts as calm, build-up or drop in a known song | `server/structure.py` |
 | the same for a song nobody knows yet | `server/hearing.py`, `server/klap.py` (is this really the drop?) |
 | the forecast on the play bar | `server/ahead.py`, `server/turns.py` |
+| how dubstep bounces | `server/bounce.py` |
 | when lasers join in, and which figure they draw | `server/laserist.py` (when), `server/laser.py` (figures) |
 | how the spots on the stage move | `server/motion.py` |
 | who plays on the stage | `server/band.py` (who), `server/static/act.js` and `orchestra.js` (drawing) |

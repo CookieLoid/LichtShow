@@ -90,6 +90,8 @@ class Cue:
     # last note of riff or melody: (which, age, weight, pitch 0..11, height 0..1)
     note: tuple | None = None
     tune: float = 0.0  # how clearly there are notes to follow, 0..1
+    bounce: float = 0.0  # how much this music bounces, as dubstep does, 0..1 (see bounce.py)
+    wub: float = 0.0  # how open the growling bass is right now, 0..1
     song: str = ""  # which song: the story of the lamps starts again for each song
     part: str = ""              # intro, calm, build, drop, groove, outro
     look: int | None = None  # parts with the same number sound the same and get the same look

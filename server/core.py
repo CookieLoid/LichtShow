@@ -12,6 +12,7 @@ import aiohttp
 import numpy as np
 
 import band
+import bounce
 import config
 import features
 import genre
@@ -134,6 +135,7 @@ class Core(Following, Page):
         self.beat_key, self.beat_s, self.beat_at = None, 0.0, None  # how long what is playing now already had a beat
         self.media, self.agent_ws = Media(), None  # video or other player on the PC
         self.heard = -99.0  # when there was last sound
+        self.bounce = 0.0
         self.felt = None  # the latest verdict on genre and energy
 
     def save(self):
@@ -303,6 +305,14 @@ class Core(Following, Page):
             self.felt = genre.tagged(energy, tags)
         return self.felt
 
+    def bouncing(self, names, now):
+        """How much this music bounces; a new verdict slides in within half a second."""
+        e, src = self.sounding(), self.source(now)
+        ear = self.ears[src] if src else None
+        want = bounce.bouncy(names, e.like if e else ear.what if ear and ear.sure > 0.5 else None)
+        self.bounce += clamp(want - self.bounce, -0.04, 0.04)
+        return self.bounce
+
     def picture(self, now):
         """The picture the LED screen may show now, because the song sings about it; usually ""."""
         if self.media.shown(now, self.sp.playing):
@@ -349,7 +359,8 @@ class Core(Following, Page):
             self.gone_key, self.gone = key, moments.gone(lv.F, len(lv.F), key[2]) if len(lv.F) else (0.0, 0.0)
         kaal, gat = self.gone
         note, tune = lv.tones.at((t - lv.time_of(0)) * features.FPS)
-        return Cue(t=now, step=lv.step, note=note, tune=tune, air=mo.air, toll=mo.toll, bare=kaal, gap=gat,
+        wub = bounce.wub(lv.F, len(lv.F) - 1) if len(lv.F) else 0.0
+        return Cue(t=now, step=lv.step, wub=wub, note=note, tune=tune, air=mo.air, toll=mo.toll, bare=kaal, gap=gat,
                 lean=lv.ahead.lean(), power=lv.ahead.power(),
                 good=lv.ahead.feel.good if lv.section == "build" or climb and climb.run else 0.5,
                 omen=lv.ahead.omen(), mid=lv.mid, swell=lv.swell(t), wall=mo.wall, bloom=mo.voice, drum=drum,
@@ -430,6 +441,7 @@ class Core(Following, Page):
                 self.cue.heat = self.heat
                 self.cue.zest = genre.groovy(names, self.cue.zest)
                 self.cue.edge = genre.edge(names)
+                self.cue.bounce = self.bouncing(names, now)
                 bad = [k for k, v in vars(self.cue).items() if isinstance(v, float) and not np.isfinite(v)]
                 if bad:
                     raise ValueError("not a number: " + ", ".join(bad))

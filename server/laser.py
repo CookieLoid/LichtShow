@@ -1,4 +1,5 @@
-"""Lasers: the direction of two rows of lasers, on the edge of the stage and on the truss. Only in High mode.
+"""Lasers: the direction of two rows of lasers, on the edge of the stage and on the truss.
+At High, or at Default on request.
 
 Copied from real shows, measured frame by frame:
 - in the build-up the lasers lead: dense fans from the floor that hold their pose and shift slowly, while on the notes

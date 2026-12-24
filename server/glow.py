@@ -322,6 +322,40 @@ class Glow:
         return brightest(glow * (1 - (0.58 + 0.12 * hard) * self.note_level * min(1.0, self.s["contrast"])),
                 self.note_colour * (env * (0.62 + 0.38 * hard) * min(1.0, 2 * self.note_level))[:, None])
 
+    def rouse(self, cue, n, pal, glow):
+        """Dance music without a full beat can still wake up: the intro grows fuller, or a riff starts to push well
+        before the build-up. Then one colour per beat travels through the lamps over a lower glow. It swells and
+        fades, so it is never a strobe, and a truly quiet part keeps its calm glow."""
+        t, r = cue.t, self.rng
+        dt = clamp(t - self.rouse_t, 0, 0.1)
+        self.rouse_t = t
+        waiting = cue.section == "break" or cue.section == "build" and not cue.flash
+        goal = 0.0
+        if waiting and not cue.dark and cue.gap < 0.5:
+            goal = (clamp((cue.pace - 0.5) / 0.35, 0, 1) * clamp((cue.power - 0.17) / 0.14, 0, 1)
+                    * clamp((cue.heat - GENTLE) / 0.15, 0, 1))
+        # it takes a moment before a part counts as awake: a single fill is not enough
+        self.rouse_level += clamp(goal - self.rouse_level, -dt / 2.5, dt / 2.5)
+        level = self.rouse_level * min(1.0, self.s["beat"])
+        if level <= 0.02:
+            return glow
+        if cue.beat != self.rouse_beat:
+            self.rouse_beat = cue.beat
+            free = [i for i in range(n) if i not in self.rouse_last] or list(range(n))
+            # lamps that are coming up anyway take the beat, so the room never jumps on as a whole; the first beat of
+            # the bar is a little wider
+            rise = glow.max(1) - self.rouse_was
+            lamps = sorted(free, key=lambda i: -rise[i] + 0.02 * r.random())[
+                    :min(len(free), many(n, 1 + (n > 3 and cue.beat % 4 == 0)))]
+            for i in lamps:  # a new colour, on the way up
+                self.rouse_at[i], self.rouse_colour[i] = t, pal[(cue.beat // 4 + i) % len(pal)]
+            self.rouse_last = (self.rouse_last + lamps)[-max(1, n // 2):] if n > 1 else []
+        self.rouse_was += min(1.0, dt / 0.2) * (glow.max(1) - self.rouse_was)
+        x, fall = t - self.rouse_at, 1.5 * 60 / max(cue.bpm, 60)
+        env = np.where(x < 0.1, np.clip(x / 0.1, 0, 1), np.clip(1 - (x - 0.1) / fall, 0, 1) ** 1.5)
+        return brightest(glow * (1 - 0.6 * level * min(1.0, self.s["contrast"])),
+                self.rouse_colour * (env * level * (0.7 + 0.3 * min(1.0, 1.6 * cue.power)))[:, None])
+
     def glow_now(self, t):
         x = t - self.glow_at
         k = np.clip(x / self.glow_rise, 0, 1)

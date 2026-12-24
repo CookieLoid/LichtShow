@@ -197,7 +197,10 @@ export function build(box) {
         el("label.between", {}, el("b", {}, "Lasers"),
         el("input.switch", {type: "checkbox", id: "lasers", onchange: e => set({lasers: e.target.checked})})),
       el("p.mut", {},
-          "Only at High, and only when the song asks for it: mostly in build-ups, breakdowns and grooves. The lasers follow the beat and the melody, and your lights move along with them."))),
+          "Only when the song asks for it: mostly in build-ups, breakdowns and grooves. The lasers follow the beat and the melody, and your lights move along with them."),
+      el("label.between", {}, el("span", {}, "Also at Default"),
+        el("input.switch", {type: "checkbox", id: "laserslow", onchange: e => set({lasers_default: e.target.checked})})),
+      el("p.mut", {}, "Otherwise you only see them at High."))),
     el("h2", {}, "Stage"), locked(pick.picker(leave)), staging(),
     el("h2", {}, "Colours"), el("div", {id: "pals", role: "group", "aria-label": "Colours"}),
         el("div", {id: "customitem", className: "row"}),
@@ -326,7 +329,11 @@ export function state(st) {
     paint(i);
   });
   if (fresh("strobe")) $("#strobe").checked = s.strobe;
-  if (fresh("lasers")) $("#lasers").checked = s.lasers !== false;
+  if (fresh("lasers")) {
+    $("#lasers").checked = s.lasers !== false;
+    $("#laserslow").disabled = s.lasers === false;
+  }
+  if (fresh("lasers_default")) $("#laserslow").checked = !!s.lasers_default;
   if (fresh("lighting")) lit(s.lighting);
   if (fresh("size") && !s.focus)
     $$("[data-seg=size] button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === s.size));

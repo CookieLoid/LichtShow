@@ -12,6 +12,7 @@ from dataclasses import replace
 
 import numpy as np
 
+from bounce import Bounce
 from builds import Builds
 from festival import Festival
 from fixtures import Fixtures
@@ -24,7 +25,7 @@ from motion import Motion, of
 from tuning import CALM_LAG, GENTLE, MODES, TUNE, allowed
 
 
-class Show(Glow, Flashes, Builds):
+class Show(Glow, Flashes, Builds, Bounce):
 
     def __init__(self, seed=None, rig=True):
         self.rng = random.Random(seed)
@@ -95,6 +96,10 @@ class Show(Glow, Flashes, Builds):
         self.note_fall = np.ones(n)
         self.note_id = None
         self.note_level = 0.0
+        self.bounce_reset(n)
+        self.rouse_at, self.rouse_colour = np.full(n, -99.0), np.ones((n, 3))
+        self.rouse_was = np.zeros(n)  # the glow just before, to see which lamps are coming up
+        self.rouse_t, self.rouse_level, self.rouse_beat, self.rouse_last = 0.0, 0.0, None, []
         self.note_lamp = {}
         self.note_part = None
         self.note_lamps = []
@@ -311,6 +316,7 @@ class Show(Glow, Flashes, Builds):
                     glow, pal, self.order = wash, pal[:2], [int(i) for i in np.argsort(self.fest.mid, kind="stable")]
                 else:
                     glow = self.stream(cue, n, brightest(self.calm(cue, n, 1.0), self.accent(cue, n, pal)))
+                    glow = self.rouse(cue, n, pal, glow)
                 out, black = self.build(cue, n, pal, s, glow, max_hz, strikes)
             else:
                 club = strobe  # style Ambient never flashes, not even at a drop
@@ -334,7 +340,7 @@ class Show(Glow, Flashes, Builds):
                 if not fest:
                     glow = self.stream(cue, n, glow)
                     glow = (self.drift(cue, n, pal, self.sway(cue, n, pal, glow)) if gentle
-                            else self.follow(cue, n, pal, glow, quiet))
+                            else self.rouse(cue, n, pal, self.follow(cue, n, pal, glow, quiet)))
                 if gentle:
                     extra = self.moments(cue, n, pal)
                     # during a drum solo the glow gives way to the hits
@@ -346,7 +352,11 @@ class Show(Glow, Flashes, Builds):
                         self.falling(cue, n)), strobe and (self.glow_share < 0.5 or white > 0 or fest and not gentle)
             if cue.boom and strobe and (quiet or sec == "groove" and cue.drive < 0.5) and not cue.dark:
                 out = self.boom(cue, n, pal, np.clip(out, 0, 1))
-            if wild > 0.5 and strobe and s.get("lasers", True) and cue.held is None:
+            if strobe and not hold and not fest and (cue.bounce or self.bounce_level):
+                out = self.rebound(cue, n, pal, out, max_hz, white if sec == "drop" else 0.0)
+                black = black or self.bounce_level > 0.5
+            if (strobe and s.get("lasers", True) and cue.held is None
+                    and (wild > 0.5 or s.get("lasers_default") and s["intensity"] > 0.85)):
                 self.beam = self.laser.step(cue, pal, self.first)
                 lead = self.laser.lead if not gentle else 0.0
                 if lead > 0.02:  # the lasers lead: the same picture rolls through the room, and the rest gives way
@@ -536,6 +546,8 @@ class Show(Glow, Flashes, Builds):
             if cue.gap > 0.6 and cue.progress > 0.5 and not gentle:
                 return "Holding its breath"
             return "Building up, faster and faster" if cue.flash else "Something is building up"
+        if self.bounce_level > 0.6:
+            return "Bouncing with the bass"
         if sec == "drop":
             return ("Drop! White flashes on the beat" if self.white(cue, s) and s["white"] > 0.05
                     else "Drop! Colours at full speed")
@@ -543,7 +555,7 @@ class Show(Glow, Flashes, Builds):
             if self.stream_level > 0.4 or cue.run:
                 return ("Colours rolling towards the drop" if cue.to_drop is not None
                         else "Colours rolling, the tension rises")
-            return "Quiet part, soft glow"
+            return "Waking up, a colour on every beat" if self.rouse_level > 0.5 else "Quiet part, soft glow"
         if cue.t - self.hit_at < 0.6:
             return "Following every fast hit"
         return ("Following the voice" if self.vocal[1]

@@ -256,5 +256,5 @@ export function drawWave(g, w, h, W, d, t, F) {
   return px;
 }
 
-// lasers only join the show at High
-export const armed = s => s.lasers !== false && s.strobe && s.intensity > 1.15;
+// lasers join the show at High, and at Default only if you ask for it
+export const armed = s => s.lasers !== false && s.strobe && s.intensity > (s.lasers_default ? .85 : 1.15);

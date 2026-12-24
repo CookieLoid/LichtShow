@@ -18,7 +18,8 @@ BUILD = hashlib.sha256(
         b"".join(open(os.path.join(HERE, "static", f), "rb").read()
         for f in sorted(os.listdir(os.path.join(HERE, "static"))))).hexdigest()[:12]
 # What the show looks like; a saved mood consists of this too. The sliders from TUNE are explained in show.py.
-LOOK = dict(TUNE, energy=0.7, size="auto", strobe=True, lasers=True, strobe_level=0.6, bright=[0.05, 1.0],
+LOOK = dict(TUNE, energy=0.7, size="auto", strobe=True, lasers=True, lasers_default=False, strobe_level=0.6,
+        bright=[0.05, 1.0],
         palette="art",
             custom=["#ff0040", "#00c8ff", "#7a00ff"], saturation=1.0, lighting="own")
 # What is on the stage on the page. This changes nothing on the real lamps, so it is not part of a mood. set: which
@@ -92,7 +93,7 @@ def clean(d):
         elif k in opt and v in opt[k]:
             out[k] = v
         elif (k in ("strobe", "running", "panic", "remember", "lookup", "spotify_data", "advanced", "autostart",
-                "debug", "lasers", "lyrics", "focus")
+                "debug", "lasers", "lasers_default", "lyrics", "focus")
                 and isinstance(v, bool)):
             out[k] = v
         elif k == "stage" and isinstance(v, dict):
