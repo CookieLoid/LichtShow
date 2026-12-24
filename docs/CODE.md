@@ -74,4 +74,5 @@ Write a method `f_yourname(self, cue, at)` in `server/laser.py`, next to the oth
 $env:SIMULATE = 1; $env:PLAIN_HTTP = 1; $env:DATA_DIR = "$PWD\try"; python server/app.py
 ```
 
-Then run the tests: `python -m unittest` in the `tests` folder.
+Then run the tests: `python -m unittest` in the `tests` folder. They need the packages from `server/requirements.txt` (on Windows
+`server/requirements-windows.txt`) and `openssl`.

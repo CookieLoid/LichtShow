@@ -96,6 +96,14 @@ class Pen {
     return this;
   }
 
+  // a surface that softly takes on the colour of your lamps, without shining itself
+  tinge(d, k = .4) {
+    if (!this.mask) return this;
+    this.g.fillStyle = `rgba(255,255,255,${k})`;
+    this.g.fill(new Path2D(d));
+    return this;
+  }
+
   // a surface that shines by itself: with a colour of its own it always glows a little, otherwise it waits for your lamps
   glass(d, k = 1) {
     const {g, tint, u} = this, p = new Path2D(d), blur = u * this.k;
@@ -1033,6 +1041,8 @@ export const KINDS = {
       const f = q => flow(w, h, q.map((v, i) => i % 2 ? v : v * s), true);
       p.fill(f([2, 0, 16, -40, 44, -48, 48, -20, 26, 2]), 1, .55);
       p.fill(f([2, 2, 26, 4, 38, 20, 28, 44, 10, 30]), .85, .45);
+      p.tinge(f([2, 0, 16, -40, 44, -48, 48, -20, 26, 2]), .5);
+      p.tinge(f([2, 2, 26, 4, 38, 20, 28, 44, 10, 30]), .32);
       p.line(M(s * w * .04, 0) + L(s * w * .4, -h * .38) + M(s * w * .04, h * .02) + L(s * w * .27, h * .34)
           + M(s * w * .04, 0) + L(s * w * .4, -h * .2),
           .2, .22);

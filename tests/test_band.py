@@ -145,7 +145,7 @@ class Orkest(unittest.TestCase):
 
     def test_het_publiek_zit_stil(self):
         with open(os.path.join(HERE, "..", "server", "static", "scene.js"), encoding="utf8") as f:
-            zaal = f.read().split("  crowd(g, w, h, s) {")[1]
+            zaal = f.read().split("  crowd(g, w, h, s, hall = false) {")[1]
         for naam in ("const amp =", "const hands ="):
             self.assertIn("* room", zaal.split(naam)[1].split(";")[0])
         self.assertIn("1 - seat", zaal.split("room =")[1].split(";")[0])

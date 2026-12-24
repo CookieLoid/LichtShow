@@ -537,7 +537,8 @@ class Show(Glow, Flashes, Builds):
                 return "Holding its breath"
             return "Building up, faster and faster" if cue.flash else "Something is building up"
         if sec == "drop":
-            return "Drop! White flashes on the beat" if self.white(cue, s) else "Drop! Colours at full speed"
+            return ("Drop! White flashes on the beat" if self.white(cue, s) and s["white"] > 0.05
+                    else "Drop! Colours at full speed")
         if sec == "break":
             if self.stream_level > 0.4 or cue.run:
                 return ("Colours rolling towards the drop" if cue.to_drop is not None

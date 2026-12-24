@@ -43,17 +43,16 @@ class Builds:
         return self.after[1] * (1 - (cue.t - self.after[0]) * cue.bpm / 240) ** 2
 
     def white(self, cue, s):
-        """How far the white window at the drop has progressed (0..1], or 0 when no more white belongs. Lasts about
-        four seconds."""
+        """How far the strobe window at the drop has progressed (0..1], or 0 outside it. Lasts about four seconds.
+        The setting `white` only decides the colour of these strobes: with white off, a drop is still a drop."""
         # a drop that does not stay hard was not one
-        if s["white"] < 0.05 or not cue.big or cue.heat < 0.7 or cue.drive < 0.3 and cue.since_drop > 0.6:
+        if not cue.big or cue.heat < 0.7 or cue.drive < 0.3 and cue.since_drop > 0.6:
             return 0.0
         # three beats without kick: the drop is over, so the white is too
         if cue.since_drop > 0.6 and cue.since_kick * cue.bpm > 180:
             return 0.0
-        beats = max(4 if s["white"] * s["drops"] < 0.6 else 8,
-                round((2.2 + 2.3 * s["energy"]) * min(1.0, 0.3 + 0.7 * s["white"]) * s["drops"] * cue.bpm / 60 / 4)
-                * 4)
+        beats = max(4 if s["drops"] < 0.6 else 8,
+                round((2.2 + 2.3 * s["energy"]) * s["drops"] * cue.bpm / 60 / 4) * 4)
         x = cue.since_drop * cue.bpm / 60 / beats
         return max(0.02, x) if x < 1 else 0.0
 

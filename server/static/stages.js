@@ -158,6 +158,7 @@ export const STAGES = {
       {"type": "tube", "x": 0.851, "y": 0.3836, "w": 0.0075, "h": 0.4328, "pair": true, "lamp": true},
       {"type": "tube", "x": 0.905, "y": 0.35, "w": 0.0075, "h": 0.5, "pair": true, "lamp": true},
       {"type": "ring", "x": 0.5, "y": 0.23, "w": 0.158, "h": 0.28, "count": 2},
+      {"type": "truss", "x": 0.5, "y": 0.035, "w": 1, "h": 0.021},
       {"type": "spot", "x": 0.5, "y": 0.045, "w": 0.036, "h": 0.064},
       {"type": "spot", "x": 0.3875, "y": 0.8, "w": 0.04, "h": 0.07, "turn": 176, "pair": true},
       {"type": "spot", "x": 0.215, "y": 0.8, "w": 0.04, "h": 0.07, "turn": 170, "pair": true},

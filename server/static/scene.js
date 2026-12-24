@@ -794,11 +794,12 @@ export class Scene {
   }
 
   // --- the crowd ---------------------------------------------------------------
-  crowd(g, w, h, s) {
+  // hall: they sit in the red plush seats of a concert hall. They listen: heads nod along, and a big moment gets applause.
+  crowd(g, w, h, s, hall = false) {
     const who = this.cast && this.view.performers ? this.cast.kind : "", dt = lim(this.t - (this.satT || 0), 0, 1),
-        seat = this.seat = this.satT ? this.seat + (+(who === "orchestra") - this.seat) * (1 - Math.exp(-dt / .6))
-        : +(who === "orchestra"),
-        room = who === "solo" ? .45 : 1 - seat;
+        sits = +(hall || who === "orchestra"),
+        seat = this.seat = this.satT ? this.seat + (sits - this.seat) * (1 - Math.exp(-dt / .6)) : sits,
+        room = who === "solo" && !hall ? .45 : 1 - seat;
     this.satT = this.t;      // for an orchestra they sit and listen; one voice and a piano get a quiet hall
     const t = this.sway, e = this.heat, part = this.part, still = this.still || part === SILENT,
         light = lim(this.light * 1.3), calm = part === CALM || e < .35 && part !== DROP;
@@ -809,6 +810,10 @@ export class Scene {
         : this.move
         * (part === DROP ? .3 + .45 * e : part === BUILD ? .1 + .6 * this.q * e : part === GROOVE ? .28 * e : .03)
         * room;
+    if (this.heard === DROP && part !== DROP) this.praise = this.t;
+    this.heard = part;
+    const claps = hall && !still ? .5 * lim((3.5 - (this.t - (this.praise ?? -9))) / 1.5) * this.move : 0,
+        nod = hall && !still ? (.1 + .2 * e) * this.move : 0;
     // stage light in the haze behind them
     const air = g.createLinearGradient(0, h - 74 * s, 0, h), c0 = this.col[0].map((v, k) => (v + this.col[1][k]) / 2);
     air.addColorStop(0, rgba(c0, 0));
@@ -819,7 +824,8 @@ export class Scene {
     [[6.4, 36, "#10131e", .75], [8.2, 21, "#090b12", .55],
         [10.4, 4, "#040508", .4]].forEach(([size, off, tone, rim], row) => {
       const r = size * s, n = Math.ceil(w / (r * 3.1)), body = new Path2D(), backs = new Path2D(),
-          arms = new Path2D(), edge = new Path2D(), spots = [];
+          arms = new Path2D(), edge = new Path2D(), seams = new Path2D(), spots = [];
+      if (hall) off += 11;
       for (let i = 0; i <= n; i++) {
         const id = i * 3 + row * 101,
             hop = Math.abs(Math.sin(Math.PI * (t + .12 * (rnd(id + 2) - .5)))) * amp * r * (.7 + .6 * rnd(id + 3)),
@@ -829,15 +835,33 @@ export class Scene {
         const q = r * (.86 + .3 * rnd(id + 9)),
             x = (i + (row % 2 ? .5 : 0) + (rnd(id) - .5) * (.45 - .33 * seat)) * w / n + sway,
             y = h - off * s - hop - (5 - 3 * seat) * s * rnd(id + 5) + 2 * s * seat;
-        body.moveTo(x + q, y);
-        body.ellipse(x, y, q * .86, q, 0, 0, 7);
+        if (hall) {
+          const X = x - sway, Y = h - off * s + r * 1.3, W = r * 2.72;
+          backs.roundRect(X - W / 2, Y, W, h + 9 - Y, [r * .95, r * .95, 0, 0]);
+          for (const d of [-.42, 0, .42]) {
+            seams.moveTo(X + d * W * .6, Y + r * .55);
+            seams.lineTo(X + d * W * .66, h + 4);
+          }
+          if (rnd(id + 11) > .95) continue;         // here and there a seat stays empty
+        }
+        // most of them nod along: on every beat, or on every other one when the music is quiet
+        const dip = rnd(id + 6) > .3 ? nod * r * (1 + Math.cos(Math.PI * (calm ? 1 : 2) * (t + .1 * rnd(id + 2)))) : 0;
+        body.moveTo(x + q, y + dip);
+        body.ellipse(x, y + dip, q * .86, q, 0, 0, 7);
         body.moveTo(x - q * 1.75, h + 4);
         body.quadraticCurveTo(x - q * 1.9, y + q * 1.25, x - q * .55, y + q * 1.02);
         body.lineTo(x + q * .55, y + q * 1.02);
         body.quadraticCurveTo(x + q * 1.9, y + q * 1.25, x + q * 1.75, h + 4);
-        edge.moveTo(x - q * .8, y - q * .42);
-        edge.arc(x, y, q * .92, Math.PI * 1.15, Math.PI * 1.85);
-        if (seat > .02) {
+        edge.moveTo(x - q * .8, y + dip - q * .42);
+        edge.arc(x, y + dip, q * .92, Math.PI * 1.15, Math.PI * 1.85);
+        if (rnd(id + 7) < claps) {                  // hands together, next to the head
+          const open = q * (.12 + .4 * Math.abs(Math.sin(this.t * 11 + i * 1.9)));
+          for (const d of [-1, 1]) {
+            arms.moveTo(x + q * (1.05 + .45 * d), y + q * 1.6);
+            arms.lineTo(x + q * 1.45 + d * open, y + q * .1);
+          }
+        }
+        if (seat > .02 && !hall) {
           const X = x - sway, Y = h - off * s + r * 1.55 + (1 - seat) * r * 3;
           backs.roundRect(X - r * 1.22, Y, r * 2.44, h + 9 - Y, r * .5);
         }
@@ -857,7 +881,18 @@ export class Scene {
       g.strokeStyle = rgba(this.col[row % 2].map(v => 70 + v * .7), rim * light);
       g.lineWidth = 1.3 * s;
       g.stroke(edge);
-      if (seat > .02) {
+      if (hall) {
+        const plush = g.createLinearGradient(0, h - off * s + r, 0, h + 4), a = .55 + .45 * light;
+        plush.addColorStop(0, rgba([176 - 26 * row, 34 - 6 * row, 42 - 7 * row].map(v => v * a), 1));
+        plush.addColorStop(1, rgba([70 - 12 * row, 10, 16].map(v => v * a), 1));
+        g.fillStyle = plush;
+        g.fill(backs);
+        g.lineWidth = .8 * s;
+        g.strokeStyle = "rgba(20,2,5,.4)";
+        g.stroke(seams);
+        g.strokeStyle = `rgba(214,164,92,${.35 + .35 * light})`;
+        g.stroke(backs);
+      } else if (seat > .02) {
         g.lineWidth = s;
         g.globalAlpha = .55 * seat;
         g.stroke(backs);

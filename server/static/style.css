@@ -241,7 +241,7 @@ body.simple .adv { display: none !important; }
     aspect-ratio: 12 / 5;
   }
 }
-/* altijd dezelfde verhouding, hoe hoog het venster ook is */
+/* always the same shape, however high the window is */
 #lamps { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px 2px; }
 #lamps button {
   min-height: 40px;
@@ -1163,16 +1163,25 @@ ol.dots .now {
     padding: 0 14px 14px;
   }
   main {
-    max-width: 1240px;
+    max-width: none;
     margin-left: 190px;
     padding: 26px 30px 40px;
+  }
+  main > * {
+    max-width: 1180px;
+    margin-inline: auto;
+  }
+  /* the stage grows with the window, as far as the player below it stays in view (462px: all that is not stage) */
+  #p-show {
+    --stage: max(700px, (100vh - 462px) * 2.4);
+    max-width: calc(var(--stage) + 456px);
   }
   #msg {
     bottom: 26px;
   }
   #grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr);
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 27%, 430px);
     gap: 20px;
     align-items: start;
   }
@@ -1237,9 +1246,10 @@ ol.dots .now {
   }
 }
 @media (min-width: 1500px) {
-  /* brede schermen: het podium en de lijsten krijgen de ruimte, tekst en regelaars blijven leesbaar breed */
-  main { max-width: 1640px; margin-left: calc(190px + max(0px, (100vw - 1830px) / 2)); } #grid { gap: 26px; }
-  #p-look, #p-set { max-width: 1240px; margin-inline: auto; }
+  /* wide screens: the stage and the lists get the room, text and sliders stay narrow enough to read */
+  main > * { max-width: 1240px; }
+  #p-songs { max-width: 1580px; }
+  #grid { gap: 26px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .split {

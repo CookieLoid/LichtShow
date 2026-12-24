@@ -641,6 +641,16 @@ class Licht(unittest.TestCase):
             self.assertEqual(stuk, sorted(stuk))
             self.assertGreater(stuk[2], 1.4 * stuk[0])
 
+    def test_drop_zonder_wit(self):
+        """With white switched off a drop keeps its strobes: just as many, but in colour."""
+        cues = [Cue(t=i / 50, club=0.95, section="drop", since_drop=i / 50, since_kick=i / 20 % 1 / 2.5, beat=i // 20,
+                phase=i / 20 % 1, bpm=150) for i in range(200)]
+        for seed in range(3):
+            wel, niet = (self.speel(cues, seed, white=w) for w in (1.0, 0.0))
+            self.assertGreaterEqual(len(niet[1]), 0.85 * len(wel[1]))
+            self.assertTrue(wel[2].any())
+            self.assertFalse(niet[2].any())
+
     def test_strobe_lamp_per_lamp(self):
         """A white flash uses one or two lamps, and two more and more often towards the drop. Coloured flashes use at
         most half of the lamps."""

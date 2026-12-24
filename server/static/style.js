@@ -122,7 +122,7 @@ export const STYLES = {
       pics: [["silk", "aurora", "bokeh"], ["iris", "spiral", "rings"],
       ["kaleido", "spiral", "rings", "orbit", "honeycomb", "helix", "dots"], ["kaleido", "burst", "spiral", "rings"],
       ["silk", "bokeh"]]},
-  concert: {beam: 1.5, soft: .8, air: "dust", quiet: true,
+  concert: {beam: 1.5, soft: .8, air: "dust", quiet: true, seats: true,
       pics: [["silk", "aurora", "bokeh"], ["silk", "waves", "lava"], ["silk", "waves", "bokeh", "ridges", "lines"],
       ["aurora", "waves", "lava", "lines"], ["silk", "bokeh"]]},
   forest: {beam: 1.3, soft: .85, air: "fireflies", quiet: true,

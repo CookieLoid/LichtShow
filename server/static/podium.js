@@ -14,7 +14,7 @@ const lim = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), r4 = v => Math.rou
   const x = Math.sin(i * 91.7 + 4.1) * 43758.5453;
   return x - Math.floor(x);
 };
-const WIDE = 16 / 9, WATER = {};
+const WIDE = 16 / 9, WATER = {}, AWAY = .88;
 const GROUND = {gloss: ["#161926", "#0c0e15", 1], wood: ["#2b1c14", "#130c09", 1], grass: ["#0e1a14", "#060b09", 0],
     dark: ["#0b0c12", "#07080c", 0]};
 export const BASE = {ground: "gloss", back: .63, floor: .76, band: {x: .5, y: .745, w: .34, h: .34},
@@ -45,11 +45,13 @@ export class Podium {
   }        // live: the part that is being edited; it stands still and is drawn on its own
 
   // Where everything comes: the design is as wide as the screen, but never wider than fits its height. Large shapes stretch along, small round ones keep their form.
+  // A stage under the open sky stands back a little: some air beside it and more sky above. What reaches the top of the design reaches the top of the picture.
   frame(D, w, h, crowd = true) {
-    const line = D.floor || BASE.floor, floor = h * (crowd ? line : Math.min(.94, line + .13)), H = floor / line,
-        W = Math.min(w, 2.9 * H), ax = W / WIDE / H;
-    return {w, h, floor, line, H, W, ax, U: H * Math.min(1, ax * 1.15), back: (D.back || BASE.back) * H,
-        X: x => w / 2 + (x - .5) * W, Y: y => y * H};
+    const line = D.floor || BASE.floor, floor = h * (crowd ? line : Math.min(.94, line + .13)), open = (D.items || []).some(o => o.type === "sky"),
+        H = floor / line * (open ? AWAY : 1), W = open ? Math.min(w * .96, 2.4 * H) : Math.min(w, 2.9 * H),
+        ax = W / WIDE / H, top = floor - line * H;
+    return {w, h, floor, line, H, W, ax, top, U: H * Math.min(1, ax * 1.15), back: top + (D.back || BASE.back) * H,
+        X: x => w / 2 + (x - .5) * W, Y: y => top + y * H};
   }
 
   spot(o, m, G) {                         // one part in points: middle, size and angle; m: the copy on the other side
@@ -57,7 +59,10 @@ export class Podium {
         side = depth(o) > 1 && Math.abs(x - .5) > .35 ? Math.sign(x - .5) * (G.w - G.W) / 2 : 0,
         p = {o, m, X: G.X(x) + side, Y: G.Y(o.y), R: r, flip: !!o.flip !== m};
     if (K.rigid) return Object.assign(p, {W: o.w * WIDE * G.U, H: o.h * G.U});
-    if (K.wide && o.w > .97 && !o.turn) return Object.assign(p, {X: G.w / 2, W: G.w + 6, H: o.h * G.H});
+    if (K.wide && o.w > .97 && !o.turn) {
+      const up = o.y - o.h / 2 < .02 ? G.top : 0;
+      return Object.assign(p, {X: G.w / 2, W: G.w + 6, Y: p.Y - up / 2, H: o.h * G.H + up});
+    }
     const s = Math.sin(r), c = Math.cos(r);
     return Object.assign(p,
         {W: o.w * WIDE * G.H * Math.hypot(c * G.ax, s), H: o.h * G.H * Math.hypot(s * G.ax, c),
@@ -76,7 +81,7 @@ export class Podium {
       return Math.abs(p.X - q.X) < a + c && Math.abs(p.Y - q.Y) < b + d;
     };
     const stays = p => !p.K.glow
-        || (p.K.hang ? p.Y - p.H / 2 < G.H * .04
+        || (p.K.hang ? p.Y - p.H / 2 < G.top + G.H * .04
         : p.Y + half(p)[1] > G.back || !gone.some(q => q.K.group !== "back" && touch(p, q)));
     let L = all.filter(stays);
     if (!L.some(p => p.K.spot || p.K.glow)) L = all;
@@ -207,7 +212,7 @@ export class Podium {
           h: Math.max(20, Math.min(h, Math.max(...e.map(q => q[3]))) - y), glow: S.length > 1 ? .25 : .4,
           fine: [.0058, .0076, .0095].map(q => G.H * q)};
       for (const p of S) {
-        const foot = lim(((p.Y + p.H / 2) / G.H - .3) / .5);
+        const foot = lim(((p.Y + p.H / 2 - G.top) / G.H - .3) / .5);
         p.near = Math.round(2 * (p.layer > 1 ? 1 : p.layer < 1 ? foot * .5 : foot));
       }      // how close: a foot high up in the picture stands far away
     }

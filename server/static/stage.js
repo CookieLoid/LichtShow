@@ -479,7 +479,7 @@ export class Stage {
     if (P && V.decor && !V.focus && !off)
       P.style.air(kind, g, e, w, h, floor, s, move);        // what floats through the air of this stage
     if (fire) fire.over(g, this.fire);
-    if (V.crowd) e.crowd(g, w, h, s);
+    if (V.crowd) e.crowd(g, w, h, s, !!look.seats);
     g.globalCompositeOperation = "lighter";
     if (V.crowd)
       // the light reaches the first heads softly, not at one straight line

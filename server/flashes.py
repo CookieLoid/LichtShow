@@ -270,7 +270,7 @@ class Flashes:
             q = 16 + step
             on = z > 0
             self.dense = float(on[max(0, q - 8):q + 9].sum() / 4.25)
-            # white window after the drop: first on every beat, then on half and finally on quarter beats
+            # strobe window after the drop: first on every beat, then on half and finally on quarter beats
             fast = (white > 0 and (self.alone[q] < 0.5 or self.vocal[1])
                     and step % (4 if white < 0.34 else 2 if white < 0.67 else 1) == 0)
             self.times = [x for x in self.times if t - x < 1]
@@ -281,6 +281,8 @@ class Flashes:
                 if white > 0:
                     gap = min(gap, beat / 2)
                 flash_white = white > 0 and (not on[q] or r.random() < 0.85)
+                # the setting `white`: which part of these strobes is white, the others take a colour of the scene
+                pure = flash_white and (s["white"] >= 1 or r.random() < s["white"])
                 hold, tail = ((0.12, 0.04) if flash_white
                         else (0.13, 0.09) if gap < 0.42 else (0.18, 0.17) if gap < 0.9 else (0.25, 0.32))
                 hold = min(hold, 0.6 * gap)
@@ -288,7 +290,7 @@ class Flashes:
                 if flash_white:
                     duo = n > 3 and r.random() < (0.85 if white < 0.5 else 0.4)
                     # the first bars hit hardest
-                    k, amp = many(n, 1 + duo), self.power(s, 1 - 0.6 * white)
+                    k, amp = many(n, 1 + duo), self.power(s, 1 - 0.6 * white) if pure else 1.0
                 else:
                     share = {"auto": 0.33, "1": 0.0, "25": 0.33, "50": 0.55, "100": 1.0}[s["size"]]
                     k = int(
@@ -329,7 +331,7 @@ class Flashes:
                 own = r.random() < self.scene.mix
                 c = pal[0] if not len(self.scene.pal) else r.choice(self.scene.pal)
                 for i in lamps:
-                    col = np.ones(3) if flash_white else r.choice(self.scene.pal) if own else c
+                    col = np.ones(3) if pure else r.choice(self.scene.pal) if own else c
                     self.flash_colour[i], self.flash_at[i], self.flash_hold[i] = col * amp, t, hold
                     self.flash_tail[i] = tail if s["strobe"] else max(tail, 0.4)
                     self.flash_is_white[i], self.flash_rise[i] = flash_white, rise
