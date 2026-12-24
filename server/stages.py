@@ -31,7 +31,8 @@ KINDS = dict(sky=(0, 30), hills=(1, 4), woods=(3, 30), curtain=(4, 60), drape=(1
              vault=(0, 6), passage=None, terrace=(0, 12), flight=(4, 24), minaret=(0, 6), kiosk=(3, 9), canopy=None,
                  face=(1, 5), statue=None, cloud=(1, 8), cliff=(2, 10), dove=None, butterfly=None, balloon=None,
                  lily=(3, 8), hoist=None, array=(6, 30),
-             spot=None, window=None, rose=(5, 16), gem=None, crystal=None, lantern=None, orb=None, star=(4, 12),
+             spot=None, window=None, rose=(5, 16), gem=None, crystal=None, lantern=None, post=None,
+             orb=None, star=(4, 12),
                  tube=None, bulbs=(3, 40), bar=(4, 20), strobe=None, blinder=(1, 8), balls=(2, 24),
                  chandelier=(6, 26), moon=None)
 LAMPS = ("spot", "window", "rose", "gem", "crystal", "lantern", "orb", "star", "tube", "bulbs", "chandelier", "moon")

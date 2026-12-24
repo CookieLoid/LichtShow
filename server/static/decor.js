@@ -1411,6 +1411,13 @@ export const KINDS = {
           [X + q, b]]);
     }).join("")
   }),
+  // a wooden pole with an arm and a brace; a lantern hangs from the end of the arm
+  post: kind("Lantern post", "build", .05, .35, (p, w, h) => {
+    const t = Math.min(w * .16, h * .04), x = -w / 2 + t, y = -h / 2 + t;
+    p.fill(box(x - t / 2, -h / 2, t, h) + box(x - t, h / 2 - t * 1.4, t * 2, t * 1.4), .85, .35);
+    p.fill(box(x - t, y, w - t * .6, t * .7), .95, .45);
+    p.line(M(x, y + w * .5) + L(x + w * .45, y + t * .5), .7, .3);
+  }),
   lantern: kind("Lantern", "light", .04, .12, (p, w, h) => {
     p.line(M(0, -h / 2) + L(0, -h * .3), .8, .35);
     p.fill(poly([[-w * .2, -h * .3], [w * .2, -h * .3], [w * .42, -h * .16], [-w * .42, -h * .16]])

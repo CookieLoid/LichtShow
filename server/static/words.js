@@ -556,6 +556,7 @@ export const WORDS = [
   ["Gem", "Edelsteen", "Gemme", "Edelstein"],
   ["Crystals", "Kristallen", "Cristaux", "Kristalle"],
   ["Lantern", "Lantaarn", "Lanterne", "Laterne"],
+  ["Lantern post", "Lantaarnpaal", "Lampadaire", "Laternenpfahl"],
   ["Glass ball", "Glazen bol", "Boule de verre", "Glaskugel"],
   ["Star", "Ster", "Étoile", "Stern"],
   ["Light tube", "Lichtbuis", "Tube lumineux", "Lichtröhre"],
