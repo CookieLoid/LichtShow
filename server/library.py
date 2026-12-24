@@ -220,6 +220,7 @@ class Entry:
             self.bloom, self.drums = moments.voice(self.F), moments.drums(self.F) if self.meta["source"] != "plan" else []
             self.wall = moments.wall(self.F)
             self.mid = A.rolling(self.F)
+            self.bare = moments.bare(self.F, self.a["bpm"]) if self.meta["source"] != "plan" else np.zeros((2, 1))
             self.drum_t = [i / A.FPS for i, w in self.drums]
         if self.pace is None:  # een plan van Spotify telt minder losse aanslagen dan echt geluid
             self.pace = A.pace_curve(self.F, 2.5 if self.meta["source"] == "plan" else 3.5)
@@ -326,7 +327,8 @@ class Entry:
         j = bisect.bisect_right(self.drum_t, pos) - 1
         drum = (self.drum_t[j], pos - self.drum_t[j], self.drums[j][1]) if j >= 0 and pos - self.drum_t[j] < 1 else None
         wall = float(self.wall[min(max(int(pos * A.FPS), 0), len(self.wall) - 1)]) if len(self.wall) else 0.0
-        return dict(good=good, power=float(self.might[min(max(int(pos * 2), 0), len(self.might) - 1)]), lean=float(self.lean[min(max(int(pos * 2), 0), len(self.lean) - 1)]), held=held, wall=wall, bloom=bloom, drum=drum, mid=mid, lift=lift, force=force, zest=self.nature[0], busy=self.nature[1], vim=self.nature[2], climb=climb, club=self.club, drive=drive, section=sec, beat=beat, phase=float(np.clip(ph, 0, 0.999)), bpm=bpm,
+        kaal, gat = (float(q) for q in self.bare[:, min(max(int(pos * 10), 0), self.bare.shape[1] - 1)])
+        return dict(bare=kaal, gap=gat, good=good, power=float(self.might[min(max(int(pos * 2), 0), len(self.might) - 1)]), lean=float(self.lean[min(max(int(pos * 2), 0), len(self.lean) - 1)]), held=held, wall=wall, bloom=bloom, drum=drum, mid=mid, lift=lift, force=force, zest=self.nature[0], busy=self.nature[1], vim=self.nature[2], climb=climb, club=self.club, drive=drive, section=sec, beat=beat, phase=float(np.clip(ph, 0, 0.999)), bpm=bpm,
                     level=lv[int(np.clip(pos * 10, 0, len(lv) - 1))] if lv else 0.5,
                     since_kick=pos - a["kicks"][k] if k >= 0 else 9.0, since_drop=since, to_drop=to, tension=tension, **{"arc": float(np.interp(pos * 10, np.arange(len(arc)), arc)), "song": self.meta["id"], **story}, dark=any(s <= pos < e for s, e in stops),
                     progress=prog, run=run, flash=flash, pace=pace, hit=hit, boom=boom, riff=float(self.riff[min(max(int(pos * 10), 0), len(self.riff) - 1)]), high=float(np.clip(hi, 0, 1)), pattern=self.pattern,

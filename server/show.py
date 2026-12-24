@@ -78,6 +78,8 @@ class Cue:
     edge: float = 0.0           # stevige gitaarmuziek: het licht mag vlugger wisselen, maar nog altijd zonder te flitsen
     wall: float = 0.0           # hoe vol het midden en hoog klinken, 0..1
     mid: float = 0.0            # er loopt een zachtere beat door, 0..1
+    bare: float = 0.0           # bas en kick zijn net weggevallen en er blijft een stem of melodie over, 0..1
+    gap: float = 0.0            # alles valt even weg, zoals vaak vlak voor een drop, 0..1
     swell: float = 0.0          # op gehoor: hoe ver we in het blok van 16 tellen zitten, want op zo'n grens vallen de meeste drops
     bloom: float = 0.0          # een stem of melodie zwelt nu op, 0..1
     drum: tuple | None = None   # laatste slag van een korte drumsolo: (welke, leeftijd, gewicht)
@@ -261,6 +263,7 @@ class Show:
         self.bl_last, self.bl_n, self.bl_order, self.top, self.mo_t = -99.0, 0, list(range(n)), 0.0, 0.0
         self.dr_t, self.dr_a, self.dr_c, self.dr_last, self.dr_id, self.solo, self.often = np.full(n, -99.0), np.zeros(n), np.zeros((n, 3)), [], None, 0.0, 0.0
         self.li = self.li_t = self.vi = self.zi = 0.0
+        self.ve, self.ve_i = np.zeros(n), 0                       # hoe ver elke lamp gedimd is omdat de instrumenten wegvielen
         self.sw_t, self.sw_c, self.sw_a, self.sw_k, self.sw_tick, self.sw_last = np.full(n, -99.0), np.zeros((n, 3)), np.ones(n), -9.0, None, []
         self.st_t = self.st_calm = self.st_k = self.st_p = 0.0
         self.gd, self.gd_t, self.faint = 0.0, -9.0, False                               # hoe goed de opbouw is, -1..1 en traag gevolgd
@@ -458,7 +461,24 @@ class Show:
         if n == 2 and not gentle and (sec == "build" or wild):
             out = self.apart(out, cue.t)
         self.prev = out
-        return out
+        return self.veil(cue, n, out, gentle, dt) if not hold else out
+
+    def veil(self, cue, n, out, gentle, dt):
+        """Vallen de instrumenten weg, dan dimt de kamer: een lamp ademt zacht mee met de stem, de rest gaat bijna uit. Komt de band terug, dan
+        komen in rustige muziek de lampen kort na elkaar weer op. In dansmuziek telt enkel een echt gat, zodat roffels en strobes doorlopen; daar
+        gaat het vlug donker en slaat de drop in een donkere kamer in."""
+        want = 0.0 if cue.section == "stil" or cue.held is not None else cue.bare if gentle else cue.gap if cue.section == "groove" or cue.section == "build" and cue.progress > 0.5 or cue.section == "drop" and cue.since_drop > 1 else 0.0
+        if want > 0.3 and self.ve.max() < 0.05:
+            self.ve_i = int(np.argmax(out.max(1)))
+        late = (np.arange(n) * 5 + self.ve_i) % n / max(n, 1)
+        tau = np.where(want > self.ve, 0.3 if gentle else 0.08, 0.1 + 0.3 * late if gentle else 0.03)
+        self.ve = self.ve + (want - self.ve) * (1 - np.exp(-dt / tau))
+        if self.ve.max() < 0.01:
+            return out
+        down = np.full(n, 0.88 if gentle else 0.94)
+        if gentle or n == 1:
+            down[self.ve_i % n] = 0.55 - 0.25 * cue.bloom
+        return out * (1 - down * self.ve)[:, None]
 
     def steer(self, lamps, n, t):
         """De stand High: een flits van de muziek gaat naar de lamp waarvan de spot net voorbij zoeft of keert, en anders naar die van de spot die het
@@ -579,6 +599,8 @@ class Show:
             return "False alarm, saving the lights for the real drop"
         if sec == "build":
             if cue.dark or cue.to_drop is not None and cue.to_drop < 60 / cue.bpm:
+                return "Holding its breath"
+            if cue.gap > 0.6 and cue.progress > 0.5 and not gentle:
                 return "Holding its breath"
             return "Building up, faster and faster" if cue.flash else "Something is building up"
         if sec == "drop":

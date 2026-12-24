@@ -106,3 +106,43 @@ class Watch:
         if ((f[1:-1] > f[:-2]) & (f[1:-1] >= f[2:]) & (f[1:-1] > 0.22)).any():
             h = drums(w)
             self.hit = (count - len(w) + h[-1][0], h[-1][1]) if h else None
+
+
+def gone(F, i, span):
+    """Wat er in de `span` beelden voor beeld `i` wegviel tegenover de tien seconden ervoor, als (kaal, gat), elk 0..1. Kaal: bas en kick zijn weg en
+    er blijft een stem of melodie over. Gat: ook de roffels vallen weg, zoals vaak vlak voor een drop. Duurt het langer, dan wordt
+    dat het nieuwe gewoon en zakt dit vanzelf weer weg."""
+    now, old = F[max(0, i - span):i], F[max(0, i - span - 10 * FPS):max(0, i - span)]
+    if len(old) < 4 * FPS or len(now) < span:
+        return 0.0, 0.0
+    vol, bass = np.quantile(old[:, 0], 0.6), np.quantile(old[:, 1], 0.6)
+    kick, rest = np.quantile(old[:, 5], 0.97), np.quantile(old[:, 6] + old[:, 8], 0.97)
+    if vol < 0.02 or kick < 0.1:
+        return 0.0, 0.0
+    still = np.clip((0.55 - now[:, 5].max() / kick) / 0.2, 0, 1)
+    low = np.clip((0.45 - now[:, 1].mean() / max(bass, 0.05)) / 0.17, 0, 1) if bass > 0.08 else 0.0
+    roll = (now[:, 6] + now[:, 8]).max() / max(rest, 0.1)
+    soft = np.clip((0.6 - now[:, 0].mean() / vol) / 0.2, 0, 1) * np.clip((0.7 - roll) / 0.25, 0, 1)
+    return float(still * max(low, soft)), float(still * max(soft, low * np.clip((0.5 - roll) / 0.2, 0, 1)))
+
+
+def span_of(bpm):
+    """Een tel lang luisteren: tussen twee gewone kicks is er nog niets weggevallen."""
+    return int(FPS * min(0.95, max(0.45, 60 / max(bpm, 40) * 1.05)))
+
+
+def bare(F, bpm):
+    """(kaal, gat) voor een heel nummer, per 0,1 s, meteen vanaf het punt waar het ritme wegvalt tot waar het terugkomt. Een losse klap midden in een
+    kaal stuk breekt het niet, een gewone rust van een tel telt niet, en wat om de haverklap gebeurt, hoort gewoon bij het ritme."""
+    F, w = np.asarray(F, np.float32), span_of(bpm)
+    g = np.array([gone(F, i, w) for i in range(0, len(F), 5)]).reshape(-1, 2)
+    if len(g) < 10:
+        return np.zeros((2, 1))
+    k = int(round(w / 5))
+    kaal, gat = np.array([g[i:i + k].max(0) for i in range(len(g))]).T
+    kaal = np.array([max(kaal[i], min(kaal[max(0, i - 4):i + 1].max(), kaal[i:i + 5].max())) for i in range(len(kaal))])
+    on = np.flatnonzero(np.diff(np.r_[0, kaal > 0.5, 0]))
+    for a, b in zip(on[::2], on[1::2]):
+        if b - a < 11:
+            kaal[max(0, a - 3):b + 3] = 0
+    return np.stack((kaal * min(1.0, 0.16 / max(float((kaal > 0.5).mean()), 1e-6)), gat))
