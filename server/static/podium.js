@@ -3,7 +3,7 @@
 import {KINDS, has, paint, lightOf, depth} from "./decor.js";
 const make = (w, h) => Object.assign(document.createElement("canvas"), {width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h))});
 const keep = (w, h) => { const c = make(w, h); c.getContext("2d", {willReadFrequently: true}); return c; };       // see scene.js: a browser may wipe drawings on the graphics card
-const lim = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), rnd = i => { const x = Math.sin(i * 91.7 + 4.1) * 43758.5453; return x - Math.floor(x); };
+const lim = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), r4 = v => Math.round(v * 1e4) / 1e4, rnd = i => { const x = Math.sin(i * 91.7 + 4.1) * 43758.5453; return x - Math.floor(x); };
 const WIDE = 16 / 9, WATER = {};
 const GROUND = {gloss: ["#161926", "#0c0e15", 1], wood: ["#2b1c14", "#130c09", 1], grass: ["#0e1a14", "#060b09", 0], dark: ["#0b0c12", "#07080c", 0]};
 export const BASE = {ground: "gloss", back: .63, floor: .76, band: {x: .5, y: .745, w: .34, h: .34}, low: {x: .5, y: .765, w: .74}, high: {x: .5, y: .1, w: .74}};
@@ -24,20 +24,42 @@ export class Podium {
     return {w, h, floor, line, H, W, ax, U: H * Math.min(1, ax * 1.15), back: (D.back || BASE.back) * H, X: x => w / 2 + (x - .5) * W, Y: y => y * H};
   }
   spot(o, m, G) {                         // one part in points: middle, size and angle; m: the copy on the other side
-    const K = KINDS[o.type], r = (o.turn || 0) * Math.PI / 180 * (m ? -1 : 1), p = {o, m, X: G.X(m ? 1 - o.x : o.x), Y: G.Y(o.y), R: r, flip: !!o.flip !== m};
+    const K = KINDS[o.type], r = (o.turn || 0) * Math.PI / 180 * (m ? -1 : 1), x = m ? 1 - o.x : o.x, side = depth(o) > 1 && Math.abs(x - .5) > .35 ? Math.sign(x - .5) * (G.w - G.W) / 2 : 0, p = {o, m, X: G.X(x) + side, Y: G.Y(o.y), R: r, flip: !!o.flip !== m};
     if (K.rigid) return Object.assign(p, {W: o.w * WIDE * G.U, H: o.h * G.U});
     if (K.wide && o.w > .97 && !o.turn) return Object.assign(p, {X: G.w / 2, W: G.w + 6, H: o.h * G.H});
     const s = Math.sin(r), c = Math.cos(r);
     return Object.assign(p, {W: o.w * WIDE * G.H * Math.hypot(c * G.ax, s), H: o.h * G.H * Math.hypot(s * G.ax, c), R: Math.atan2(s * G.ax, c)});
   }
+  // Without the decor nothing may float. A lamp that was fixed to something that is gone goes too, unless that would leave no lamp at all; a spot that
+  // points up stands on the floor, and spots that hung from something else get a plain truss. Every truss hangs on two cables.
+  plain(all, gone, G, high) {
+    const half = p => { const c = Math.abs(Math.cos(p.R)), s = Math.abs(Math.sin(p.R)); return [(p.W * c + p.H * s) / 2, (p.W * s + p.H * c) / 2]; };
+    const touch = (p, q) => { const [a, b] = half(p), [c, d] = half(q); return Math.abs(p.X - q.X) < a + c && Math.abs(p.Y - q.Y) < b + d; };
+    const stays = p => !p.K.glow || (p.K.hang ? p.Y - p.H / 2 < G.H * .04 : p.Y + half(p)[1] > G.back || !gone.some(q => q.K.group !== "back" && touch(p, q)));
+    let L = all.filter(stays); if (!L.some(p => p.K.spot || p.K.glow)) L = all;
+    const bars = L.filter(p => p.o.type === "truss"), rows = [];
+    for (const p of L.filter(p => p.K.spot).sort((a, b) => a.Y - b.Y)) {
+      if (Math.abs(p.R) > 1.6) { if (p.Y < G.back) p.Y = G.floor - G.H * .008; continue; }
+      if (bars.some(q => { const c = Math.cos(q.R), s = Math.sin(q.R), x = p.X - q.X, y = p.Y - q.Y; return Math.abs(x * c + y * s) < (q.W + p.W) / 2 && Math.abs(y * c - x * s) < q.H / 2 + p.H * .4; })) continue;
+      const r = rows.find(r => p.Y - r.y < G.H * .05) || (rows.push({y: p.Y, a: p.X, b: p.X}), rows[rows.length - 1]); r.a = Math.min(r.a, p.X - p.W); r.b = Math.max(r.b, p.X + p.W);
+    }
+    for (const {y, a, b} of rows) {
+      const wide = high && Math.abs(high.y - y) < G.H * .06 ? high.w / 2 + G.H * .04 : 0, x0 = wide ? Math.min(a, high.x - wide) : a, x1 = wide ? Math.max(b, high.x + wide) : b, H = .021 * G.H, q = {o: {type: "truss", w: r4(x1 - x0), h: r4(H), x: r4(x0), y: r4(y)}, m: false, X: (x0 + x1) / 2, Y: y - H / 2, W: x1 - x0, H, R: 0, flip: false, i: -2, K: KINDS.truss, layer: 0};
+      bars.push(q); L.push(q);
+    }
+    this.ropes = new Path2D(); for (const q of bars) for (const s of [-.46, .46]) { const x = q.X + Math.cos(q.R) * q.W * s, y = q.Y + Math.sin(q.R) * q.W * s - q.H / 2; this.ropes.moveTo(x, 0); this.ropes.lineTo(x, y); }
+    return L;
+  }
   lay(D, w, h, V, k) {
-    const q = Math.min(k, 1.25), moves = V.motion !== "still", bare = !V.decor && !V.focus, key = [w, h, k, V.crowd, V.wall, moves, bare, this.live].join();
+    const q = Math.min(k, 1.25), moves = V.motion !== "still", bare = !V.decor && !V.focus, key = [w, h, k, V.crowd, V.wall, V.lasers, moves, bare, this.live].join();
     if (this.D === D && this.rev === D.rev && this.key === key) return this;
     if (!this.lit || this.lit.width !== Math.round(w * q) || this.lit.height !== Math.round(h * q)) this.lit = make(w * q, h * q);
     this.size = [w, h, k, V.crowd, D.floor, D.back].join(); const had = new Map(this.runs.map(r => [r.sig, r])); this.had = had;        // what did not change is not drawn again: building stays smooth
     Object.assign(this, {D, rev: D.rev, key, k, q}); const G = this.G = this.frame(D, w, h, V.crowd);
     Object.assign(this, {floor: G.floor, back: G.back, w, h, lip: GROUND[D.ground || "gloss"][2]});
-    const all = []; (D.items || []).forEach((o, i) => { if (!has(o.type)) return; const K = KINDS[o.type]; if (K.screen ? !V.wall : bare && !(K.spot || o.lamp || o.type === "truss" || o.type === "sky")) return; for (const m of o.pair ? [false, true] : [false]) all.push(Object.assign(this.spot(o, m, G), {i, K, layer: depth(o)})); });
+    const b = {...BASE.band, ...D.band}, row = (a, d) => { const o = {...d, ...a}; return {x: G.X(o.x), y: G.Y(o.y), w: o.w * G.W}; }; this.rows = [row(D.low, BASE.low), row(D.high, BASE.high)];
+    let all = []; const gone = []; (D.items || []).forEach((o, i) => { if (!has(o.type)) return; const K = KINDS[o.type]; if (K.screen && !V.wall) return; const to = bare && !(K.screen || K.spot || o.lamp || o.type === "truss" || o.type === "sky") ? gone : all; for (const m of o.pair ? [false, true] : [false]) to.push(Object.assign(this.spot(o, m, G), {i, K, layer: depth(o)})); });
+    this.ropes = null; if (bare) { all = this.plain(all, gone, G, V.lasers && this.rows[1]); b.y = Math.max(b.y, ((D.back || BASE.back) + G.line) / 2); }        // whoever plays stands on the floor when the platform is gone
     all.sort((a, b) => a.layer - b.layer); this.all = all;
     this.runs = []; let still = null;
     for (const p of all) {
@@ -60,8 +82,7 @@ export class Podium {
       const e = S.map(p => { const c = Math.abs(Math.cos(p.R)), s = Math.abs(Math.sin(p.R)), a = (p.W * c + p.H * s) / 2, b = (p.W * s + p.H * c) / 2; return [p.X - a, p.Y - b, p.X + a, p.Y + b]; });
       const x = Math.max(-9, Math.min(...e.map(q => q[0]))), y = Math.max(-9, Math.min(...e.map(q => q[1]))); this.wall = {x, y, w: Math.max(30, Math.min(w + 9, Math.max(...e.map(q => q[2]))) - x), h: Math.max(20, Math.min(h, Math.max(...e.map(q => q[3]))) - y), glow: S.length > 1 ? .25 : .4};
     }
-    const b = {...BASE.band, ...D.band}, row = (a, d) => { const o = {...d, ...a}; return {x: G.X(o.x), y: G.Y(o.y), w: o.w * G.W}; };
-    this.box = {x: G.X(b.x), y: G.Y(b.y), w: b.w * G.W, h: b.h * G.U}; this.rows = [row(D.low, BASE.low), row(D.high, BASE.high)];
+    this.box = {x: G.X(b.x), y: G.Y(b.y), w: b.w * G.W, h: b.h * G.U};
     return this;
   }
   put(g, p) { g.translate(p.X, p.Y); g.rotate(p.R); if (p.flip) g.scale(-1, 1); }
@@ -142,6 +163,7 @@ export class Podium {
       for (const [t, pic] of [[g, r.base], [c, r.mask]]) { t.save(); this.pose(t, r); t.drawImage(pic, -p.W / 2 - m, -p.H / 2 - m, p.W + 2 * m, p.H + 2 * m); t.restore(); }
       if (p.K.flow) this.flow(c, p, e);
     }
+    if (!front && this.ropes) { g.strokeStyle = "#39415a"; g.lineWidth = Math.max(.7, h / 500); g.stroke(this.ropes); }
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "multiply"; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high"; c.drawImage(this.map, A.x / w * 96, A.y / h * 54, A.w / w * 96, A.h / h * 54, 0, 0, lit.width, lit.height);
     g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = 1 - dim; g.drawImage(lit, A.x, A.y, A.w, A.h); g.restore();
     this.glow(g, front, dim);
@@ -168,6 +190,6 @@ export class Podium {
     }
   }
   beams(la, s) {                          // the two rows of lasers: five that shine up, five that hang
-    la.at.forEach((q, i) => { const up = i < 5, r = this.rows[up ? 0 : 1], x = r.x + ((i % 5) / 4 - .5) * r.w, oy = up ? r.y - 9.5 * s : r.y + 9.5 * s; Object.assign(q, {x, y: r.y, ox: x, oy, X: (x - la.cx) / la.H, Y: .45 + (la.eye - oy) / la.H}); });
+    la.at.forEach((q, i) => { const up = i < 5, r = this.rows[up ? 0 : 1], y = up ? Math.max(r.y, Math.abs(this.box.y - r.y) < 15 * s ? this.box.y + 15 * s : 0) : r.y, x = r.x + ((i % 5) / 4 - .5) * r.w, oy = up ? y - 9.5 * s : y + 9.5 * s; Object.assign(q, {x, y, ox: x, oy, X: (x - la.cx) / la.H, Y: .45 + (la.eye - oy) / la.H}); });
   }
 }

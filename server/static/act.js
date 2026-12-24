@@ -163,16 +163,18 @@ function seats(kind, kit, W) {
     for (const t of o) { rows.push({who: t, x: (x + wide(t) / 2) * k, y, k, id: n[t] = (n[t] ?? -1) + 1}); x += wide(t) + gap; }
   };
   if (one) { line([...L].sort((a, b) => (a === "drums") - (b === "drums")), 0, 1, L.reduce((s, x) => s + wide(x), 0) + 46 * (L.length - 1)); return {rows, riser: 0}; }
-  const back = L.filter(k => BACK.includes(k)), front = L.filter(k => !BACK.includes(k)), deep = back.length ? 17 : 0, sum = q => q.reduce((s, x) => s + wide(x), 0);
-  if (back.length) line(back.sort((a, b) => (b === "drums") - (a === "drums")), -deep, .88, sum(back) * .88 + 16 * back.length);
-  const w = rows.length ? Math.max(...rows.map(o => Math.abs(o.x) + wide(o.who) * .46)) : 0, d = rows.find(o => o.who === "drums"), from = rows.length;
-  line(front.sort((a, b) => (b === "vocals") - (a === "vocals")), 0, 1, Math.max(2 * w + 96, sum(front) + 30 * front.length));      // wider than the row behind them, so everybody shows
-  if (d && front.length % 2) { const m = rows.slice(from).find(o => o.who === "vocals" && !o.id); if (m && Math.abs(d.x) < 40) { m.x -= 15; d.x += 22; } }      // and the singer never hides the drummer
-  const B = rows.slice(0, from), F = rows.slice(from), holes = B.length ? [-w - 24, w + 24].filter(x => Math.abs(x) < W / 2 - 20) : [];
-  for (let i = 1; i < B.length; i++) holes.push((B[i - 1].x + wide(B[i - 1].who) * .44 + B[i].x - wide(B[i].who) * .44) / 2);
-  for (const o of F.filter(o => Math.abs(o.x) > 40).sort((a, b) => Math.abs(b.x) - Math.abs(a.x))) {            // the others stand in front of a gap, not in front of somebody
-    const q = holes.filter(x => F.every(p => p === o || Math.abs(p.x - x) > 44)).sort((a, b) => Math.abs(a - o.x) - Math.abs(b - o.x))[0]; if (q !== undefined && Math.abs(q - o.x) < 70) o.x = q;
-  }
+  // A band shares one row as well, but the big instruments stand half a step back, in the gaps between the others, so nobody hides anybody. Of all
+  // ways to fill the gaps the best one has the singer in the middle, then the drummer, and the big instruments apart and not at the end.
+  const row = (q, first) => q.sort((a, b) => (b === first) - (a === first)).reduce((o, x, i) => (i % 2 ? o.unshift(x) : o.push(x), o), []), far = t => BACK.includes(t), size = t => wide(t) * (far(t) ? .88 : 1);
+  const back = row(L.filter(far), "drums"), deep = back.length ? 17 : 0; let best = null, w = 0;
+  const fill = (q, rest) => {
+    if (rest.length) { for (let i = 0; i <= q.length; i++) fill([...q.slice(0, i), rest[0], ...q.slice(i)], rest.slice(1)); return; }
+    const need = q.reduce((s, t) => s + size(t), 0), gap = Math.min(16, (W - need) / (q.length - 1)); let x = -(need + gap * (q.length - 1)) / 2, bad = 0;
+    const at = q.map((t, i) => { const m = x + size(t) / 2; x += size(t) + gap; if (far(t)) bad += 40 * far(q[i + 1]) + 25 * (!i || i === q.length - 1); return m; }), off = (t, k) => q.includes(t) ? k * Math.abs(at[q.indexOf(t)]) : 0;
+    bad += off("vocals", 1) + off("drums", .4); if (!best || bad < best.bad) best = {bad, q, at};
+  };
+  fill(row(L.filter(k => !far(k)), "vocals"), back);
+  for (const y of [-deep, 0]) best.q.forEach((t, i) => { if (y < 0 !== far(t)) return; rows.push({who: t, x: best.at[i], y, k: far(t) ? .88 : 1, id: n[t] = (n[t] ?? -1) + 1}); if (far(t)) w = Math.max(w, Math.abs(best.at[i]) + wide(t) * .46); });
   return {rows, riser: w && w + 6, deep};
 }
 

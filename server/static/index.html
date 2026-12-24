@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="/static/style.css">
 <script type="module" src="/static/app.js"></script>
 </head>
-<body>
+<body class="simple waiting">
 <div id="msg" role="alert" hidden></div>
 
 <form id="login" hidden>
@@ -41,10 +41,12 @@
           <canvas id="stage" aria-hidden="true"></canvas>
           <div id="off" hidden><b>The show is off</b><span>Your lights keep their normal setting</span></div>
         </div>
+        <div id="lampbox">
         <div id="lamps" role="group" aria-label="Lights, tap to switch on or off"></div>
-        <div id="lampnote"><span class="mut"></span><button id="allon" class="small" hidden>All on</button></div>
+        <div id="lampnote"><span class="mut"></span><button id="lampmore" class="small" hidden></button><button id="allon" class="small" hidden>All on</button></div>
         <canvas id="spectrum" aria-hidden="true"></canvas>
         <div id="bands" aria-hidden="true"></div>
+        </div>
       </div>
 
       <div id="side">
