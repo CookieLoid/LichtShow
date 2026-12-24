@@ -186,13 +186,13 @@ class Entry:
     def __init__(self, meta, path):
         self.meta = meta
         self.path = path
-        self.a = meta['analysis']
+        self.a = meta["analysis"]
         self._F = None
         self.gate = threading.RLock()
         self.top = self.drive = self.pace = self.wave = self.flow = self.trip = None
         self.energy = None
         self.genres = []
-        self.like = ''
+        self.like = ""
         self.riff = None
         # the notes of riff or melody, and how clear they are
         self.notes, self.tune = np.zeros((0, 4)), np.zeros(1)
@@ -478,7 +478,7 @@ class Library:
         self.dir, self.music = folder, music
         os.makedirs(folder, exist_ok=True)
         self.items = {}
-        self.busy = ''
+        self.busy = ""
         self.pool = None
         self.gen = 0
         for f in os.listdir(folder):

@@ -212,7 +212,7 @@ class Laserstralen(unittest.TestCase):
                     progress=i / 600 if sec == "build" else 0.0, since_kick=x % 1 * 60 / bpm, song="x", heat=1.0,
                     pattern=beat),
                     np.eye(3), 0)
-            yield L, L.g * L.level > 0.03
+            yield L, L.shine * L.level > 0.03
 
     def test_waaier_en_glijden(self):
         """No fan wider than 60 degrees, no lit beam faster than 45 degrees per second, and never two rows of wide
@@ -221,15 +221,15 @@ class Laserstralen(unittest.TestCase):
             for bpm, sec in ((130, "build"), (175, "groove")):
                 old = None
                 for L, lit in self.speel(kind, bpm, sec):
-                    self.assertLessEqual(np.degrees(3 * L.w.max()), 60.5, kind)
+                    self.assertLessEqual(np.degrees(3 * L.spread.max()), 60.5, kind)
                     if old is not None:
                         both = lit & old[2]
-                        v = np.degrees(np.hypot(L.a - old[0], L.d - old[1]) * 1.3)[both] * 50
+                        v = np.degrees(np.hypot(L.aim - old[0], L.tilt - old[1]) * 1.3)[both] * 50
                         self.assertLess(v.max(initial=0), 45.5, kind)
                     if not L.round:
-                        wide = [(lit & (laser.TOP == r) & (L.w > 0.14)).any() for r in (0, 1)]
+                        wide = [(lit & (laser.TOP == r) & (L.spread > 0.14)).any() for r in (0, 1)]
                         self.assertFalse(all(wide), kind)
-                    old = L.a.copy(), L.d.copy(), lit
+                    old = L.aim.copy(), L.tilt.copy(), lit
 
     def test_ademt_in_de_groove(self):
         """However much a long groove asks for it: after at most one and a half phrases the lasers go quiet again."""
@@ -285,7 +285,7 @@ class Lampen(unittest.TestCase):
         sh, S, ph = Show(3), dict(config.DEFAULTS, intensity=1.3), []
         for c, _ in song(WHOLE):
             sh.render(c, 6, S, PAL, None)
-            ph += [c.phase * 2 % 1] * int((sh.mv_t == c.t).sum())
+            ph += [c.phase * 2 % 1] * int((sh.pulse_at == c.t).sum())
         self.assertGreater(len(ph), 10)
         self.assertLess(max(min(p, 1 - p) for p in ph), 0.2)
 

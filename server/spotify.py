@@ -97,7 +97,7 @@ class Spotify:
                     if d.get("error") == "invalid_grant":
                         self.cfg["refresh"] = None
                         self.save()
-                    raise RuntimeError(f"Spotify refused the sign-in ({d.get('error', r.status)})")
+                    raise RuntimeError(f"Spotify refused the sign-in ({d.get("error", r.status)})")
         self.token, self.exp = d["access_token"], time.monotonic() + d["expires_in"] - 60
         if d.get("scope"):
             self.cfg["scope"] = d["scope"]

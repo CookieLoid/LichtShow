@@ -397,7 +397,7 @@ class Core(Following, Page):
                 ms = 0 if d < 0.04 else int(round(d * 100) * 10)
                 self.s["delay_ms"] = min(ms, 1500)
                 self.save()
-                c.update(state="klaar", text=f"Set to {self.s['delay_ms']} ms")
+                c.update(state="klaar", text=f"Set to {self.s["delay_ms"]} ms")
                 return
             c["last"] = d if sure > 1.12 else None
         else:

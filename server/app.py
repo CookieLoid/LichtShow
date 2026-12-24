@@ -169,7 +169,7 @@ async def hue_area(req):
 
 
 def redirect_uri(req):
-    return f"{'https' if req.secure else 'http'}://{req.host}/spotify/callback"
+    return f"{"https" if req.secure else "http"}://{req.host}/spotify/callback"
 
 
 @routes.post("/api/spotify/login")
@@ -624,7 +624,7 @@ def main():
             pass
         return
     http = os.environ.get("PLAIN_HTTP") == "1"  # only for testing locally
-    print(f"Access code: {core.cfg['key']}", flush=True)
+    print(f"Access code: {core.cfg["key"]}", flush=True)
     web.run_app(app, host="127.0.0.1" if http else "0.0.0.0", port=PORT, ssl_context=None if http else certificate(),
                 access_log=None, shutdown_timeout=3)
 

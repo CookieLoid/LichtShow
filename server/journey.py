@@ -152,7 +152,7 @@ class Trail:
         self.look = None
         self.nth = 0
         self.hot = 0.6
-        self.kind = 'groove'
+        self.kind = "groove"
 
     def step(self, F, bar, period, section):
         """Call often; does its work once per bar. `F` ends now."""

@@ -41,7 +41,7 @@ class Hue:
         fp = aiohttp.Fingerprint(bytes.fromhex(self.cfg["cert"]))  # pinned when linking
         hdr = {"hue-application-key": self.cfg["user"]} if self.cfg.get("user") else {}
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6)) as s:
-            async with s.request(method, f"https://{self.cfg['ip']}:{self.https}{path}", json=body, headers=hdr,
+            async with s.request(method, f"https://{self.cfg["ip"]}:{self.https}{path}", json=body, headers=hdr,
                     ssl=fp) as r:
                 if r.status >= 400:
                     raise HueError(f"The Hue Bridge replied with error {r.status}")
@@ -91,11 +91,11 @@ class Hue:
             m = c.get("members") or []
             # an LED strip with more channels stays one lamp
             rid = m[0].get("service", {}).get("rid") if m else None
-            self.lamps.append({"id": rid or f"{a['id']}:{c['channel_id']}",
+            self.lamps.append({"id": rid or f"{a["id"]}:{c["channel_id"]}",
                     "name": self.names.get(rid) or f"Light {i + 1}"})
 
     async def _action(self, action, area=None):
-        await self._req("PUT", f"/clip/v2/resource/entertainment_configuration/{area or self.cfg['area']}",
+        await self._req("PUT", f"/clip/v2/resource/entertainment_configuration/{area or self.cfg["area"]}",
                 {"action": action})
 
     @property
@@ -129,7 +129,7 @@ class Hue:
             return
         self.checked = time.monotonic() + 4
         try:
-            data, _ = await self._req("GET", f"/clip/v2/resource/entertainment_configuration/{self.cfg['area']}")
+            data, _ = await self._req("GET", f"/clip/v2/resource/entertainment_configuration/{self.cfg["area"]}")
             lost = data["data"][0].get("status", "active") != "active"
         except (aiohttp.ClientError, HueError, OSError, asyncio.TimeoutError, KeyError, IndexError, TypeError,
             ValueError):
@@ -171,7 +171,7 @@ class Hue:
                 raise HueError("the secure connection to the bridge failed")
             return
         self.proc = await asyncio.create_subprocess_exec(
-            "openssl", "s_client", "-dtls1_2", "-connect", f"{self.cfg['ip']}:{self.port}",
+            "openssl", "s_client", "-dtls1_2", "-connect", f"{self.cfg["ip"]}:{self.port}",
             "-psk_identity", self.cfg["app_id"], "-psk", self.cfg["clientkey"],
             "-cipher", "PSK-AES128-GCM-SHA256",
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)

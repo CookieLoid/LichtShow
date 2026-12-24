@@ -148,7 +148,7 @@ class Zweven(unittest.TestCase):
                     power=0.4, bloom=1.0 if 5 <= t and t % 5 < 1 else 0.0),
                     6, s, [(1, .2, .1), (.1, .3, 1)], None)
             if t > 5 and abs(t % 5 - 1.5) < 0.01:
-                sets.append(frozenset(sh.bl_order[:sh.bl_n]))
+                sets.append(frozenset(sh.bloom_order[:sh.bloom_count]))
         self.assertEqual([len(q) for q in sets], [6, 3, 3])
         self.assertFalse(sets[1] & sets[2])
 

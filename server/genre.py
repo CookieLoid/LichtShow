@@ -525,7 +525,7 @@ class Ear:
         self.sum = 0.0
         self.riff = 0.0
         self.like = None
-        self.what = ''
+        self.what = ""
         self.now = 0.85
         self.votes = [0.0, 0.0]
         self.past = []

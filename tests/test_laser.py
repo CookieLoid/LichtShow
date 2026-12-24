@@ -189,8 +189,8 @@ class Echt(unittest.TestCase):
             for bpm in (100, 130, 175):
                 old, fast, edge = None, [], []
                 for i, (x, L, _) in enumerate(self.speel(kind, bpm, 16)):
-                    now = np.array([L.a * 1.3, L.d * 1.3, L.a * 1.3 - L.w * 1.5, L.a * 1.3 + L.w * 1.5])
-                    lit = L.g > 0.05
+                    now = np.array([L.aim * 1.3, L.tilt * 1.3, L.aim * 1.3 - L.spread * 1.5, L.aim * 1.3 + L.spread * 1.5])
+                    lit = L.shine > 0.05
                     if old is not None and i > 10:
                         v = np.abs(now - old)[:, lit] * 50 if lit.any() else np.zeros((4, 1))
                         fast.append(v[:2].max())
@@ -209,11 +209,11 @@ class Echt(unittest.TestCase):
                 for x, L, z in self.speel(kind, 130, 16, sec):
                     if z is None:
                         continue
-                    wide, lit = 1.5 * L.w, L.g > 0.03
-                    self.assertTrue(np.isfinite([L.a, L.w, L.g, L.d]).all(), kind)
-                    self.assertTrue((L.w >= 0).all() and wide.max() <= 1.0, kind)
-                    self.assertLess((np.abs(1.3 * L.a) + wide).max(), 1.4, kind)
-                    self.assertTrue(((L.d >= 0) & (1.3 * L.d + L.round * wide < 1.55)).all(), kind)
+                    wide, lit = 1.5 * L.spread, L.shine > 0.03
+                    self.assertTrue(np.isfinite([L.aim, L.spread, L.shine, L.tilt]).all(), kind)
+                    self.assertTrue((L.spread >= 0).all() and wide.max() <= 1.0, kind)
+                    self.assertLess((np.abs(1.3 * L.aim) + wide).max(), 1.4, kind)
+                    self.assertTrue(((L.tilt >= 0) & (1.3 * L.tilt + L.round * wide < 1.55)).all(), kind)
                     self.assertTrue(1 <= L.lines <= 32, kind)
                     seen |= lit
                 self.assertTrue(seen.any(), kind)
@@ -221,7 +221,7 @@ class Echt(unittest.TestCase):
     def test_figuren_verschillen(self):
         """No two figures give the same image."""
         beeld = {k: np.array(
-                [np.r_[L.a * L.g, L.w * L.g, L.d * L.g, L.g, L.lines / 10, L.round, L.sheet]
+                [np.r_[L.aim * L.shine, L.spread * L.shine, L.tilt * L.shine, L.shine, L.lines / 10, L.round, L.sheet]
                 for _, L, _ in self.speel(k, 130, 8)][5::20])
                 for k in FIGURES}
         for i, a in enumerate(FIGURES):
@@ -239,7 +239,7 @@ class Echt(unittest.TestCase):
                 z = L.step(Cue(t=i / 50, beat=int(x), phase=x % 1, bpm=130, section=sec, song="x", heat=1.0,
                         pattern=lambda b: beat("riff")),
                         np.eye(3), 0)
-                now = (L.kind, L.a.copy(), L.g * (z[0] / 100 if z else 0))
+                now = (L.kind, L.aim.copy(), L.shine * (z[0] / 100 if z else 0))
                 if old and now[0] != old[0]:
                     wissels += 1
                     self.assertLess(old[2].max(), 0.05, f"{old[0]} -> {now[0]}")

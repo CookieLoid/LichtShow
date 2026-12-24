@@ -29,7 +29,7 @@ class Fixtures:
     def __init__(self, seed=0):
         self.rng = random.Random(seed + 7)
         self.t = self.block = self.part = self.goal = None
-        self.name = 'tide'
+        self.name = "tide"
         self.level = 0.0
         self.tilt = 0.2
         self.bulb = 0.0

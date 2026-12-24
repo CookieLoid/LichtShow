@@ -58,15 +58,18 @@ class Lasers:
     def __init__(self):
         self.lead = 0.0
         self.level = 0.0
-        self.name = ''
+        self.name = ""
         self.t = 0.0
         self.last = None
         self.bars = {}
         self.block = None
         self.pick = None
         self.x0 = None
-        self.kind = 'wall'
-        self.a = self.w = self.g = self.d = np.zeros(N)
+        self.kind = "wall"
+        # per laser: where it points (left - right), how wide its fan is, how bright (0..1), and how far it leans over
+        # the
+        # crowd (0..1); every figure f_... below sets these four
+        self.aim = self.spread = self.shine = self.tilt = np.zeros(N)
         self.was = None  # where the rays were in the previous frame, and which ones were lit
         self.start = 0.0
         self.dir = 1
@@ -152,7 +155,8 @@ class Lasers:
         return [round(100 * self.level), round(100 * self.lead), self.lines, round(100 * self.round),
                 round(100 * self.sheet),
                 round(100 * self.grad), round(100 * (self.flow % 1 if self.grad >= 0.1 else 0.5 * self.pair)),
-                    *rgb[0], *rgb[1], *r(self.a), *r(self.w), *r(np.clip(self.g, 0, 1)), *r(np.clip(self.d, 0, 0.95))]
+                    *rgb[0], *rgb[1], *r(self.aim), *r(self.spread), *r(np.clip(self.shine, 0, 1)),
+                        *r(np.clip(self.tilt, 0, 0.95))]
 
     # --- the figures --------------------------------------------------------------
     def draw(self, cue, x, first):
@@ -175,33 +179,34 @@ class Lasers:
         self.lines, self.round, self.sheet, self.flow, self.pair = 10, 0.0, 0.0, x / 32 + self.tint, 0.0
         # a fan has one colour, or two parts that shift slowly
         self.grad = 1.0 if self.two else 0.0
-        self.w, self.g, self.d = np.full(N, 0.12), np.ones(N), np.full(N, 0.45)
+        self.spread, self.shine, self.tilt = np.full(N, 0.12), np.ones(N), np.full(N, 0.45)
         getattr(self, "f_" + self.kind)(cue, x - 4 * first)
         if roll and self.kind not in NOTES:
-            self.g = self.g * np.where(ODD == k % 2, 1.0, 0.35)
+            self.shine = self.shine * np.where(ODD == k % 2, 1.0, 0.35)
         # usually from the floor, sometimes from the truss, and only at the end of a build-up both
         if self.kind not in BOTH:
-            self.g = self.g * (1.0 if late and x % 16 >= 8 else TOP if self.high else 1 - TOP)
-        self.w = np.minimum(self.w, WIDE)
-        lit = self.g > 0.03
+            self.shine = self.shine * (1.0 if late and x % 16 >= 8 else TOP if self.high else 1 - TOP)
+        self.spread = np.minimum(self.spread, WIDE)
+        lit = self.shine > 0.03
         rows = [lit & (TOP == r) for r in (0, 1)]
         # two rows of wide fans through each other become a net: the second row makes narrow beams instead
-        if not self.round and all((self.w[r] > 0.11).any() for r in rows):
+        if not self.round and all((self.spread[r] > 0.11).any() for r in rows):
             r = TOP == (0 if self.high else 1)
-            self.w = np.where(r, np.minimum(self.w, 0.05), self.w)
+            self.spread = np.where(r, np.minimum(self.spread, 0.05), self.spread)
 
     def slow(self, dt):
         """What is lit always glides slowly to its new direction, also at a fast tempo. A dark laser may jump right
         away."""
         if self.was is not None and 0 < dt < 0.1:
             a, d, w, lit = self.was
-            lit = lit & (self.g * self.level > 0.02)
-            move = np.stack((self.a - a, self.d - d)) * 1.3
+            lit = lit & (self.shine * self.level > 0.02)
+            move = np.stack((self.aim - a, self.tilt - d)) * 1.3
             k = np.minimum(1, GLIDE * dt / np.maximum(np.hypot(*move), 1e-9))
-            self.a, self.d = np.where(lit, a + move[0] / 1.3 * k, self.a), np.where(lit, d + move[1] / 1.3 * k,
-                    self.d)
-            self.w = np.where(lit, w + np.clip(self.w - w, -GLIDE * dt / 1.5, GLIDE * dt / 1.5), self.w)
-        self.was = self.a.copy(), self.d.copy(), self.w.copy(), self.g * self.level > 0.02
+            self.aim, self.tilt = np.where(lit, a + move[0] / 1.3 * k, self.aim), np.where(lit, d + move[1] / 1.3 * k,
+                    self.tilt)
+            self.spread = np.where(lit, w + np.clip(self.spread - w, -GLIDE * dt / 1.5, GLIDE * dt / 1.5),
+                    self.spread)
+        self.was = self.aim.copy(), self.tilt.copy(), self.spread.copy(), self.shine * self.level > 0.02
 
     @staticmethod
     def glide(x, beats):
@@ -224,24 +229,24 @@ class Lasers:
         """Five dense fans side by side that lean slowly together; on every note the even and the odd ones take over
         from each other."""
         b, q = at % 8, max(cue.progress, 0.35)
-        self.a, self.w, self.lines = 0.2 * U + 0.13 * self.pose * self.dir, np.full(N, 0.13 + 0.09 * q), 12
-        self.d = np.full(N, 0.42 + 0.12 * self.glide(self.x + 2, 8))
-        self.g = np.where(ODD == self.k % 2, self.hit, 0.3)
+        self.aim, self.spread, self.lines = 0.2 * U + 0.13 * self.pose * self.dir, np.full(N, 0.13 + 0.09 * q), 12
+        self.tilt = np.full(N, 0.42 + 0.12 * self.glide(self.x + 2, 8))
+        self.shine = np.where(ODD == self.k % 2, self.hit, 0.3)
         self.grad, self.pair = 0.0, float(at % 16 >= 8)  # after eight beats the other colour
         if b >= 7.5 and cue.section == "build":
-            self.g = self.g * 0.0  # half a beat of black before the next block
+            self.shine = self.shine * 0.0  # half a beat of black before the next block
 
     def f_scissor(self, cue, at):
         """Narrow beams that slide slowly over each other two by two."""
-        self.a, self.w, self.lines = (1 - 2 * ODD) * 0.2 * self.pose + 0.1 * U, np.full(N, 0.06), 6
-        self.g = np.full(N, self.hit)
+        self.aim, self.spread, self.lines = (1 - 2 * ODD) * 0.2 * self.pose + 0.1 * U, np.full(N, 0.06), 6
+        self.shine = np.full(N, self.hit)
 
     def f_snake(self, cue, at):
         """A slow wave that runs through the row from laser to laser."""
         z = TAU * (self.x / 12 * self.dir - 0.3 * U)
-        self.a, self.w, self.lines = 0.26 * np.sin(z), np.full(N, 0.09), 8
-        self.d = 0.45 + 0.16 * np.cos(z)
-        self.g = np.full(N, 0.7 + 0.3 * self.hit)
+        self.aim, self.spread, self.lines = 0.26 * np.sin(z), np.full(N, 0.09), 8
+        self.tilt = 0.45 + 0.16 * np.cos(z)
+        self.shine = np.full(N, 0.7 + 0.3 * self.hit)
 
     def f_chase(self, cue, at):
         """The fans stand still; on every note the next one lights up, from the middle or from left to right."""
@@ -249,34 +254,35 @@ class Lasers:
         d = ((i - np.arange(SIDE)) % SIDE if self.dir > 0
                 else (i - np.abs(np.arange(SIDE) - SIDE // 2)) % (SIDE // 2 + 1))
         g = np.exp(-(d + 1.6 * self.age) / 0.9)
-        self.a, self.g, self.w, self.lines = 0.3 * U, np.r_[g, g[::-1]], np.full(N, 0.24), 13
+        self.aim, self.shine, self.spread, self.lines = 0.3 * U, np.r_[g, g[::-1]], np.full(N, 0.24), 13
 
     def f_blinds(self, cue, at):
         """Straight beams over the audience: even and odd burn in turns."""
         on = np.where((ODD + self.k) % 2 == 0, 1.0, 0.0)
-        self.a, self.w, self.lines, self.g = 0.14 * U, np.full(N, 0.04), 4, on * self.hit
-        self.d = np.full(N, 0.5 + 0.08 * self.pose)
+        self.aim, self.spread, self.lines, self.shine = 0.14 * U, np.full(N, 0.04), 4, on * self.hit
+        self.tilt = np.full(N, 0.5 + 0.08 * self.pose)
 
     def f_breathe(self, cue, at):
         """Thin sheets in the haze that slowly open and close: wider and wider in a run-up."""
         u = max(cue.run, cue.progress, 0.35 if cue.section == "break" else 0.7)
         self.z = 0.5 - 0.5 * math.cos(TAU * self.x / (4 if u > 0.6 else 8))
-        self.a, self.w = 0.42 * U * (0.6 + 0.4 * u), np.full(N, 0.05 + (0.1 + 0.2 * u) * self.z)
-        self.g = np.clip(u * 6 - 3.2 * MID, 0, 1)  # adding laser after laser
+        self.aim, self.spread = 0.42 * U * (0.6 + 0.4 * u), np.full(N, 0.05 + (0.1 + 0.2 * u) * self.z)
+        self.shine = np.clip(u * 6 - 3.2 * MID, 0, 1)  # adding laser after laser
         self.lines, self.sheet = 12, 0.85
-        self.d = np.full(N, 0.4 + 0.12 * self.z)
+        self.tilt = np.full(N, 0.4 + 0.12 * self.z)
 
     def f_sky(self, cue, at):
         """Three fans of thin rays side by side, together a wide sky above the audience, turning very slowly."""
-        self.a, self.w, self.lines = 0.3 * (RANK - 2) + 0.06 * np.sin(TAU * self.x / 32 + 3 * U), np.full(N, 0.35), 9
-        self.g = 1.0 * np.isin(RANK, (1, 2, 3))
-        self.d = 0.48 + 0.06 * np.sin(TAU * self.x / 32 + 1.5 * (RANK - 2))
+        self.aim, self.spread, self.lines = 0.3 * (RANK - 2) + 0.06 * np.sin(TAU * self.x / 32 + 3 * U), np.full(N,
+                0.35), 9
+        self.shine = 1.0 * np.isin(RANK, (1, 2, 3))
+        self.tilt = 0.48 + 0.06 * np.sin(TAU * self.x / 32 + 1.5 * (RANK - 2))
 
     def f_star(self, cue, at):
         """A large fan from the middle, with two narrower ones at the sides pointing outwards."""
         mid = MID < 0.1
-        self.a, self.w, self.lines = 0.42 * U + 0.05 * self.pose, np.where(mid, 0.35, 0.24), 13
-        self.g = np.where(mid | (MID > 0.9), np.where(mid == (self.k % 2 == 0), self.hit, 0.45), 0.0)
+        self.aim, self.spread, self.lines = 0.42 * U + 0.05 * self.pose, np.where(mid, 0.35, 0.24), 13
+        self.shine = np.where(mid | (MID > 0.9), np.where(mid == (self.k % 2 == 0), self.hit, 0.45), 0.0)
 
     def f_cross(self, cue, at):
         """All rays point to one spot above the audience, which shifts slowly every eight beats."""
@@ -286,116 +292,120 @@ class Lasers:
         u = u * u * (3 - 2 * u)
         fx, fy, fz = (old.uniform(-0.45, 0.45) * (1 - u) + r.uniform(-0.45, 0.45) * u for _ in range(3))
         h = np.where(TOP > 0, 0.62 - 0.25 * fy, 0.62 + 0.25 * fy)
-        self.a, self.w, self.lines = np.arctan((fx - U) / h) / 1.3, np.full(N, 0.02), 3
-        self.d = np.arctan((1.0 + 0.5 * fz) / np.hypot(fx - U, h)) / 1.3
-        self.g = np.full(N, self.hit)
+        self.aim, self.spread, self.lines = np.arctan((fx - U) / h) / 1.3, np.full(N, 0.02), 3
+        self.tilt = np.arctan((1.0 + 0.5 * fz) / np.hypot(fx - U, h)) / 1.3
+        self.shine = np.full(N, self.hit)
 
     def f_cone(self, cue, at):
         """Hollow cones that turn slowly: aimed at the audience this becomes a tunnel."""
         self.round, self.lines = 1.0, 22
-        self.w = np.full(N, 0.22 + 0.05 * math.sin(TAU * self.x / 16))
-        self.a, self.flow = 0.16 * self.pose * U, self.x / 16 * self.dir
-        self.g = np.where(np.isin(np.arange(N), (1, 3, SIDE + 1, SIDE + 3)), 0.75 + 0.25 * self.hit, 0.0)
-        self.d, self.grad = np.full(N, 0.62), 0.0
+        self.spread = np.full(N, 0.22 + 0.05 * math.sin(TAU * self.x / 16))
+        self.aim, self.flow = 0.16 * self.pose * U, self.x / 16 * self.dir
+        self.shine = np.where(np.isin(np.arange(N), (1, 3, SIDE + 1, SIDE + 3)), 0.75 + 0.25 * self.hit, 0.0)
+        self.tilt, self.grad = np.full(N, 0.62), 0.0
 
     def f_fingers(self, cue, at):
         """Beams with a fixed direction: on every hit another pair burns, left and right alike."""
         k, age = self.k, self.age
         on = random.Random(k * 31 + seed(cue, 5)).sample(range(SIDE // 2 + 1), 1 + k % 2)
-        self.a, self.w, self.lines = np.where(ODD > 0, -0.12, 0.34) * np.sign(U) * np.maximum(MID, 0.5), np.full(N,
+        self.aim, self.spread, self.lines = np.where(ODD > 0, -0.12, 0.34) * np.sign(U) * np.maximum(MID,
+                0.5), np.full(N,
                 0.05), 5
-        self.g = np.isin(np.round(MID * (SIDE // 2)).astype(int), on) * (0.3 + 0.7 * math.exp(-2.5 * age))
+        self.shine = np.isin(np.round(MID * (SIDE // 2)).astype(int), on) * (0.3 + 0.7 * math.exp(-2.5 * age))
 
     def f_sweep(self, cue, at):
         """Parallel beams that sweep together over the whole hall in two bars."""
         u = (self.x / 8) % 2
-        self.a = np.full(N, 0.42 * self.dir * math.cos(math.pi * u))
-        self.w, self.lines, self.d = np.full(N, 0.07), 7, np.full(N, 0.42 + 0.16 * math.sin(math.pi * u) ** 2)
+        self.aim = np.full(N, 0.42 * self.dir * math.cos(math.pi * u))
+        self.spread, self.lines, self.tilt = np.full(N, 0.07), 7, np.full(N, 0.42 + 0.16 * math.sin(math.pi * u) ** 2)
 
     def f_liquid(self, cue, at):
         """Two wide sheets in the haze that bob up and down above the audience like a water surface."""
         z = TAU * self.y / 32
-        self.a, self.w, self.lines, self.sheet = (0.22
+        self.aim, self.spread, self.lines, self.sheet = (0.22
                 + 0.06 * np.sin(z)) * np.sign(U), 0.32 + 0.03 * np.sin(z + 2 * U), 21, 1.0
-        self.g, self.d, self.grad = 1.0 * np.isin(RANK, (1, 3)), 0.72 + 0.14 * np.sin(z + 1.6 * U), 0.6
+        self.shine, self.tilt, self.grad = 1.0 * np.isin(RANK, (1, 3)), 0.72 + 0.14 * np.sin(z + 1.6 * U), 0.6
 
     def f_arc(self, cue, at):
         """A single ray that draws a large arc through the hall in four bars."""
         z = TAU * self.y / 16
-        self.a, self.w, self.lines, self.grad = np.full(N, 0.46 * self.dir * math.sin(z)), np.zeros(N), 1, 0.0
-        self.d, self.g = np.full(N, 0.42 - 0.26 * math.cos(z)), 1.0 * (RANK == SIDE // 2)
+        self.aim, self.spread, self.lines, self.grad = np.full(N, 0.46 * self.dir * math.sin(z)), np.zeros(N), 1, 0.0
+        self.tilt, self.shine = np.full(N, 0.42 - 0.26 * math.cos(z)), 1.0 * (RANK == SIDE // 2)
 
     def f_pendulum(self, cue, at):
         """Pendulums: each ray swings at its own tempo. They start together, drift apart, and find each other again.
         """
-        self.a, self.w, self.lines = 0.3 * np.cos(TAU * self.y / 64 * (3 + 0.5 * self.rank)) * self.dir, np.full(N,
+        self.aim, self.spread, self.lines = 0.3 * np.cos(TAU * self.y / 64
+                * (3 + 0.5 * self.rank)) * self.dir, np.full(
+                N,
                 0.012), 2
-        self.d, self.g = np.full(N, 0.3), np.full(N, 0.7 + 0.3 * self.hit)
+        self.tilt, self.shine = np.full(N, 0.3), np.full(N, 0.7 + 0.3 * self.hit)
 
     def f_tunnel(self, cue, at):
         """A large hollow cone from the middle that slowly breathes in and out."""
         self.round, self.lines, self.flow, self.grad = 1.0, 30, self.y / 24 * self.dir, 0.0
-        self.w, self.a = np.full(N, 0.24 - 0.13 * math.cos(TAU * self.y / 16)), np.full(N,
+        self.spread, self.aim = np.full(N, 0.24 - 0.13 * math.cos(TAU * self.y / 16)), np.full(N,
                 0.1 * math.sin(TAU * self.y / 32))
-        self.d, self.g = np.full(N, 0.58), 1.0 * (RANK == SIDE // 2)
+        self.tilt, self.shine = np.full(N, 0.58), 1.0 * (RANK == SIDE // 2)
 
     def f_gate(self, cue, at):
         """A gate: left and right are crossed in front of the stage, swing open in two bars and close again."""
-        self.a = -np.sign(U) * (0.3 + 0.04 * MID) * math.cos(TAU * self.y / 16)
-        self.w, self.lines, self.d = np.where(MID < 0.1, 0.02, 0.05), 5, np.full(N, 0.34)
-        self.g = np.where(MID < 0.1, 0.5, 0.6 + 0.4 * self.hit)
+        self.aim = -np.sign(U) * (0.3 + 0.04 * MID) * math.cos(TAU * self.y / 16)
+        self.spread, self.lines, self.tilt = np.where(MID < 0.1, 0.02, 0.05), 5, np.full(N, 0.34)
+        self.shine = np.where(MID < 0.1, 0.5, 0.6 + 0.4 * self.hit)
 
     def f_domino(self, cue, at):
         """Straight beams that tip over one by one, from one side of the hall to the other, and then back again."""
         n, u = self.y // 16, self.ease((self.y % 16 - 2 * self.rank) / 6)
-        self.a, self.w, self.lines = 0.3 * self.dir * (1 - 2 * (n % 2)) * (1 - 2 * u), np.full(N, 0.03), 4
-        self.d, self.g = np.full(N, 0.36), 0.45 + 0.55 * np.sin(math.pi * u) ** 2
+        self.aim, self.spread, self.lines = 0.3 * self.dir * (1 - 2 * (n % 2)) * (1 - 2 * u), np.full(N, 0.03), 4
+        self.tilt, self.shine = np.full(N, 0.36), 0.45 + 0.55 * np.sin(math.pi * u) ** 2
 
     def f_stairs(self, cue, at):
         """A staircase: every two beats a beam from the truss lands one step further into the hall, and the first
         disappears again."""
         t = self.y % 16 - 2 * self.rank
-        self.a, self.w, self.lines = np.zeros(N), np.full(N, 0.045), 5
-        self.d = 0.06 + 0.17 * self.rank + 0.02 * math.sin(TAU * self.y / 16)
-        self.g = TOP * np.where((t >= 0) & (t < 8), 0.6 + 0.4 * np.exp(-0.8 * np.maximum(t, 0)), 0.0)
+        self.aim, self.spread, self.lines = np.zeros(N), np.full(N, 0.045), 5
+        self.tilt = 0.06 + 0.17 * self.rank + 0.02 * math.sin(TAU * self.y / 16)
+        self.shine = TOP * np.where((t >= 0) & (t < 8), 0.6 + 0.4 * np.exp(-0.8 * np.maximum(t, 0)), 0.0)
 
     def f_comb(self, cue, at):
         """Combs of light where every four beats half of the teeth drop out; in a build-up they are added instead."""
         i = int(self.y % 16 // 4)
         self.lines = (17, 9, 5, 3)[3 - i if cue.section == "build" else i]
-        self.a, self.w, self.grad = -0.2 * U + 0.05 * math.sin(TAU * self.y / 32), np.full(N, 0.35), 0.0
-        self.d, self.g = np.full(N, 0.4 + 0.08 * math.sin(TAU * self.y / 16)), np.where(np.isin(RANK, (0, 4)),
+        self.aim, self.spread, self.grad = -0.2 * U + 0.05 * math.sin(TAU * self.y / 32), np.full(N, 0.35), 0.0
+        self.tilt, self.shine = np.full(N, 0.4 + 0.08 * math.sin(TAU * self.y / 16)), np.where(np.isin(RANK, (0, 4)),
                 0.7 + 0.3 * self.hit, 0.0)
 
     def f_lattice(self, cue, at):
         """A lattice: the row on the floor and the one on the truss lean against each other, and slide slowly."""
-        self.a, self.w, self.lines = np.full(N, self.dir * (0.3 + 0.1 * math.sin(TAU * self.y / 16))), np.full(N,
+        self.aim, self.spread, self.lines = np.full(N,
+                self.dir * (0.3 + 0.1 * math.sin(TAU * self.y / 16))), np.full(N,
                 0.045), 3
-        self.d, self.g = np.full(N, 0.12), np.where(TOP == self.k % 2, self.hit, 0.5)
+        self.tilt, self.shine = np.full(N, 0.12), np.where(TOP == self.k % 2, self.hit, 0.5)
 
     def f_unfold(self, cue, at):
         """Stacked fans that unfold one by one, each around its own straight edge, and close again together."""
         y = self.y % 16
         o = self.ease((y - 1.4 * self.rank) / 4) - self.ease((y - 11.8) / 4)
-        self.w, self.lines, self.d = 0.02 + 0.24 * o, 10, 0.28 + 0.09 * self.rank
-        self.a, self.g = self.dir * (1.5 * self.w - 0.42) / 1.3, 0.5 + 0.5 * o
+        self.spread, self.lines, self.tilt = 0.02 + 0.24 * o, 10, 0.28 + 0.09 * self.rank
+        self.aim, self.shine = self.dir * (1.5 * self.spread - 0.42) / 1.3, 0.5 + 0.5 * o
 
     def f_snap(self, cue, at):
         """Every bar the fans snap open, freeze, and drop away half a beat before the next."""
         t = (self.y + 0.5) % 4 - 0.5
         u, out = float(self.ease(t / 2.5)), int((self.y + 0.5) // 4) % 2 == 0
-        self.a, self.w, self.lines = 0.3 * U * (u if out else -u), np.full(N, 0.03 + 0.2 * u), 9
-        self.g = np.full(N, 0.45 + 0.55 * math.exp(-1.1 * t) if t >= 0 else 0.0)
+        self.aim, self.spread, self.lines = 0.3 * U * (u if out else -u), np.full(N, 0.03 + 0.2 * u), 9
+        self.shine = np.full(N, 0.45 + 0.55 * math.exp(-1.1 * t) if t >= 0 else 0.0)
 
     def f_bounce(self, cue, at):
         """Bouncing: on every note a single beam, in turns from the floor and from the truss, so the light zigzags
         through the hall."""
-        self.a, self.w, self.lines = np.full(N, 0.24 * self.dir), np.full(N, 0.02), 3
-        self.d, self.g = np.full(N, 0.24), (self.rank == self.k % SIDE) * (TOP == self.k % 2) * self.hit
+        self.aim, self.spread, self.lines = np.full(N, 0.24 * self.dir), np.full(N, 0.02), 3
+        self.tilt, self.shine = np.full(N, 0.24), (self.rank == self.k % SIDE) * (TOP == self.k % 2) * self.hit
 
     def f_burst(self, cue, at):
-        self.a, self.w, self.lines, self.d = 0.3 * U, np.full(N, 0.28), 12, np.full(N, 0.5)
-        self.g = 1 - TOP
+        self.aim, self.spread, self.lines, self.tilt = 0.3 * U, np.full(N, 0.28), 12, np.full(N, 0.5)
+        self.shine = 1 - TOP
 
     # --- the lamps in the room -----------------------------------------------------
     def light(self, n):
@@ -411,7 +421,7 @@ class Lasers:
             b = np.array([0.55 + 0.45 * self.sw])
         elif kind == "wall":  # left on one note, right on the next
             on = np.where(np.abs(u) < 1e-6, self.k % 4 == 0, np.sign(u) * self.dir == 1 - 2 * (self.k % 2))
-            b = on * hit * (0.0 if self.g.max() < 0.05 else 1.0)
+            b = on * hit * (0.0 if self.shine.max() < 0.05 else 1.0)
         elif kind in ("scissor", "blinds"):
             b = (i % 2 == self.k % 2) * hit
         elif kind == "chase":
@@ -446,7 +456,7 @@ class Lasers:
         elif kind == "snap":
             # every bar another half, which lingers and fades just before the next
             r = random.Random(int((self.y + 0.5) // 4) * 17 + n)
-            b = np.isin(i, r.sample(range(n), max(1, n // 2))) * self.g.max()
+            b = np.isin(i, r.sample(range(n), max(1, n // 2))) * self.shine.max()
         elif kind == "cone":
             z = TAU * (self.x / 4 * self.dir - i / n)
             b = (0.5 + 0.5 * np.cos(z)) ** 2.5

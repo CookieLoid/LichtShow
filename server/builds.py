@@ -25,7 +25,7 @@ class Builds:
 
     def open(self, cue, n, s):
         """The hit on beat one of the drop: one or two white lamps, the others open in colour and fade out slowly."""
-        self.opened, self.ft[:] = True, -99
+        self.opened, self.flash_at[:] = True, -99
         self.scene.move = self.drop_move or self.scene.move
         # the first drop still holds something back
         a = self.pick(n, many(n, 1 if self.drops % 2 and s["drops"] < 1.5 or n < 4 else 2), "random")
@@ -77,7 +77,7 @@ class Builds:
             return
         self.done = key
         u = max(cue.run, cue.progress)
-        self.ft[:] = -99
+        self.flash_at[:] = -99
         self.fire(self.pick(n, many(n, 1 + (u > 0.5 and n > 3)), "random"),
                 pal[cue.beat // 4 % len(pal)] * (0.6 + 0.4 * u), cue.t, 0.15, 0.12)
 
@@ -109,20 +109,21 @@ class Builds:
         """Tracks how good this build-up is compared with an average build-up, -1..1, and says whether it is too weak
         to flash. Follows slowly, because by ear the judgement changes along the way. Only in dance music: in calm
         music this measure says nothing."""
-        dt, self.gd_t = cue.t - self.gd_t, cue.t
+        dt, self.build_quality_t = cue.t - self.build_quality_t, cue.t
         g = (2 * cue.good - 1) * min(1.0, max(0.0, (cue.heat - 0.4) / 0.3))
         if cue.to_drop is not None:
             g = max(g, -0.5)  # the drop is certainly coming: then the build-up may at most be a bit more restrained
-        self.gd = g if not 0 <= dt < 1 else self.gd + min(1.0, dt / 0.8) * (g - self.gd)
-        self.faint = self.gd < (-0.55 if self.faint and 0 <= dt < 1 else -0.7)
+        self.build_quality = (g if not 0 <= dt < 1
+                else self.build_quality + min(1.0, dt / 0.8) * (g - self.build_quality))
+        self.faint = self.build_quality < (-0.55 if self.faint and 0 <= dt < 1 else -0.7)
         return self.faint
 
     def hush(self, cue, n, pal):
         """After a false peak: everything off, together with the music. After that at most one lamp per group of six
         breathes along very softly, so the real drop can still make the whole room burst open. In real silence and
         in the last beats before the drop it stays completely dark."""
-        self.st_k, self.push0, self.done, self.fade, self.fade_t = 0.0, None, None, 0.0, cue.t
-        self.ft[:] = -99
+        self.stream_level, self.push0, self.done, self.fade, self.fade_t = 0.0, None, None, 0.0, cue.t
+        self.flash_at[:] = -99
         out, left = np.zeros((n, 3)), 99.0 if cue.to_drop is None else cue.to_drop * cue.bpm / 60
         up = min(1.0, max(0.0, (cue.held - 1.5) / 3)) * min(1.0, max(0.0, (left - 1) / 2))
         if up <= 0 or cue.level < 0.1:
@@ -145,7 +146,7 @@ class Builds:
         if cue.dark or (cue.to_drop is not None and cue.to_drop < (60 if strikes is None else 18) / cue.bpm):
             return np.zeros((n, 3)), True
         u = cue.run or p
-        g = self.gd
+        g = self.build_quality
         q = self.pushing(cue)
         if self.order is None or len(self.order) != n:
             self.order = r.sample(range(n), n)
@@ -188,8 +189,9 @@ class Builds:
         if not cue.flash and cue.step == 1 and cue.run + p > 0.05:
             self.knock(cue, n, pal, max_hz)
             # separate hits: a flash on each hit, while the glow underneath keeps growing
-            pop = np.clip(1 - (t - self.ft - self.fdur) / np.maximum(self.ftail, 0.03), 0, 1)[:, None]
-            bed = brightest(self.fcol * pop, bed * (0.8 - 0.25 * u))
+            pop = np.clip(1 - (t - self.flash_at - self.flash_hold) / np.maximum(self.flash_tail, 0.03), 0, 1)[:,
+                    None]
+            bed = brightest(self.flash_colour * pop, bed * (0.8 - 0.25 * u))
         if not cue.flash:  # the ordinary glow makes way for the run-up
             if not cue.run:  # not sure a drop is coming: only grow along softly
                 self.fade, self.fade_t = 1.0, t
@@ -210,7 +212,7 @@ class Builds:
             if fresh and t - self.last_t > 0.9 / max(max_hz, rate * cue.bpm / 60):
                 w = min(1.0, self.whiter(q) * (1 + 0.3 * g)) * s["white"]
                 c = pal[0] * (1 - w) + w
-                self.ft[:] = -99
+                self.flash_at[:] = -99
                 gap = 60 / cue.bpm / rate
                 # toward the drop more and more often two lamps at once
                 k = 2 if n > 3 and r.random() < 0.15 + 0.75 * q + 0.3 * g else 1
@@ -218,10 +220,10 @@ class Builds:
                 self.fire(self.pick(n, many(n, k), "random"),
                         c * soft * (0.7 + 0.3 * q) * (1 + 0.25 * g) * (1 - w + w * self.power(s, q)), t,
                         clamp(0.42 * gap, 0.07, 0.15), 0.03)
-        on = (t - self.ft < self.fdur)[:, None]
+        on = (t - self.flash_at < self.flash_hold)[:, None]
         # the glow gradually gives way to the flashes
         want, dt = clamp(0.8 - 1.6 * max(u - 0.5, q), 0, 1), t - self.fade_t
         self.fade = (min(want, 0.4) if not 0 <= dt < 0.5
                 else self.fade + clamp(want - self.fade, -dt / 0.5, dt / 0.8))
         self.fade_t = t
-        return np.where(on, brightest(self.fcol, bed), brightest(bed, calm * self.fade)), self.fade < 0.5
+        return np.where(on, brightest(self.flash_colour, bed), brightest(bed, calm * self.fade)), self.fade < 0.5
