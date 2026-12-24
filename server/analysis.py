@@ -141,6 +141,19 @@ def twice(F, p):
     return float(max(0.0, min(out)))
 
 
+def halved(F, beats, p):
+    """Tikt het raster dubbel zo snel als je zou meetikken? In een rustige rock- of popbeat valt de kick dan maar om de vier tellen
+    (op 1, met de snare op 3) en juist niet om de twee, zoals in echt snelle muziek. Enkel voor het tempo dat je te zien krijgt."""
+    i = np.asarray(beats, float).round().astype(int)
+    i = i[(i > 10 * FPS) & (i < len(F) - 3 * FPS)]
+    if 60 * FPS / p < 138 or len(i) < 64:
+        return False
+    k = np.max([F[i + d, 5] for d in range(-2, 3)], axis=0) / (np.percentile(F[:, 5], 97) + 0.05)
+    k = k - k.mean()
+    two, four = (float((k[n:] * k[:-n]).mean() / ((k * k).mean() + 1e-6)) for n in (2, 4))
+    return four > 0.35 and four - two > 0.3 and two < 0.15
+
+
 def fast(F, p):
     """Hetzelfde voor een heel nummer: geldt het in genoeg stukken waar de bas speelt?"""
     if 60 * FPS / p > FAST:
@@ -379,7 +392,7 @@ def analyse_track(F):
     pk = np.where((fb[1:-1] >= fb[:-2]) & (fb[1:-1] > fb[2:]) & (fb[1:-1] > thr))[0] + 1
     lev = smooth(F[:, 0], FPS // 2)
     lev = np.clip(lev / (np.percentile(lev, 95) + 1e-9), 0, 1)
-    return dict(bpm=60 * FPS / p, fast=fast(F, p), clarity=clar, club=club, dur=n / FPS,
+    return dict(bpm=60 * FPS / p, fast=fast(F, p), half=halved(F, beats, p), clarity=clar, club=club, dur=n / FPS,
                 beats=(beats / FPS).round(3).tolist(), kicks=(pk / FPS).round(3).tolist(),
                 drops=drops, builds=builds, breaks=breaks,
                 level=lev[::5].round(3).tolist(), hi=float(np.percentile(F[:, 8], 97)) + 1e-6)

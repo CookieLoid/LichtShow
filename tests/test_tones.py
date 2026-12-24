@@ -11,6 +11,8 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 import analysis as A
 import app
+import genre
+import library
 import tones
 from show import Cue, Show
 
@@ -125,6 +127,33 @@ class Wissel(unittest.TestCase):
             c.new_t -= 20                      # een tijdje later mag het weer
             asyncio.run(speel(1.8))
             self.assertTrue(gezocht)
+
+
+
+class Tempo(unittest.TestCase):
+    def beat(self, kick, bpm=174):
+        """Kick op de tellen van `kick` (in een maat van vier op dit tempo)."""
+        F, per = np.zeros((4000, A.NF), np.float32), 3000 / bpm
+        for k in range(int(4000 / per) - 1):
+            F[int(k * per), 5] = 1.0 if k % 4 in kick else 0.05
+        return F, np.arange(int(4000 / per) - 1) * per, per
+
+    def test_rustige_beat_telt_half(self):
+        self.assertTrue(A.halved(*self.beat((0,))))             # kick op 1, snare op 3: je tikt 87 mee
+        self.assertFalse(A.halved(*self.beat((0, 2))))          # punk: echt 174
+        self.assertFalse(A.halved(*self.beat((0, 1, 2, 3))))
+        self.assertFalse(A.halved(*self.beat((0,), 120)))       # een gewoon tempo blijft zoals het is
+        self.assertFalse(A.halved(np.zeros((500, A.NF), np.float32), np.arange(20) * 17.0, 17.0))
+
+    def test_getoond_tempo(self):
+        self.assertEqual([library.tempo(dict(bpm=100, **q)) for q in ({}, dict(fast=True), dict(half=True))], [100, 200, 50])
+
+
+class Brom(unittest.TestCase):
+    def test_zonder_beat_geen_techno(self):
+        like = np.eye(len(genre.KINDS))[0]
+        self.assertLess(genre.ceiling(0.0, like), 0.5)          # niets te horen dan een donkere toon
+        self.assertGreater(genre.ceiling(0.3, like), 1.0)       # een echte beat, ook een gebroken
 
 
 if __name__ == "__main__":

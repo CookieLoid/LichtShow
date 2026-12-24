@@ -910,7 +910,7 @@ class Core:
             silent=now - self.heard_t > 12, feather=round(self.show.feather, 2), heat=round(float(self.heat), 2), pairing=self.pairing["code"] if self.pairing and not self.pairing["ok"] else None,
             source=src, connected={k: now - v.last_rx < 1.5 for k, v in self.live.items()},
             section=c.section, club=round(c.club * (0.1 + 0.9 * c.drive), 2), style=round(c.club, 2), bpm=round(c.bpm),
-            tempo=round(c.bpm) if self.known and self.lock else self.live[src].bpm() if src else None,      # None zolang het niet zeker is
+            tempo=round(c.bpm * (0.5 if self.lock[0].a.get("half") else 1)) if self.known and self.lock else self.live[src].bpm() if src else None,      # None zolang het niet zeker is
             to_drop=c.to_drop and round(c.to_drop, 1), genre=self.genre_text(),
             hue=dict(status="simulatie" if SIM else self.hue.status, ip=self.cfg["hue"].get("ip"), paired=bool(self.cfg["hue"].get("user")),
                      areas=[{k: a[k] for k in ("id", "name", "n")} for a in self.hue.areas], area=self.cfg["hue"].get("area"), lamps=self.lamps()),

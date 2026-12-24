@@ -112,7 +112,14 @@ def character(F, a, name=""):
 def analyse(F, name=""):
     """(analyse, karakter)"""
     a = A.analyse_track(F)
-    return a, character(F, a, name)
+    c = character(F, a, name)
+    a["half"] = bool(a.get("half")) and c["energy"] < A.HEAVY       # drum & bass telt wel op het volle tempo
+    return a, c
+
+
+def tempo(a):
+    """Het tempo zoals je het zou meetikken."""
+    return a["bpm"] * (2 if a.get("fast") else 0.5 if a.get("half") else 1)
 
 
 def analyse_file(path, rel=""):
@@ -509,7 +516,7 @@ class Library:
         return real
 
     def listing(self):
-        return [dict(id=k, title=e.meta["title"], artist=e.meta["artist"], source=e.meta["source"], genre=e.meta.get("genre", ""), bpm=round(e.a["bpm"] * (1 + bool(e.a.get("fast")))),
+        return [dict(id=k, title=e.meta["title"], artist=e.meta["artist"], source=e.meta["source"], genre=e.meta.get("genre", ""), bpm=round(tempo(e.a)),
                      dur=round(e.a["dur"]), drops=len(e.a["drops"]), **{q: e.meta.get("seen", {}).get(q) for q in ("level", "groove", "busy", "vim", "hard", "calm", "builds", "like")})
                 for k, e in sorted(self.items.items(), key=lambda x: x[1].meta["title"].lower())]
 
