@@ -8,6 +8,7 @@ import re
 import multiprocessing
 import shutil
 import subprocess
+import threading
 from concurrent.futures import CancelledError, ProcessPoolExecutor
 
 import numpy as np
@@ -165,6 +166,7 @@ def climbs(drive, drops, per):
 class Entry:
     def __init__(self, meta, path):
         self.meta, self.path, self.a, self._F = meta, path, meta["analysis"], None
+        self.gate = threading.RLock()
         self.top = self.drive = self.pace = self.wave = self.flow = self.trip = None
         self.energy, self.genres, self.like, self.riff = None, [], "", None
         self.bloom, self.drums, self.drum_t, self.wall, self.mid = None, [], [], None, None
@@ -189,6 +191,10 @@ class Entry:
         return self
 
     def ready(self):
+        with self.gate:                 # de heranalyse en het licht kunnen hetzelfde nummer tegelijk klaarmaken
+            return self._ready()
+
+    def _ready(self):
         """Berekent hoe hard en hoe gespannen het nummer op elk moment is."""
         if self.drive is None:
             self.drive = A.settle(self.F, self.a, A.drive_curve(self.F))

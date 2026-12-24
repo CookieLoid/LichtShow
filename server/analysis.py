@@ -413,14 +413,14 @@ def first_power(F, on, per):
     v, b = (smooth(F[:, q], int(4 * per * FPS))[::5][:n] for q in (0, 1))
     c = np.cumsum(np.stack([np.r_[0, F[::5, 0][:n]], np.r_[0, F[::5, 1][:n]], np.r_[0, on.astype(float)]]), 1)
     mean = lambda i, j: (c[:, j] - c[:, i]) / (j - i)
-    out, best = [], None
+    out, best, low = [], None, 0.02 * max(float(np.percentile(F[:, 0], 95)), 1e-6)
     for i in range(int(64 * beat), n - int(96 * beat)):
         after, now, was = mean(i + 10, i + int(64 * beat)), mean(i + 5, i + int(8 * beat)), mean(i - int(8 * beat), i - 5)
         old = slice(max(0, i - int(160 * beat)), i - int(2 * beat))
         ok = after[2] > 0.85 and now[0] > 1.35 * was[0] and now[1] > 1.35 * was[1] \
             and np.percentile(v[old], 90) < 0.82 * after[0] and np.percentile(b[old], 90) < 0.87 * after[1]
-        if ok and (best is None or now[0] / was[0] > best[0]):
-            best = (now[0] / was[0], i, after[0])
+        if ok and (best is None or now[0] / max(was[0], low) > best[0]):      # voor de klap kan het doodstil zijn
+            best = (now[0] / max(was[0], low), i, after[0])
         elif best and i - best[1] > 16 * beat:
             (_, i, top), best = best, None
             w, kick = range(max(0, 5 * i - FPS), 5 * i + FPS), np.percentile(F[:, 5], 95)

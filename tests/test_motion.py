@@ -103,6 +103,25 @@ class Zwaaien(unittest.TestCase):
             self.assertEqual(best > 50 * 20, stil)
 
 
+class Vlot(unittest.TestCase):
+    def test_buiten_dansmuziek_zwaaien_ze_hoorbaar_mee(self):
+        """In een gewoon popnummer duurt een golf enkele seconden, gelijk hoe het tempo geteld wordt; in een breakdown blijft ze traag."""
+        def gang(heat, bpm, level=0.6, power=0.6):
+            sh, v = Show(3), []
+            for i in range(50 * 60):
+                t = i / 50
+                b = t * bpm / 60
+                sh.render(Cue(t=t, song="x", section="groove" if heat < 0.5 else "break", beat=int(b), phase=b % 1, bpm=bpm, heat=heat, club=heat, level=level, power=power, drive=0.4), 6, {**app.DEFAULTS, "running": True})
+                v.append(np.hypot(*sh.motion.v).mean())
+            return float(np.mean(v[500:]))
+        traag, pop = gang(1.0, 128), [gang(0.3, q) for q in (70, 94, 140, 188)]
+        self.assertGreater(min(pop), 5)
+        self.assertLess(max(pop), 25)
+        self.assertLess(max(pop) / min(pop), 2.2)
+        self.assertLess(gang(0.1, 90, 0.2, 0.05), 0.75 * float(np.mean(pop)))
+        self.assertLess(traag, min(pop))
+
+
 class Verloop(unittest.TestCase):
     def test_zelfde_zaad_zelfde_beweging(self):
         a, b = follow(WHOLE)[0], follow(WHOLE)[0]

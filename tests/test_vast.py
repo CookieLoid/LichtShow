@@ -8,6 +8,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
+import analysis as A
 import app
 from show import Brake, Cue, Show
 
@@ -46,6 +47,30 @@ class TweeLampen(unittest.TestCase):
             op = np.diff(np.array(uit), axis=0)
             self.assertEqual(int((op.min(1) > 0.35).sum()), 0)
             self.assertGreater(int((op.max(1) > 0.35).sum()), 10)        # het flitst wel degelijk
+
+
+class TegelijkKlaarmaken(unittest.TestCase):
+    def test_twee_draden_een_nummer(self):
+        """Het licht volgt een nummer terwijl de heranalyse het ook klaarmaakt: dat gaf een fout in de lichtlus."""
+        import threading
+        import library
+        from synth import techno
+        F = A.Extractor().feed(techno(128, seed=4)[0]).astype(np.float32)
+        a = A.analyse_track(F)
+        for _ in range(4):
+            e, fout = library.Entry(dict(id="x", title="x", artist="", source="bestand", analysis=a, rev="", genre="techno"), ""), []
+            e._F = F
+
+            def volg():
+                try:
+                    for k in range(40):
+                        e.cue(k / 2)
+                except Exception as x:
+                    fout.append(repr(x))
+            T = [threading.Thread(target=volg) for _ in range(4)]
+            [t.start() for t in T]
+            [t.join() for t in T]
+            self.assertEqual(fout, [])
 
 
 class TrageSpeaker(unittest.TestCase):

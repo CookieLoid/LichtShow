@@ -66,6 +66,7 @@ class Motion:
         self.far = np.maximum(self.pair.max(), 1)
         self.p = self.pose(0.0)                                 # waar ze nu wijzen
         self.v, self.r = np.zeros((2, n)), self.p.copy()         # hoe snel ze draaien, en waar ze nu zouden moeten zijn
+        self.lap, self.big = 32, 12.0                             # tellen per golf en hoe breed ze is, zie pace
         self.zoom, self.meet, self.near = 1.0, 0.0, 0.0          # breedte van de bundel, hoezeer alles op de dj mikt, hoe ver de opbouw is
         self.t, self.x, self.key, self.song, self.sec = None, 0.0, None, None, None
         self.start, self.from_, self.dur, self.wait = self.p.copy(), 0.0, 1.0, np.zeros(n)
@@ -84,6 +85,15 @@ class Motion:
         if cue.section == "build" or cue.run > 0.05:
             return "build"
         return "calm" if cue.section == "break" or self.hard < (0.3 if self.name_of("groove") else 0.42) else "groove"
+
+    def pace(self, cue, part):
+        """Hoeveel tellen een trage golf duurt, en hoe breed ze is. Buiten dansmuziek telt de klok en niet de tel: dan zwaaien de spots in vier tot zeven
+        seconden heen en weer, even vlot als de lampen aanzwellen. In een breakdown en in stille muziek blijft het traag."""
+        self.lap, self.big = {"calm": 32, "warm": 16}.get(part, 8), 12.0
+        if cue.heat < 0.5 and part in ("calm", "warm"):
+            soft = self.loud < 0.35
+            want = (6.5 - 2.5 * min(1.0, cue.power)) * (1.8 if soft else 1) * cue.bpm / 60
+            self.lap, self.big = min((4, 8, 16, 32, 64), key=lambda b: abs(math.log(b / want))), 12.0 if soft else 18.0
 
     def name_of(self, part):
         return self.key is not None and self.key[0] == part
@@ -142,6 +152,7 @@ class Motion:
             self.key, self.sec, name = (part, nr), cue.section, self.pick(cue, part, nr)
             if fresh or name != self.name or name != "park":
                 self.name = name
+                self.pace(cue, part)
                 self.last, self.used[name] = (self.last + [name])[-4:], self.used.get(name, 0) + 1
                 # bij een drop vertrekt het midden eerst; bij een wissel gaat het paar per paar of samen
                 wait = 0.25 * self.pair if name == "open" else 0.25 * (self.pair if self.alt < 0.5 else self.far - self.pair) * (self.alt < 0.8) if part in ("groove", "drop") else 0.0
@@ -228,24 +239,24 @@ class Motion:
 
     def f_tide(self, x):
         """Een trage golf die van spot naar spot loopt."""
-        return 20 * self.u, 34 + self.base + self.wave(x, 32 if self.name_of("calm") else 16, 12 * self.size, self.i / self.n)
+        return 20 * self.u, 34 + self.base + self.wave(x, self.lap if self.key[0] in ("calm", "warm") else 16, self.big * self.size, self.i / self.n)
 
     def f_mirror(self, x):
         """Dezelfde golf, maar links en rechts gespiegeld."""
-        return 28 * self.u * self.size, 36 + self.base + self.wave(x, {"calm": 32, "warm": 16}.get(self.key[0], 8), 12 * self.size, 0.5 * self.mid)
+        return 28 * self.u * self.size, 36 + self.base + self.wave(x, self.lap, self.big * self.size, 0.5 * self.mid)
 
     def f_fan(self, x):
         """Een waaier die traag open- en dichtgaat."""
-        z = 0.5 - 0.5 * math.cos(TAU * x / (32 if self.name_of("calm") else 16))
+        z = 0.5 - 0.5 * math.cos(TAU * x / self.lap)
         return self.u * (12 + 30 * z * self.size), 28 + self.base + 14 * z
 
     def f_drift(self, x):
         """Evenwijdige bundels die samen traag over de zaal schuiven."""
-        z = TAU * x / 32 * self.dir - 0.4 * self.u
+        z = TAU * x / min(32, 2 * self.lap) * self.dir - 0.4 * self.u
         return 8 * self.u + 20 * self.size * np.sin(z), 36 + self.base + 7 * np.cos(z)
 
     def f_wave(self, x):
-        return 24 * self.u, 36 + self.base + self.wave(x, 8 if self.name_of("groove") else 16, 14 * self.size, self.i / self.n)
+        return 24 * self.u, 36 + self.base + self.wave(x, 8 if self.name_of("groove") else min(16, self.lap), 14 * self.size, self.i / self.n)
 
     def f_cancan(self, x):
         """Pan staat stil, en de even en oneven spots gaan om de beurt op en neer."""

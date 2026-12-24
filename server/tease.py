@@ -109,7 +109,7 @@ def plan(F, a, drive, raw, builds):
         again = end
         if near and end == d and d - top > 8 * per:
             i, j, m = (int(10 * q) for q in (max(top + 4 * per, d - 20 * per), d - 4 * per, d - per))
-            if ten[j:m].mean() > ten[i:j].mean() + 0.08:       # de muziek zelf gaat nog een laatste keer omhoog: vanaf daar bouwt het licht weer mee
+            if i < j < m <= len(ten) and ten[j:m].mean() > ten[i:j].mean() + 0.08:       # de muziek zelf gaat nog een laatste keer omhoog: vanaf daar bouwt het licht weer mee
                 w = ten[i:m]
                 k = np.flatnonzero(w < w.min() + 0.2 * (w[j - i:].max() - w.min()))
                 again = min(d - 4 * per, max(top + 4 * per, (i + (k[-1] if len(k) else 0)) / 10))
