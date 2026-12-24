@@ -88,6 +88,7 @@ export const WORDS = [
   ["Swelling with the music", "Zwelt mee met de muziek", "Gonfle avec la musique", "Schwillt mit der Musik an"],
   ["Soft glow, following the melody", "Zachte gloed die de melodie volgt", "Douce lueur qui suit la mélodie", "Sanftes Glühen, folgt der Melodie"],
   ["One light on every kick", "Eén lamp op elke kick", "Une lampe à chaque kick", "Eine Lampe auf jede Kick"],
+  ["False alarm, saving the lights for the real drop", "Vals alarm, de lampen bewaren zich voor de echte drop", "Fausse alerte, les lampes se réservent pour le vrai drop", "Falscher Alarm, das Licht wartet auf den echten Drop"],
   ["Holding its breath", "Houdt de adem in", "Retient son souffle", "Hält den Atem an"],
   ["Building up, faster and faster", "Bouwt op, steeds sneller", "La montée accélère", "Baut auf, immer schneller"],
   ["Something is building up", "Er is iets in opbouw", "Quelque chose monte", "Da baut sich etwas auf"],
