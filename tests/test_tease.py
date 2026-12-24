@@ -47,6 +47,7 @@ def known(F):
     a = A.analyse_track(F)
     e = Entry(dict(id="x", title="", artist="", source="bestand", genre="techno", analysis=a), None)
     e._F = F
+    e.energy, e.genres, e.like = 0.85, ["techno"], "techno"      # het gaat hier om de valse top, niet om het genre van deze nagemaakte klank
     return e.ready()
 
 
