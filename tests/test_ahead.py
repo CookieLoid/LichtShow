@@ -1,4 +1,4 @@
-"""Dertig seconden vooruit: het netwerk, het geheugen van het nummer en wat de lampen ermee doen."""
+"""Thirty seconds ahead: the network, the memory of the song and what the lamps do with it."""
 import os
 import sys
 import time
@@ -8,12 +8,13 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 import ahead
-import analysis as A
-from show import Cue, Show
+import hearing
+from show import Show
+from tuning import Cue
 
 
 def song(parts, seed=1):
-    """parts: (seconden, sterkte) na elkaar, met een beat van 120 bpm zodra het hard is."""
+    """parts: (seconds, strength) one after another, with a 120 bpm beat as soon as it is hard."""
     r, out = np.random.default_rng(seed), []
     for sec, v in parts:
         F = np.abs(r.normal(0, 0.02, (sec * 50, 21))).astype(np.float32)
@@ -30,7 +31,7 @@ class R:
 
 
 def listen(F, every=50):
-    lv = A.Live()
+    lv = hearing.Live()
     lv.ex = R()
     for i in range(0, len(F), 5):
         lv.push(F[i:i + 5], (i + 5) / 50)
@@ -54,7 +55,8 @@ class Vooruit(unittest.TestCase):
             self.assertTrue(lv.ahead.omen() is None or 0 <= lv.ahead.omen() <= 1)
 
     def test_schets_voor_de_balk(self):
-        """Wat de afspeelbalk in grijs toont: per twee seconden een hoogte en een twijfel binnen de grenzen, en een drop die nooit in het verleden ligt."""
+        """What the playback bar shows in grey: every two seconds a height and a doubt within the limits, and a drop
+        that is never in the past."""
         self.assertIsNone(ahead.Ahead().sketch())
         seen = 0
         for _, lv in listen(self.F, 100):
@@ -70,7 +72,8 @@ class Vooruit(unittest.TestCase):
         self.assertGreater(seen, 20)
 
     def test_verloop_klopt_beter_dan_stilstaan(self):
-        """Een nummer dat zich herhaalt: het verwachte verloop zit er minder ver naast dan 'het blijft zoals nu', en waar het twijfelt, zit het er verder naast."""
+        """A song that repeats itself: the expected course is less far off than 'it stays as it is now', and where it
+        doubts, it is further off."""
         F = song([(24, 0.15), (24, 0.95)] * 4)
         vol = F[:, 0]
         fout, stil = [], []
@@ -86,7 +89,8 @@ class Vooruit(unittest.TestCase):
         self.assertLess(np.mean(fout), 0.8 * np.mean(stil))
 
     def test_aangekondigd_moment_blijft_staan(self):
-        """Een verwachte drop telt af naar zijn eigen moment. Hij schuift niet telkens verder op, en in een nummer dat zich herhaalt, komt hij meestal ook echt."""
+        """An expected drop counts down to its own moment. It does not keep moving further away, and in a song that
+        repeats itself it usually really comes."""
         F = song([(24, 0.15), (24, 0.95)] * 5)
         merken, nu = [], None
         for t, lv in listen(F, 25):
@@ -104,7 +108,7 @@ class Vooruit(unittest.TestCase):
         self.assertGreaterEqual(sum(np.abs(echt - g).min() <= 3 for _, g, _ in merken), 2, merken)
 
     def test_lange_set_onthoudt_de_juiste_wendingen(self):
-        """Na tien minuten vergeet de voorspeller het oudste stuk; de onthouden wendingen schuiven mee."""
+        """After ten minutes the forecaster forgets the oldest part; the remembered turns shift along."""
         a = ahead.Ahead()
         r = np.random.default_rng(1)
         for i in range(ahead.LONGEST + 400):
@@ -149,7 +153,8 @@ class Vooruit(unittest.TestCase):
         p = ahead.power(e)
         self.assertLess(p[100], 0.2)
         self.assertGreater(p[500], 0.8)
-        self.assertAlmostEqual(float(ahead.power(np.full(400, 0.5))[9]), 0.7, 2)     # alles even hard: gewoon voluit
+        # everything equally hard: just full on
+        self.assertAlmostEqual(float(ahead.power(np.full(400, 0.5))[9]), 0.7, 2)
 
 
 class Kracht(unittest.TestCase):

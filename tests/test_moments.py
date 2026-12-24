@@ -6,7 +6,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 import moments
-from show import Cue, Show
+from show import Show
+from tuning import Cue
 
 S = dict(palette="auto", custom=[], saturation=1, bright=[0.02, 1], strobe=True, white=1.0, strobe_level=0.4,
         energy=0.9, panic=False, size="auto")
@@ -38,15 +39,15 @@ class Moments(unittest.TestCase):
         b = moments.bloom(F)
         self.assertGreater(b[600:680].max(), 0.6)
         self.assertEqual(b[:600].max(), 0)
-        F[600:680, 1] = 0.6                         # met een beat eronder is het gewoon de muziek
+        F[600:680, 1] = 0.6  # with a beat under it, it is just the music
         self.assertLess(moments.bloom(F)[620:680].max(), 0.3)
 
     def test_lange_toon(self):
         F = calm()
         F[:, 5:9] = 0.02
-        F[::12, 5:9] = 0.5                          # getokkel
+        F[::12, 5:9] = 0.5  # plucking
         self.assertLess(moments.held(F)[200:].max(), 0.2)
-        F[600:680, 5:9] = 0.0                       # de toon blijft, het getokkel valt weg
+        F[600:680, 5:9] = 0.0  # the tone stays, the plucking drops away
         F[600:680, 3] = 0.18
         self.assertGreater(moments.held(F)[600:680].max(), 0.6)
 
@@ -78,7 +79,7 @@ class Moments(unittest.TestCase):
             L = play(bloom=lambda t: kracht if 5 < t < 6 else 0.0)
             rust, open_ = L[230:250].mean(0), L[250:380].max(0)
             self.assertTrue(laag <= (open_ - rust > 0.2).sum() <= hoog, (kracht, open_ - rust))
-            self.assertLess(np.diff(L[250:380], axis=0).max(), 0.06)          # nooit een flits
+            self.assertLess(np.diff(L[250:380], axis=0).max(), 0.06)  # never a flash
 
     def test_drumsolo_tikt_lamp_per_lamp(self):
         def drum(t):
@@ -94,7 +95,7 @@ class Moments(unittest.TestCase):
 
 class Zweven(unittest.TestCase):
     def pad(self, tikken=False):
-        """Lange, in elkaar vloeiende tonen; met `tikken` erbij scherpe aanslagen en een hihat."""
+        """Long tones flowing into each other; with `tikken` added, sharp attacks and a hi-hat."""
         i = np.arange(2000)
         F = np.zeros((2000, 21), np.float32)
         F[:, 0], F[:, 2], F[:, 3], F[:, 6] = 0.2, 0.3 + 0.03 * np.sin(i / 40), 0.2 + 0.02 * np.sin(i / 55), 0.1
@@ -106,7 +107,7 @@ class Zweven(unittest.TestCase):
     def test_herkent_lange_tonen(self):
         self.assertGreater(moments.airy(self.pad())[-1], 0.8)
         self.assertLess(moments.airy(self.pad(True)).max(), 0.1)
-        self.assertEqual(moments.airy(np.zeros((2000, 21), np.float32)).max(), 0)        # stilte zweeft niet
+        self.assertEqual(moments.airy(np.zeros((2000, 21), np.float32)).max(), 0)  # silence does not float
         self.assertEqual(moments.airy(np.zeros((3, 21), np.float32)).max(), 0)
 
     def licht(self, air, n=6, heat=0.15, power=0.6):
@@ -124,11 +125,11 @@ class Zweven(unittest.TestCase):
         for n in (1, 2, 6, 12):
             out, sh = self.licht(1.0, n)
             self.assertTrue(np.isfinite(out).all())
-            self.assertGreater(np.ptp(out, 0).min(), 0.25)                    # elke lamp doet mee
-            self.assertLess(np.abs(np.diff(out, axis=0)).max(), 0.06)         # en nooit met een sprong
+            self.assertGreater(np.ptp(out, 0).min(), 0.25)  # every lamp takes part
+            self.assertLess(np.abs(np.diff(out, axis=0)).max(), 0.06)  # and never with a jump
             if n > 2:
-                self.assertLess((out > 0.7).all(1).mean(), 0.01)              # nooit de hele kamer voluit
-                self.assertGreater(np.ptp(out, 1).mean(), 0.2)                # genoeg donker ertussen
+                self.assertLess((out > 0.7).all(1).mean(), 0.01)  # never the whole room at full
+                self.assertGreater(np.ptp(out, 1).mean(), 0.2)  # enough dark in between
         self.assertEqual(sh.doing(Cue(t=0, heat=0.15)), "Drifting along with the music")
 
     def test_krachtiger_is_voller(self):
@@ -138,7 +139,8 @@ class Zweven(unittest.TestCase):
         self.assertTrue(np.array_equal(self.licht(1.0, heat=0.9)[0], self.licht(0.0, heat=0.9)[0]))
 
     def test_hele_kamer_is_zeldzaam(self):
-        """Zwelt een stem telkens opnieuw aan, dan gaat enkel de eerste keer de hele kamer open; daarna neemt telkens een andere helft het over."""
+        """If a voice swells again and again, only the first time does the whole room open; after that a different
+        half takes over each time."""
         sh, s, sets = Show(3), dict(S, bright=[0.0, 1.0]), []
         for i in range(1000):
             t = i / 50

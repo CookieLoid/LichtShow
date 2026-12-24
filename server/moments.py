@@ -1,15 +1,16 @@
-"""Twee soorten momenten die een rustig nummer spannend maken: een stem of melodie die even opzwelt, en een korte drumsolo.
-Alles kijkt enkel terug in de tijd, dus het werkt hetzelfde voor een bekend nummer als voor muziek die nu voor het eerst speelt."""
+"""Two kinds of moments that make a calm song exciting: a voice or melody that swells for a moment, and a short drum
+solo. Everything only looks back in time, so it works the same for a known song as for music playing for the first
+time now."""
 import numpy as np
 
 import toll
 
 FPS = 50
-WARM = 3 * FPS     # in de eerste seconden is er nog niets om mee te vergelijken
+WARM = 3 * FPS  # in the first seconds there is nothing to compare with yet
 
 
 def mean(x, n):
-    """Gemiddelde over de laatste n beelden."""
+    """Average over the last n frames."""
     c = np.r_[0.0, np.cumsum(x, dtype=float)]
     i = np.arange(1, len(x) + 1)
     return (c[i] - c[np.maximum(i - n, 0)]) / np.minimum(i, n)
@@ -20,12 +21,13 @@ def back(x, n):
 
 
 def bloom(F):
-    """Hoe sterk de stem of melodie nu opzwelt tegenover de seconden ervoor, 0..1. Drums of bas alleen tellen niet."""
+    """How strongly the voice or melody is swelling now compared to the seconds before, 0..1. Drums or bass alone do
+    not count."""
     F = np.asarray(F, float)
     v = 0.35 * F[:, 2] + F[:, 3] + 0.6 * F[:, 4]
     now, was = mean(v, 20), back(mean(v, 200), 25)
     rise = np.clip((now / (was + 0.06) - 1.25) / 0.45, 0, 1)
-    held = np.clip((mean(v, 12) / (now + 1e-3) - 0.6) / 0.3, 0, 1)          # een losse tik is geen aangehouden klank
+    held = np.clip((mean(v, 12) / (now + 1e-3) - 0.6) / 0.3, 0, 1)  # a single tick is not a held sound
     free = 1 - np.clip((mean(F[:, 1], 25) - 0.12) / 0.2, 0, 1)
     there = np.clip((mean(F[:, 0], 20) - 0.02) / 0.02, 0, 1)
     out = rise * held * free * there
@@ -34,14 +36,15 @@ def bloom(F):
 
 
 def held(F):
-    """Klinkt er nu een lange, aangehouden toon of samenzang terwijl het getokkel en gehamer even wegvalt? 0..1. Het volume hoeft niet te stijgen."""
+    """Is there a long, held note or choir singing now while the strumming and hammering briefly drop away? 0..1. The
+    volume does not have to rise."""
     F = np.asarray(F, float)
     f, v = F[:, 5:9].sum(1), 0.35 * F[:, 2] + F[:, 3] + 0.6 * F[:, 4]
     calm, busy = mean(f, 32), back(mean(f, 250), 32)
-    # er moet wel iets zijn dat wegvalt
+    # there must be something that drops away
     still = np.clip((0.86 - calm / (busy + 0.02)) / 0.22, 0, 1) * np.clip((busy - 0.12) / 0.08, 0, 1)
     full = np.clip((mean(v, 20) / (back(mean(v, 200), 32) + 0.05) - 0.82) / 0.2, 0, 1)
-    # en de toon sterft niet uit
+    # and the note does not die away
     even = np.clip((mean(v, 8) / (mean(v, 32) + 1e-3) - 0.75) / 0.2, 0, 1)
     free = 1 - np.clip((mean(F[:, 1], 32) - 0.2) / 0.15, 0, 1)
     out = still * full * even * free * np.clip((mean(F[:, 0], 20) - 0.02) / 0.02, 0, 1)
@@ -50,18 +53,20 @@ def held(F):
 
 
 def voice(F):
-    """Elk moment waarop de stem of melodie de aandacht krijgt: ze zwelt op of houdt een lange toon aan."""
+    """Every moment where the voice or melody gets the attention: it swells or holds a long note."""
     return np.maximum(bloom(F), 0.65 * held(F))
 
 
 def wall(F):
-    """Hoe vol en fel het midden en hoog klinken, 0..1: een muur van gitaren is krachtig zonder dat er scherpe slagen in zitten."""
+    """How full and intense the mids and highs sound, 0..1: a wall of guitars is powerful without any sharp hits in
+    it."""
     F = np.asarray(F, float)
     return np.clip((mean(F[:, 3] + F[:, 4], 75) - 0.65) / 0.5, 0, 1)
 
 
 def drums(F):
-    """Slagen van een korte drumsolo: (beeld, kracht 0..1). Trommels die invallen waar er net nog weinig laag geluid was."""
+    """Hits of a short drum solo: (frame, power 0..1). Drums that come in where there was little low sound just
+    before."""
     F = np.asarray(F, float)
     if len(F) < 100:
         return []
@@ -75,14 +80,13 @@ def drums(F):
     for i in np.flatnonzero(pk):
         if i < WARM:
             continue
-        near = pk[max(0, i - 45):i].sum()                 # een losse klap is nog geen solo
-        # enkele heel zware slagen, hoogstens twaalf seconden nadat de drums invallen en voor er een vaste beat loopt:
-        # ze kondigen iets aan
+        near = pk[max(0, i - 45):i].sum()  # a single hit is not a solo yet
+        # a few very heavy hits, at most twelve seconds after the drums come in and before a steady beat runs: they
+        # announce something
         solo = (heavy[i] and 1 <= heavy[max(0, i - 200):i].sum() and heavy[max(0, i - 400):i].sum() < 8
                 and not heavy[max(0, i - 1000):max(0, i - 600)].any())
         w = max(rise[min(i + 5, len(F) - 1)] * min(1.0, 0.35 + 0.35 * near), 0.75 * solo)
-        # een trommel slaat in: het laag springt op. Een medeklinker van een stem boven een aanzwellende toon doet dat
-        # niet
+        # a drum comes in: the low end jumps up. A consonant of a voice over a swelling note does not do that
         was = low[max(0, i - 6):i]
         w *= min(1.0, max(0.0, (low[i:i + 5].max() - was.min()) / (was.mean() + 0.1) - 0.42) / 0.25)
         if w > 0.25 and i - last >= 5:
@@ -92,14 +96,15 @@ def drums(F):
 
 
 class Watch:
-    """Dezelfde momenten bij muziek die nu speelt. Een stem of een muur van gitaren verandert traag: tien keer per seconde kijken is genoeg.
-    Een drumslag telt meteen, maar enkel waar er net een slag viel is er iets te herrekenen."""
+    """The same moments for music playing now. A voice or a wall of guitars changes slowly: looking ten times per
+    second is enough. A drum hit counts right away, but only where a hit just fell is there anything to
+    recalculate."""
 
     def __init__(self):
         self.at, self.slow, self.voice, self.wall, self.high, self.hit, self.air, self.toll = 0, -1, 0.0, 0.0, 1e-6, None, 0.0, 0.0
 
     def step(self, F, count, born):
-        """F: het geheugen van het gehoor, `count`: hoeveel beelden er al waren, `born`: waar dit nummer begon."""
+        """F: the memory of the listening, `count`: how many frames there have been, `born`: where this song began."""
         if count == self.at:
             return
         new, self.at = max(1, count - self.at), count
@@ -122,15 +127,16 @@ class Watch:
 
 
 def airy(F, step=25):
-    """Hoe zweverig de muziek nu klinkt, 0..1, elke halve seconde over de laatste acht seconden: lange tonen en galm die blijven hangen en in
-    elkaar overvloeien, zonder scherpe aanslagen of tikkende hihats. Dat staat los van hoe luid of krachtig het is."""
+    """How floaty the music sounds now, 0..1, every half second over the last eight seconds: long notes and reverb
+    that linger and flow into each other, without sharp attacks or ticking hihats. This is separate from how loud
+    or powerful it is."""
     F, w = np.asarray(F, np.float32), 8 * FPS
     out = np.zeros(max(1, len(F) // step))
     if len(F) < w // 2:
         return out
     v = F[:, 2] + F[:, 3]
     dips = np.lib.stride_tricks.sliding_window_view(v, 30)[::10]
-    floor = dips.min(1) / (dips.max(1) + 1e-6)          # hoeveel er tussen twee aanslagen blijft klinken
+    floor = dips.min(1) / (dips.max(1) + 1e-6)  # how much keeps sounding between two attacks
     move, loud = np.cumsum(np.r_[0, 0, np.abs(np.diff(v))]), np.cumsum(np.r_[0, v])
     for j in range(len(out)):
         b = min((j + 1) * step, len(F))
@@ -146,9 +152,9 @@ def airy(F, step=25):
 
 
 def gone(F, i, span):
-    """Wat er in de `span` beelden voor beeld `i` wegviel tegenover de tien seconden ervoor, als (kaal, gat), elk 0..1. Kaal: bas en kick zijn weg en
-    er blijft een stem of melodie over. Gat: ook de roffels vallen weg, zoals vaak vlak voor een drop. Duurt het langer, dan wordt
-    dat het nieuwe gewoon en zakt dit vanzelf weer weg."""
+    """What dropped away in the `span` frames before frame `i` compared to the ten seconds before that, as (bare,
+    gap), each 0..1. Bare: bass and kick are gone and a voice or melody remains. Gap: the rolls drop away too, as
+    often just before a drop. If it lasts longer, it becomes the new normal and this sinks away by itself."""
     now, old = F[max(0, i - span):i], F[max(0, i - span - 10 * FPS):max(0, i - span)]
     if len(old) < 4 * FPS or len(now) < span:
         return 0.0, 0.0
@@ -164,13 +170,14 @@ def gone(F, i, span):
 
 
 def span_of(bpm):
-    """Een tel lang luisteren: tussen twee gewone kicks is er nog niets weggevallen."""
+    """Listen for one beat: between two ordinary kicks nothing has dropped away yet."""
     return int(FPS * min(0.95, max(0.45, 60 / max(bpm, 40) * 1.05)))
 
 
 def bare(F, bpm):
-    """(kaal, gat) voor een heel nummer, per 0,1 s, meteen vanaf het punt waar het ritme wegvalt tot waar het terugkomt. Een losse klap midden in een
-    kaal stuk breekt het niet, een gewone rust van een tel telt niet, en wat om de haverklap gebeurt, hoort gewoon bij het ritme."""
+    """(bare, gap) for a whole song, per 0.1 s, right from the point where the rhythm drops away until it comes back.
+    A single hit in the middle of a bare part does not break it, an ordinary rest of one beat does not count, and
+    what happens all the time is simply part of the rhythm."""
     F, w = np.asarray(F, np.float32), span_of(bpm)
     g = np.array([gone(F, i, w) for i in range(0, len(F), 5)]).reshape(-1, 2)
     if len(g) < 10:

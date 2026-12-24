@@ -1,4 +1,5 @@
-"""De installatie op Windows, met een nagemaakte app op een eigen adres: niets komt van internet of in het echte startmenu."""
+"""The installation on Windows, with a fake app at its own address: nothing comes from the internet or goes into the
+real Start menu."""
 import http.server
 import io
 import os
@@ -92,7 +93,7 @@ class Installeren(unittest.TestCase):
             return f.read()
 
     def bewaar(self):
-        """Instellingen, een koppeling van het pc-programma en een eigen bestand van de gebruiker."""
+        """Settings, a pairing from the PC program and the user's own file."""
         for n in ("data/config.json", "agent/pc-config.json", "eigen.txt"):
             os.makedirs(os.path.dirname(os.path.join(self.map, n)), exist_ok=True)
             with open(os.path.join(self.map, n), "w") as f:
@@ -104,11 +105,12 @@ class Installeren(unittest.TestCase):
                 self.assertEqual(f.read(), "van mij")
 
     def schoon(self):
-        """Geen half werk achtergebleven."""
+        """No half-finished work left behind."""
         self.assertFalse({"new", "swap", "trash"} & set(os.listdir(self.map)))
 
     def test_map_met_andere_bestanden(self):
-        """Een map die niet van Licht Show is, blijft tot op het laatste bestand zoals hij was: ook bij verwijderen."""
+        """A folder that does not belong to Licht Show stays as it was down to the last file: also when uninstalling.
+        """
         mijn = ("docs/scriptie.txt", "tests/mijn.py", "venv/x.txt", "venv-other/x.txt", "new/x.txt", "swap/x.txt",
                 "trash/x.txt", "server/x.txt", "README.md", "LICENSE")
         for n in mijn:
@@ -145,16 +147,16 @@ class Installeren(unittest.TestCase):
         self.assertEqual((os.listdir(self.pad("bureau")), os.listdir(self.pad("start"))),
                 (["Licht Show.lnk"], ["Licht Show.lnk"]))
         with open(self.pad("bureau", "Licht Show.lnk"), "rb") as f:
-            # ook met letters buiten de codetabel
+            # also with letters outside the code page
             self.assertIn(os.path.join(self.map, "start-windows.ps1").encode("utf-16-le"), f.read())
         self.schoon()
         self.bewaar()
         os.remove(self.pad("bureau", "Licht Show.lnk"))
         self.zip("twee")
-        o = self.draai(bestand=os.path.join(self.map, "install-lichtshow.ps1"))     # de snelkoppeling Update
+        o = self.draai(bestand=os.path.join(self.map, "install-lichtshow.ps1"))  # the Update shortcut
         self.assertIn("GESTART twee", o)
         self.assertEqual(self.versie(), "twee")
-        # een weggegooide snelkoppeling komt niet terug
+        # a deleted shortcut does not come back
         self.assertEqual(os.listdir(self.pad("bureau")), [])
         self.assertEqual([m for m in os.listdir(self.map) if m.startswith("venv")], ["venv-" + nummer("twee")])
         self.bewaard()
@@ -166,7 +168,7 @@ class Installeren(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(self.map)), [".licht-show", "data", "eigen.txt"])
         self.bewaard("data/config.json", "eigen.txt")
         self.assertEqual((os.listdir(self.pad("menu")), os.listdir(self.pad("start"))), ([], []))
-        # opnieuw installeren vindt de instellingen terug
+        # reinstalling finds the settings again
         self.draai(antwoord="n\n")
         self.bewaard("data/config.json", "eigen.txt")
         self.assertEqual(os.listdir(self.pad("start")), [])
@@ -198,7 +200,8 @@ class Installeren(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.map, "server")))
 
     def test_wissel_halverwege_afgebroken(self):
-        """De stroom viel uit tijdens de wissel: de volgende keer staat eerst de vorige versie er weer, ook zonder internet."""
+        """The power went out during the swap: next time the previous version is put back first, even without
+        internet."""
         self.draai()
         self.bewaar()
         os.mkdir(os.path.join(self.map, "swap"))
@@ -210,7 +213,7 @@ class Installeren(unittest.TestCase):
         self.schoon()
 
     def test_bestand_in_gebruik(self):
-        """Een bestand dat vastzit houdt de wissel tegen: dan komt alles terug."""
+        """A locked file blocks the swap: then everything comes back."""
         self.draai()
         self.zip("twee")
         with open(os.path.join(self.map, "server", "app.py")):
@@ -219,7 +222,7 @@ class Installeren(unittest.TestCase):
         self.schoon()
 
     def test_regel_in_powershell(self):
-        """irm ... | iex, in een PowerShell die zelf geen scripts mag draaien."""
+        """irm ... | iex, in a PowerShell that is itself not allowed to run scripts."""
         env = {**os.environ, "TEMP": self.pad("temp"), "TMP": self.pad("temp"),
                 "LICHTSHOW_ZIP": self.basis + "/main.zip", "LICHTSHOW_SCRIPT": self.basis + "/install-lichtshow.ps1",
                "LICHTSHOW_DIR": self.map, "LICHTSHOW_STARTMENU": self.pad("menu"),
@@ -232,7 +235,8 @@ class Installeren(unittest.TestCase):
         self.assertIn("nog open", o)
 
     def test_bestanden(self):
-        """Het gedownloade bestand komt zonder omzetting van GitHub: het moet zelf Windows-regeleinden hebben. En PowerShell 5.1 leest zonder BOM geen accenten."""
+        """The downloaded file comes from GitHub without conversion: it must have Windows line endings itself. And
+        PowerShell 5.1 does not read accents without a BOM."""
         b = lees("install-lichtshow.bat")
         self.assertEqual(b.count(b"\n"), b.count(b"\r\n"))
         for n in ("install-lichtshow.bat", "install-lichtshow.ps1", "start-windows.bat", "start-windows.ps1"):

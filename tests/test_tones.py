@@ -1,5 +1,5 @@
-"""De noten van een riff: gevonden, met de juiste toon, ook terwijl ze spelen; en elke noot een eigen lamp in een patroon dat terugkomt.
-En na een wissel herkent de app het nummer van daarnet niet opnieuw."""
+"""The notes of a riff: found, with the right pitch, also while they play; and every note its own lamp in a pattern
+that returns. And after a change the app does not recognise the previous song again."""
 import asyncio
 import os
 import sys
@@ -9,20 +9,23 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
-import analysis as A
+import features
+import rhythm
 import app
+import config
 import genre
 import library
 import tones
-from show import Cue, Show
+from show import Show
+from tuning import Cue
 
-SET = {**app.DEFAULTS, "running": True}
-RIFF = [(0, 0), (0.5, 3), (1.0, 7), (1.5, 5), (2.0, 0), (2.5, 3), (3.0, 10), (3.5, 7)]      # tel in de maat, toon
+SET = {**config.DEFAULTS, "running": True}
+RIFF = [(0, 0), (0.5, 3), (1.0, 7), (1.5, 5), (2.0, 0), (2.5, 3), (3.0, 10), (3.5, 7)]  # beat in the bar, tone
 
 
 def riff(maten=8):
-    """Een loopje op 120 bpm zonder drums: elke noot slaat aan en dooft uit."""
-    F = np.zeros((maten * 100, A.NF), np.float32)
+    """A riff at 120 bpm without drums: every note strikes and dies away."""
+    F = np.zeros((maten * 100, features.NF), np.float32)
     F[:, 0], at = 0.05, []
     for m in range(maten):
         for tel, toon in RIFF:
@@ -47,8 +50,8 @@ class Noten(unittest.TestCase):
         self.assertGreater(np.median(tones.clear(N, len(F))), 0.8)
 
     def test_doorlopende_klank(self):
-        """Een lange toon of stilte heeft geen noten om te volgen."""
-        F = np.zeros((1000, A.NF), np.float32)
+        """A long tone or silence has no notes to follow."""
+        F = np.zeros((1000, features.NF), np.float32)
         self.assertEqual(tones.clear(tones.notes(F), len(F)).max(), 0)
         F[:, :5], F[:, 9] = 0.4, 1.0
         self.assertLess(tones.clear(tones.notes(F), len(F))[20:].max(), 0.1)
@@ -61,7 +64,7 @@ class Noten(unittest.TestCase):
             ear.frame(F[:i + 1], i)
             if ear.last and (not vast or vast[-1][0] != ear.last[0]):
                 vast.append(ear.last)
-                self.assertLess(ear.at(i)[0][1], 0.12)          # bekend binnen een tiende van een seconde
+                self.assertLess(ear.at(i)[0][1], 0.12)  # known within a tenth of a second
         later = [(i, t) for i, t in at if i > 120]
         self.assertGreater(np.mean([any(abs(q[0] - i) <= 4 for q in vast) for i, t in later]), 0.85)
         self.assertGreater(ear.at(len(F) - 1)[1], 0.8)
@@ -84,7 +87,7 @@ class Volgen(unittest.TestCase):
         return np.array(O), at
 
     def test_patroon_komt_terug(self):
-        """Elke noot licht op, nooit alle lampen samen, en dezelfde twee maten geven hetzelfde patroon."""
+        """Every note lights up, never all lamps together, and the same two bars give the same pattern."""
         O, at = self.speel(1.0)
         wie = []
         for i, _ in at[24:]:
@@ -96,7 +99,7 @@ class Volgen(unittest.TestCase):
         self.assertGreater(len(set(wie)), 3)
 
     def test_zonder_noten_rustig(self):
-        """Is er niets te volgen, dan blijft een rustig stuk even rustig als altijd; bij een riff beweegt het duidelijk meer."""
+        """If there is nothing to follow, a calm part stays as calm as ever; with a riff it moves clearly more."""
         druk = [np.abs(np.diff(self.speel(t)[0][300:], axis=0)).sum() for t in (0.0, 1.0)]
         self.assertGreater(druk[1], 1.8 * druk[0])
 
@@ -109,13 +112,14 @@ class Volgen(unittest.TestCase):
 
 class Wissel(unittest.TestCase):
     def test_vorig_nummer_blijft_weg(self):
-        """Ging Spotify net naar een ander nummer, dan zit het oude nog in het gehoor: dat mag de app niet opnieuw herkennen."""
+        """If Spotify has just moved to another song, the old one is still in the by-ear memory: the app must not
+        recognise it again."""
         with tempfile.TemporaryDirectory() as d:
-            app.DATA = d
+            config.DATA = d
             c, gezocht = app.Core(), []
             lv = c.live["pc"]
             nu = app.time.monotonic()
-            lv.F, lv.count, lv.base = np.full((1500, A.NF), 0.3, np.float32), 1500, nu - 30
+            lv.F, lv.count, lv.base = np.full((1500, features.NF), 0.3, np.float32), 1500, nu - 30
             lv.silent = lambda now: False
             c.source, c.search = lambda now: "pc", lambda L, bpm: gezocht.append(len(L))
             c.sp.track, c.sp.playing, c.sp.pos, c.sp.pos_t, c.sp.seen = dict(id="n" * 22, name="Nieuw", artist="b",
@@ -128,8 +132,8 @@ class Wissel(unittest.TestCase):
             asyncio.run(speel(3.3))
             self.assertEqual(gezocht, [])
             self.assertIsNone(c.lock)
-            c.turn = asyncio.Event()           # hoort bij de lus van hierboven
-            c.new_t -= 20                      # een tijdje later mag het weer
+            c.turn = asyncio.Event()  # belongs to the loop above
+            c.new_t -= 20  # a while later it is allowed again
             asyncio.run(speel(1.8))
             self.assertTrue(gezocht)
 
@@ -137,9 +141,9 @@ class Wissel(unittest.TestCase):
 
 class StilEinde(unittest.TestCase):
     def test_lampen_springen_niet_op(self):
-        """Sterft een nummer uit terwijl Spotify nog doorloopt, dan blijft het donker en blijft het genre wat het was."""
+        """If a song fades out while Spotify is still running, it stays dark and the genre stays what it was."""
         with tempfile.TemporaryDirectory() as d:
-            app.DATA = d
+            config.DATA = d
             c, nu = app.Core(), app.time.monotonic()
             c.sp.track, c.sp.playing = dict(id="n" * 22, name="Rustig", artist="b", dur=200.0, art=None), True
             c.source = lambda now: None
@@ -154,27 +158,27 @@ class StilEinde(unittest.TestCase):
                     q = dict(vars(cue), t=nu + i / 50, heat=heat, beat=i // 25, phase=i % 25 / 25)
                     if i < 200:
                         q.update(level=0.6, bare=0.0, gap=0.0, drive=0.6, club=heat, power=0.7)
-                    out.append(sh.render(Cue(**q), 6, dict(app.DEFAULTS), None).max())
+                    out.append(sh.render(Cue(**q), 6, dict(config.DEFAULTS), None).max())
                 self.assertLess(max(out[320:]), 0.5 * max(out[:200]))
-            c.heard = nu - 500                 # nooit gehoord: dan blijft er rustig bewegend licht
+            c.heard = nu - 500  # never heard: then calmly moving light remains
             self.assertGreater(c.make_cue(nu).level, 0.5)
             self.assertNotEqual(c.feel(), (0.1, ["hip hop"]))
 
 
 class Tempo(unittest.TestCase):
     def beat(self, kick, bpm=174):
-        """Kick op de tellen van `kick` (in een maat van vier op dit tempo)."""
-        F, per = np.zeros((4000, A.NF), np.float32), 3000 / bpm
+        """Kick on the beats of `kick` (in a bar of four at this tempo)."""
+        F, per = np.zeros((4000, features.NF), np.float32), 3000 / bpm
         for k in range(int(4000 / per) - 1):
             F[int(k * per), 5] = 1.0 if k % 4 in kick else 0.05
         return F, np.arange(int(4000 / per) - 1) * per, per
 
     def test_rustige_beat_telt_half(self):
-        self.assertTrue(A.halved(*self.beat((0,))))             # kick op 1, snare op 3: je tikt 87 mee
-        self.assertFalse(A.halved(*self.beat((0, 2))))          # punk: echt 174
-        self.assertFalse(A.halved(*self.beat((0, 1, 2, 3))))
-        self.assertFalse(A.halved(*self.beat((0,), 120)))       # een gewoon tempo blijft zoals het is
-        self.assertFalse(A.halved(np.zeros((500, A.NF), np.float32), np.arange(20) * 17.0, 17.0))
+        self.assertTrue(rhythm.halved(*self.beat((0,))))  # kick on 1, snare on 3: you tap along at 87
+        self.assertFalse(rhythm.halved(*self.beat((0, 2))))  # punk: really 174
+        self.assertFalse(rhythm.halved(*self.beat((0, 1, 2, 3))))
+        self.assertFalse(rhythm.halved(*self.beat((0,), 120)))  # an ordinary tempo stays as it is
+        self.assertFalse(rhythm.halved(np.zeros((500, features.NF), np.float32), np.arange(20) * 17.0, 17.0))
 
     def test_getoond_tempo(self):
         self.assertEqual([library.tempo(dict(bpm=100, **q)) for q in ({}, dict(fast=True), dict(half=True))],
@@ -184,8 +188,8 @@ class Tempo(unittest.TestCase):
 class Brom(unittest.TestCase):
     def test_zonder_beat_geen_techno(self):
         like = np.eye(len(genre.KINDS))[0]
-        self.assertLess(genre.ceiling(0.0, like), 0.5)          # niets te horen dan een donkere toon
-        self.assertGreater(genre.ceiling(0.3, like), 1.0)       # een echte beat, ook een gebroken
+        self.assertLess(genre.ceiling(0.0, like), 0.5)  # nothing to hear but a dark tone
+        self.assertGreater(genre.ceiling(0.3, like), 1.0)  # a real beat, also a broken one
 
 
 if __name__ == "__main__":

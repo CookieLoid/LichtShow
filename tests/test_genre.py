@@ -1,4 +1,4 @@
-"""De genrelaag: namen, klank en wat de lampen ermee doen."""
+"""The genre layer: names, sound and what the lamps do with it."""
 import asyncio
 import os
 import sys
@@ -10,12 +10,17 @@ import numpy as np
 from aiohttp import web
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
-import analysis as A
+import analysis
+import features
+import hearing
+import structure
 import app
+import config
 import genre
 import library
 import names
-from show import Cue, Show
+from show import Show
+from tuning import Cue
 from synth import techno
 
 SET = dict(palette="custom", custom=["#ff2010", "#60e0c0", "#4060ff"], saturation=1.0, bright=[0, 1], strobe=True,
@@ -29,7 +34,7 @@ class Namen(unittest.TestCase):
         e = lambda n: genre.named(n)[0]
         for hard in ("Hardcore", "Hardstyle", "Drum & Bass", "hard techno/industrial", "Uptempo", "rawstyle"):
             self.assertGreater(e(hard), 0.9, hard)
-        # clubmuziek: energiek, maar een trap onder hardstyle
+        # club music: energetic, but a step below hardstyle
         for club in ("Techno", "tech house", "House", "trance"):
             self.assertTrue(0.75 < e(club) < 0.87, club)
         for zacht in ("Soundtracks", "classical", "Film Score", "singer-songwriter", "Jazz", "Lo-Fi"):
@@ -46,18 +51,18 @@ class Namen(unittest.TestCase):
     def test_klank_en_naam_samen(self):
         self.assertAlmostEqual(genre.blend(0.9)[0], 0.9)
         self.assertTrue(0.42 < genre.blend(0.9, "pop")[0] < 0.9)
-        self.assertGreater(genre.blend(None)[0], 0.7)       # niets bekend: gewoon de show zoals ze was
+        self.assertGreater(genre.blend(None)[0], 0.7)  # nothing known: just the show as it was
 
 
 class Klank(unittest.TestCase):
     def test_techno_is_voluit(self):
         x, _ = techno(140, seed=2)
-        F = A.Extractor().feed(x)
-        self.assertGreater(genre.heat(genre.song(F, A.drive_curve(F))[0]), 0.6)
+        F = features.Extractor().feed(x)
+        self.assertGreater(genre.heat(genre.song(F, structure.drive_curve(F))[0]), 0.6)
 
     def test_loopje(self):
-        """Een afgebeten loopje valt op, dezelfde noten in een doorlopende klank niet."""
-        F = np.zeros((1500, A.NF), np.float32)
+        """A clipped riff stands out, the same notes in a continuous sound do not."""
+        F = np.zeros((1500, features.NF), np.float32)
         F[:, 0] = 0.3
         for i in range(0, 1500, 14):
             F[i:i + 1, 6] = 1.0
@@ -69,15 +74,15 @@ class Klank(unittest.TestCase):
         self.assertEqual(len(genre.riff(F)), 300)
 
     def test_vreemde_invoer(self):
-        for F in (np.zeros((600, A.NF)), np.ones((500, A.NF)), np.zeros((40, A.NF))):
-            e, _, _ = genre.song(F, A.drive_curve(F) if len(F) > 100 else np.zeros(8))
+        for F in (np.zeros((600, features.NF)), np.ones((500, features.NF)), np.zeros((40, features.NF))):
+            e, _, _ = genre.song(F, structure.drive_curve(F) if len(F) > 100 else np.zeros(8))
             self.assertTrue(0 <= e <= 1)
 
     def test_nieuw_nummer_begint_waar_het_vorige_stopte(self):
-        """Een stille intro zegt weinig: die mag het oordeel over het genre amper verschuiven."""
+        """A silent intro says little: it may barely shift the verdict on the genre."""
         x, _ = techno(140, seed=2)
-        F = A.Extractor().feed(x)[-1500:]
-        lv, o = A.Live(), genre.Ear()
+        F = features.Extractor().feed(x)[-1500:]
+        lv, o = hearing.Live(), genre.Ear()
         lv.base = 0.0
         for i in range(0, len(F), 75):
             lv._add(F[i:i + 75])
@@ -86,18 +91,19 @@ class Klank(unittest.TestCase):
         lv.born = lv.count
         rng = np.random.default_rng(1)
         for i in range(10):
-            q = np.zeros((75, A.NF), np.float32)
+            q = np.zeros((75, features.NF), np.float32)
             q[:, 0], q[:, 3], q[:, 9:21] = 0.05, 0.2, rng.random((75, 12)) * 0.1
             lv._add(q)
             o.step(lv)
         self.assertLess(o.sure, 0.1)
-        # tot er echt iets te horen is, blijft het neutraal
+        # until there is really something to hear, it stays neutral
         self.assertAlmostEqual(o.now, genre.START, delta=0.05)
 
 
 class Lampen(unittest.TestCase):
     def speel(self, heat, riff=0.0, **keuze):
-        """Twintig seconden harde beat. Geeft (scherpe flitsen/s, wit, licht, beweging, keer dat 4 lampen samen springen, vlotte pulsen/s)."""
+        """Twenty seconds of hard beat. Returns (sharp flashes/s, white, light, movement, times that 4 lamps jump
+        together, quick pulses/s)."""
         sh, L = Show(4), []
         pat = np.zeros((16, 4))
         pat[::4, 0], pat[2::4, 3], pat[4::8, 2], pat[:, 1] = 1.0, 0.5, 0.7, 0.4
@@ -122,33 +128,33 @@ class Lampen(unittest.TestCase):
         hard, mid, zacht = (self.speel(h) for h in (1.0, 0.5, 0.0))
         self.assertGreater(hard[0], 1.3 * mid[0])
         self.assertGreater(mid[0], zacht[0])
-        self.assertLess(zacht[0], 0.3)                        # filmmuziek gloeit alleen
+        self.assertLess(zacht[0], 0.3)  # film music only glows
         self.assertGreater(hard[1], 0)
-        self.assertEqual((mid[1], zacht[1]), (0, 0))         # wit na de drop hoort bij dansmuziek
-        self.assertGreater(zacht[2], hard[2])                 # er blijft licht: rustig is niet donker
+        self.assertEqual((mid[1], zacht[1]), (0, 0))  # white after the drop belongs to dance music
+        self.assertGreater(zacht[2], hard[2])  # light remains: calm is not dark
 
     def test_pop_houdt_een_zachte_puls(self):
         h = genre.heat(genre.named("pop")[0])
         pop = self.speel(h)
-        self.assertLess(pop[0], 0.35 * self.speel(1.0)[0])      # bijna geen scherpe flitsen
-        self.assertGreater(pop[3], 0.045)                       # maar het licht blijft bewegen
-        self.assertLess(pop[4], 3)                              # en nooit alle lampen samen
-        self.assertLess(pop[5], 0.5)                            # en alles gaat geleidelijk
+        self.assertLess(pop[0], 0.35 * self.speel(1.0)[0])  # almost no sharp flashes
+        self.assertGreater(pop[3], 0.045)  # but the light keeps moving
+        self.assertLess(pop[4], 3)  # and never all lamps together
+        self.assertLess(pop[5], 0.5)  # and everything goes gradually
         self.assertEqual(genre.heat(genre.named("soundtrack")[0]), 0)
         self.assertEqual(genre.heat(genre.named("hardstyle")[0]), 1)
 
     def test_techno_is_een_trap_onder_hardstyle(self):
         h = genre.heat(genre.named("techno")[0])
-        self.assertTrue(0.7 < h < 0.85, h)                      # wit en strobe-opbouw (vanaf 0,7) blijven
+        self.assertTrue(0.7 < h < 0.85, h)  # white and strobe build-up (from 0.7) stay
         club, hard = self.speel(h), self.speel(1.0)
         self.assertLess(club[0], 0.9 * hard[0])
-        self.assertGreater(club[0], 0.25 * hard[0])             # maar het blijft een clubshow
+        self.assertGreater(club[0], 0.25 * hard[0])  # but it stays a club show
         self.assertGreater(club[1], 0)
         x = [genre.heat(e) for e in np.linspace(0, 1, 101)]
         self.assertTrue(all(b >= a for a, b in zip(x, x[1:])))
 
     def test_rustig_genre_flikkert_nooit(self):
-        """Ook in een opbouw, bij een loopje dat komt en gaat en bij elk nieuw akkoord verandert een lamp nooit snel."""
+        """Also in a build-up, with a riff that comes and goes and at every new chord, a lamp never changes fast."""
         sh, L = Show(5), []
         for i in range(2000):
             t = i / 50
@@ -160,16 +166,16 @@ class Lampen(unittest.TestCase):
                     pattern=lambda bar: np.ones((16, 4)), heat=0.25, riff=float(i % 60 < 30))
             L.append(sh.render(c, 6, SET).max(1))
         d = np.abs(np.diff(np.array(L)[25:], axis=0))
-        self.assertLess(d.max(), 0.03)                          # hoogstens anderhalf per seconde
+        self.assertLess(d.max(), 0.03)  # at most one and a half per second
 
     def test_loopje_geeft_zachte_pulsen(self):
-        """In een rustig genre mag een loopje even opvallen, maar het flitst niet en de lampen springen niet samen."""
+        """In a calm genre a riff may stand out a little, but it does not flash and the lamps do not jump together."""
         gewoon, loopje = self.speel(0.3), self.speel(0.3, riff=1.0)
         self.assertGreater(loopje[3], 1.05 * gewoon[3], (gewoon, loopje))
-        self.assertLess(loopje[5], 0.5)                         # iets meer beweging, geen geflikker
+        self.assertLess(loopje[5], 0.5)  # a bit more movement, no flickering
         self.assertLess(loopje[0], 0.35 * self.speel(1.0)[0])
         self.assertLess(loopje[4], 5)
-        self.assertEqual(self.speel(0.0, riff=1.0)[0], self.speel(0.0)[0])       # filmmuziek blijft gloeien
+        self.assertEqual(self.speel(0.0, riff=1.0)[0], self.speel(0.0)[0])  # film music keeps glowing
 
     def test_club_kiezen_is_voluit(self):
         self.assertAlmostEqual(self.speel(0.0, genre=0.0)[0], self.speel(1.0, genre=0.0)[0], delta=0.01)
@@ -186,8 +192,8 @@ class Lampen(unittest.TestCase):
             L = np.array(L)
             self.assertEqual(bool((np.diff(L[100:], axis=0) > 0.28).any()), flitst, heat)
             if not flitst:
-                self.assertGreater(L[-50:].mean(), L[50:100].mean())     # maar het licht groeit wel
-                self.assertGreater(L[-10:].mean(), 0.15)                 # en gaat niet uit
+                self.assertGreater(L[-50:].mean(), L[50:100].mean())  # but the light does grow
+                self.assertGreater(L[-10:].mean(), 0.15)  # and does not go out
 
 
 class Opzoeken(unittest.TestCase):
@@ -203,11 +209,11 @@ class Opzoeken(unittest.TestCase):
     def test_mengt_met_klank(self):
         e, g = genre.tagged(0.5, [("nu metal", 8), ("seen live", 3), ("pop", 1)])
         self.assertEqual(g, ["nu metal", "pop"])
-        self.assertTrue(0.55 < e < 0.65)                       # de klank blijft de baas
+        self.assertTrue(0.55 < e < 0.65)  # the sound stays in charge
         self.assertEqual(genre.tagged(0.5, []), (0.5, []))
 
     def test_drukke_databank_en_bewaren(self):
-        """Eerst bezet, daarna een antwoord. Een tweede keer wordt er niets meer gevraagd, ook niet na een herstart."""
+        """First busy, then an answer. A second time nothing is asked any more, not even after a restart."""
         async def go():
             gevraagd = []
 
@@ -225,7 +231,7 @@ class Opzoeken(unittest.TestCase):
                 with tempfile.TemporaryDirectory() as d:
                     n = names.Names(os.path.join(d, "g.json"))
                     await n.look('De "Band"', 100.0)
-                    await n.look('De "Band"', 100.5)       # te vroeg: niet blijven aankloppen
+                    await n.look('De "Band"', 100.5)  # too early: do not keep knocking
                     self.assertEqual(len(gevraagd), 1)
                     await n.look("De Band", 200.0)
                     await n.look("De Band", 300.0)
@@ -241,7 +247,7 @@ class Opzoeken(unittest.TestCase):
             n = names.Names(os.path.join(d, "g.json"))
             n.tags = {"de band": [("rock", 40), ("progressive rock", 30), ("ambient", 25), ("hardstyle", 20)]}
             top = lambda **k: [x for x, _ in n.of("De Band", **k)]
-            self.assertEqual(top()[0], "progressive rock")               # preciezer dan gewoon rock
+            self.assertEqual(top()[0], "progressive rock")  # more precise than just rock
             self.assertNotIn("hardstyle", top(heard=0.45))
             self.assertNotIn("ambient", top(heard=0.95))
             n.tags["de band||lied"] = [("Techno", 1)]
@@ -265,9 +271,9 @@ class Opzoeken(unittest.TestCase):
             self.assertEqual(names.Names.pick_song("a", "b", leeg) + names.Names.pick_album("a", "b", leeg), [])
 
     def test_staat_uit(self):
-        self.assertFalse(app.DEFAULTS["lookup"])
+        self.assertFalse(config.DEFAULTS["lookup"])
         with tempfile.TemporaryDirectory() as d:
-            app.DATA = d
+            config.DATA = d
             c = app.Core()
             c.sp.track, c.sp.playing = dict(id="q", name="x", artist="De Band", lead="De Band", dur=120.0,
                     art=None), True
@@ -280,13 +286,13 @@ class Opzoeken(unittest.TestCase):
 class Server(unittest.TestCase):
     def test_toestand(self):
         with tempfile.TemporaryDirectory() as d:
-            app.DATA = d
+            config.DATA = d
             c = app.Core()
             self.assertTrue(c.state()["genre"]["name"].startswith("sounds like"))
             x, _ = techno(130, seed=4)
-            F = A.Extractor().feed(x)[:2500]
+            F = features.Extractor().feed(x)[:2500]
             for g, lo, hi in (("Techno", 0.6, 0.95), ("Hardstyle", 0.75, 1), ("Soundtracks", 0, 0.75)):
-                c.lib.add("file:" + g, g, "", "bestand", F, A.analyse_track(F), genre=g)
+                c.lib.add("file:" + g, g, "", "bestand", F, analysis.analyse_track(F), genre=g)
                 e = c.lib.items["file:" + g].keep(True)
                 c.known, c.lock = g, (e, 0.0, "klok")
                 s = c.state()["genre"]
@@ -295,7 +301,7 @@ class Server(unittest.TestCase):
 
 
 class Energielaag(unittest.TestCase):
-    """Naast de ene energiewaarde van een nummer telt ook hoe krachtig het stuk is dat nu speelt."""
+    """Besides the single energy value of a song, how powerful the part playing now is also counts."""
 
     def test_weging(self):
         P = np.r_[np.full(300, 0.35), np.full(300, 0.9), np.full(300, 0.35), np.full(300, 0.9)]
@@ -303,11 +309,12 @@ class Energielaag(unittest.TestCase):
         self.assertGreater(c[450], 0.7)
         self.assertLess(c[150], 0.05)
         vlak = 0.7 + 0.03 * np.sin(np.arange(1200) / 40)
-        self.assertLess(np.abs(genre.course(vlak)).max(), 0.05)         # geen echte verschillen: volg het hele nummer
+        self.assertLess(np.abs(genre.course(vlak)).max(), 0.05)  # no real differences: follow the whole song
         self.assertEqual(np.abs(genre.course(np.zeros(50))).max(), 0)
 
     def lampen(self, lift, force, n=6, zest=0.0, heat=0.12, kick=False):
-        from show import Cue, Show
+        from show import Show
+        from tuning import Cue
         s = dict(palette="custom", custom=["#ff2010", "#ff8a10", "#2060ff"], saturation=1, bright=[0, 1],
                 strobe=True, white=1.0,
                  strobe_level=0.7, energy=0.9, size="auto", panic=False)
@@ -327,8 +334,8 @@ class Energielaag(unittest.TestCase):
         gewoon, sterk, stil = self.lampen(0.0, 0.35), self.lampen(1.0, 0.85), self.lampen(-1.0, 0.1)
         self.assertGreater(sterk[0], 1.25 * gewoon[0])
         self.assertLess(stil[0], 1.1 * gewoon[0])
-        self.assertLess(sterk[1], 0.01)                                  # nooit allemaal samen
-        # zwellen: van beeld tot beeld nooit een sprong
+        self.assertLess(sterk[1], 0.01)  # never all together
+        # swell: never a jump from frame to frame
         self.assertLess(sterk[2], 0.08)
         for n in (1, 2, 11):
             self.lampen(1.0, 0.85, n)
@@ -338,27 +345,27 @@ class Energielaag(unittest.TestCase):
         x[2], x[11], x[7] = 0.94, 0.2, 6.3
         self.assertGreater(genre.nature(x, np.full(900, 0.88))[0], 0.95)
         x[11], x[7] = 0.35, 3.6
-        # alleen een krachtig refrein is niet genoeg
+        # a powerful chorus alone is not enough
         self.assertLess(genre.nature(x, np.r_[np.full(600, 0.45), np.full(300, 0.9)])[0], 0.2)
         self.assertEqual(genre.nature(None, [])[0], 0)
         x[2], x[11], x[7] = 0.7, 0.84, 3.2
-        # kracht zonder vaste puls: geen dansnummer
+        # power without a steady pulse: not a dance song
         self.assertEqual(genre.nature(x, np.full(900, 0.88))[0], 0)
         self.assertLess(genre.nature(x, np.full(900, 0.88))[1], 0.1)
         gewoon, dansbaar = self.lampen(0.0, 0.88), self.lampen(0.0, 0.88, zest=1.0)
         self.assertGreater(dansbaar[0], 1.15 * gewoon[0])
         self.assertLess(dansbaar[1], 0.01)
-        self.assertLess(dansbaar[2], 0.13)                                # nog altijd geen flits
-        # op de echte kick: levendiger, nooit samen, geen flits
+        self.assertLess(dansbaar[2], 0.13)  # still no flash
+        # on the real kick: livelier, never together, no flash
         slag = self.lampen(0.0, 0.88, zest=1.0, kick=True)
         self.assertGreater(slag[0], 1.2 * gewoon[0])
         self.assertLess(slag[1], 0.01)
         self.assertLess(slag[2], 0.14)
-        # oude disco: zacht en open gemixt, maar een loepzuivere kick
+        # old disco: soft and openly mixed, but a crystal-clear kick
         x[2], x[11], x[7] = 1.03, 0.15, 3.0
         self.assertGreater(genre.nature(x, np.full(900, 0.51))[0], 0.8)
         x[11] = 0.27
-        self.assertLess(genre.nature(x, np.full(900, 0.51))[0], 0.4)        # vaste maar spaarzame puls: rustige pop
+        self.assertLess(genre.nature(x, np.full(900, 0.51))[0], 0.4)  # steady but sparse pulse: calm pop
         self.assertGreater(genre.groovy(["Disco"], 0.4), 0.7)
         self.assertEqual(genre.groovy(["Disco"], 0.0), 0)
         self.assertEqual(genre.groovy(["synth-pop"], 0.4), 0.4)
@@ -366,8 +373,8 @@ class Energielaag(unittest.TestCase):
 
     def test_karakter_op_gehoor_groeit_naar_dat_van_het_hele_nummer(self):
         import types
-        F = A.Extractor().feed(techno(128, seed=5)[0])
-        d = A.drive_curve(F)
+        F = features.Extractor().feed(techno(128, seed=5)[0])
+        d = structure.drive_curve(F)
         X, w = genre.parts(F, d)
         heel = genre.nature(np.average(X, axis=0, weights=w), genre.power(F, d))
         oor = genre.Ear()
@@ -378,12 +385,12 @@ class Energielaag(unittest.TestCase):
             self.assertTrue(0 <= oor.nature[0] <= 1 and 0 <= oor.nature[1] <= 1)
         self.assertLess(abs(oor.nature[1] - heel[1]), 0.35)
         oor.step(types.SimpleNamespace(F=F[:200], born=9000, count=9200, drive=0.0, seen=0))
-        self.assertEqual(oor.nature, (0.0, 0.4, 0.0))                           # nieuw nummer: opnieuw beginnen
+        self.assertEqual(oor.nature, (0.0, 0.4, 0.0))  # new song: start over
 
     def test_genre_van_onbekende_muziek_snel(self):
-        """Na een hard nummer: een rustige intro begint als pop, en dansmuziek is na enkele seconden al herkend."""
+        """After a hard song: a calm intro starts as pop, and dance music is recognised within a few seconds."""
         import types
-        F = A.Extractor().feed(techno(135, seed=3)[0])
+        F = features.Extractor().feed(techno(135, seed=3)[0])
         zacht = F.copy()
         zacht[:, 5:9] *= 0.05
         zacht[:, 1:3] *= 0.1
@@ -391,29 +398,29 @@ class Energielaag(unittest.TestCase):
         def hoor(X, sec):
             oor = genre.Ear()
             oor.known(0.95)
-            dx = A.drive_curve(X)
+            dx = structure.drive_curve(X)
             uit = [genre.heat(
                     oor.step(types.SimpleNamespace(F=X[:c], born=1, count=c,
                     drive=float(dx[min(c // 5, len(dx) - 1)]), seen=99)))
                     for c in range(25, int(sec * 50), 25)]
             return uit
         self.assertLess(max(hoor(zacht, 7)), 0.5)
-        hard = next(i for i in range(0, len(F) - 1500, 250) if A.drive_curve(F[i:i + 1500]).mean() > 0.8)
+        hard = next(i for i in range(0, len(F) - 1500, 250) if structure.drive_curve(F[i:i + 1500]).mean() > 0.8)
         u = hoor(F[hard:], 12)
         self.assertGreater(u[-1], 0.6)
         self.assertIsNotNone(genre.Q)
-        for x in (np.zeros((150, A.NF)), F[:60], F[:150]):
+        for x in (np.zeros((150, features.NF)), F[:60], F[:150]):
             self.assertTrue(0 <= genre.quick(x) <= 1)
 
 
 class Gitaren(unittest.TestCase):
     def test_rock_en_metal_stroben_nooit(self):
-        import show
+        import tuning
         for names in (["post-hardcore", "alternative metal"], ["Hard Rock"], ["nu metal", "rap rock"], ["punk rock"],
                 ["grunge"], ["Metalcore"], ["pop rock", "electronic"]):
             for e in np.linspace(0, 1, 11):
                 for vim in (0, 0.5, 1):
-                    self.assertLess(genre.heat(e, vim, names), show.GENTLE, names)
+                    self.assertLess(genre.heat(e, vim, names), tuning.GENTLE, names)
 
     def test_dansmuziek_blijft_voluit(self):
         for names in (["Hardcore"], ["Hardstyle", "rock"], ["Techno"], ["Drum & Bass"], ["industrial techno"], []):

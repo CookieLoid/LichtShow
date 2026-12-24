@@ -1,11 +1,11 @@
-"""Testmuziek zonder auteursrechten: techno met break en drop, en een rustige pad."""
+"""Copyright-free test music: techno with a break and drop, and a calm pad."""
 import numpy as np
 
 SR = 22050
 
 
 def techno(bpm=130, seed=0, lead=0.0):
-    """64 beats groove, 32 beats break met opbouw, drop, 64 beats groove. Geeft (audio, droptijd)."""
+    """64 beats groove, 32 beats break with build-up, drop, 64 beats groove. Returns (audio, drop time)."""
     r = np.random.default_rng(seed)
     b = 60 / bpm
     total = 160
@@ -29,7 +29,7 @@ def techno(bpm=130, seed=0, lead=0.0):
             if r.random() < 0.55:
                 f = notes[k * 4 + q]
                 add((k + q / 4) * b, np.sign(np.sin(2 * np.pi * f * t3)) * np.exp(-t3 * 18), 0.08)
-        if 80 <= k < 96:  # snareroffel die sneller en luider wordt
+        if 80 <= k < 96:  # snare roll that gets faster and louder
             m = 2 if k < 88 else 4
             for q in range(m):
                 add((k + q / m) * b, hat, 0.1 + 0.4 * (k - 80) / 16)
@@ -46,7 +46,7 @@ def ambient(dur=40, seed=1):
 
 
 def room(x, seed=5, delay=0.0, gain=0.15, noise=0.004):
-    """Bootst een gsm-microfoon in een kamer na: galm, ruis, minder bas."""
+    """Imitates a phone microphone in a room: reverb, noise, less bass."""
     r = np.random.default_rng(seed)
     ir = r.standard_normal(int(0.25 * SR)) * np.exp(-np.arange(int(0.25 * SR)) / SR * 22) * 0.12
     ir[0] = 1

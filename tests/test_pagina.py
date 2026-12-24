@@ -1,4 +1,4 @@
-"""De pagina zonder browser: wat er in de bestanden vast moet staan om de knoppen en het podium goed te tonen."""
+"""The page without a browser: what must be fixed in the files to show the buttons and the stage properly."""
 import json
 import os
 import re
@@ -16,8 +16,8 @@ class Indeling(unittest.TestCase):
     def test_niets_tonen_voor_de_eerste_stand(self):
         self.assertIn('<body class="simple waiting">', bron("index.html"))
         self.assertRegex(bron("style.css"), r"\.waiting #app \{ visibility: hidden")
-        # ook als er iets misgaat bij het tekenen
-        self.assertRegex(bron("app.js"), r'finally \{ document\.body\.classList\.remove\("waiting"\)')
+        # also when something goes wrong while drawing
+        self.assertRegex(bron("app.js"), r'finally \{\s*document\.body\.classList\.remove\("waiting"\)')
 
     def test_spots_op_de_vloer_staan_niet_voor_de_artiesten(self):
         js = bron("stages.js")
@@ -28,7 +28,7 @@ class Indeling(unittest.TestCase):
             for o in d["items"]:
                 if (o["type"] == "spot" and 90 < o.get("turn", 0) % 360 < 270 and abs(o["x"] - 0.5) < b["w"] / 2
                         and o["y"] > b["y"] - b["h"]):
-                    # de bovenkant van de spot blijft onder hun voeten
+                    # the top of the spot stays below their feet
                     self.assertGreaterEqual(o["y"] - 0.87 * o["h"], b["y"] - 0.005, naam)
 
     def test_plaatsen_in_de_bouwer_zijn_vertaald(self):

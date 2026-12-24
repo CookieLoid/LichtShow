@@ -1,14 +1,17 @@
-"""De andere lampen op het podium: ledbars, stroboscopen, blinders en ledbollen. Elk heeft op een echt podium een eigen taak, en krijgt die hier ook.
+"""The other lamps on the stage: LED bars, strobes, blinders and LED balls. On a real stage each has its own job, and
+gets it here too.
 
-- ledbar: een rij kleine koppen die elk apart licht geven en kantelen. Samen maken ze gordijnen, golven en looplichten: beweging en vlakken, het hele
-  nummer door, en in een opbouw groeit de rij vol;
-- stroboscoop: ritme en spanning. Enkel in het laatste stuk van een opbouw, in de eerste tellen van een drop en als korte uithaal op het einde van
-  een zin. Altijd op de maat, en nooit in rustige genres;
-- blinder: de grote klap naar het publiek. Kort en zeldzaam: als een drop inslaat en op het einde van een lange zin. In pop en rock gaat hij warm
-  en traag open als het refrein begint, zoals een gloeilamp;
-- ledbollen: sfeer. Ze gloeien het warmst als de rest rustig is, wijken voor een opbouw, en fonkelen even mee in een drop.
+- LED bar: a row of small heads that each give light separately and tilt. Together they make curtains, waves and
+  chasers: movement and surfaces, through the whole song, and in a build-up the row fills up;
+- strobe: rhythm and tension. Only in the last part of a build-up, in the first beats of a drop and as a short burst
+  at the end of a phrase. Always in time, and never in calm genres;
+- blinder: the big hit towards the audience. Short and rare: when a drop lands and at the end of a long phrase. In pop
+  and rock it opens warm and slow when the chorus starts, like an incandescent bulb;
+- LED balls: atmosphere. They glow warmest when the rest is calm, make way for a build-up, and twinkle along briefly
+  in a drop.
 
-Deze lampen staan enkel op het podium in de app. Wat hier beslist wordt, hangt aan hetzelfde gehoor als de echte lampen."""
+These lamps only exist on the stage in the app. What is decided here depends on the same listening as the real lamps.
+"""
 import math
 import random
 
@@ -17,8 +20,8 @@ import numpy as np
 FIGURES = {"calm": ("tide", "breath"), "build": ("rise",), "groove": ("run", "swap", "wave", "meter"),
         "drop": ("fan", "split", "run", "swap")}
 NAMES = ("tide", "breath", "rise", "run", "swap", "wave", "meter", "fan", "split", "solo")
-HARD = 0.6              # vanaf hier is het muziek die flitsen verdraagt
-FASTEST = 10.0          # meer flitsen per seconde komen er nooit, hoe snel het nummer ook is
+HARD = 0.6  # from here on it is music that can take flashes
+FASTEST = 10.0  # there are never more flashes per second than this, however fast the song is
 
 
 class Fixtures:
@@ -26,18 +29,19 @@ class Fixtures:
         self.rng = random.Random(seed + 7)
         self.t = self.block = self.part = self.goal = None
         self.name, self.level, self.tilt, self.bulb, self.spark = "tide", 0.0, 0.2, 0.0, 0.0
-        # hoe open de blinders staan, traag of snel, en wanneer ze laatst opengingen
+        # how far the blinders are open, slow or fast, and when they last opened
         self.blind, self.slow, self.last = 0.0, False, -99.0
         self.flash = (0, 0.0, 0)
         self.now = None
 
     def open(self, t, v, slow=False, rest=4.0):
-        """De blinders gaan open, maar nooit twee keer kort na elkaar: dan zijn ze niets bijzonders meer."""
+        """The blinders open, but never twice shortly after each other: then they are nothing special any more."""
         if t - self.last >= rest:
             self.last, self.slow, self.goal = t, slow, v
 
     def step(self, cue, s, first=0, lead=0.0):
-        """Wat elke soort nu doet, klaar om door te sturen: [figuur, licht, kanteling, flitsen per tel, felheid, wie, blinders, traag, bollen, fonkeling]."""
+        """What each kind does now, ready to send on: [figure, light, tilt, flashes per beat, brightness, who,
+        blinders, slow, balls, twinkle]."""
         dt = 0.02 if self.t is None or not 0 <= cue.t - self.t < 1 else cue.t - self.t
         if self.t is not None and cue.t < self.t:
             self.last = -99.0
@@ -52,11 +56,11 @@ class Fixtures:
         x = cue.beat + cue.phase - 4 * first
         since = cue.since_drop / beat
         entered = sec != self.part
-        # --- de ledbars -------------------------------------------------------
+        # --- the LED bars -------------------------------------------------------
         block = (kind, int(x // 16))
         if block != self.block:
             menu = [k for k in FIGURES[kind] if k != self.name] or FIGURES[kind]
-            # af en toe gaat elke kop van een ledbar zijn eigen weg; meestal lopen ze samen
+            # now and then each head of an LED bar goes its own way; mostly they move together
             alone = hard and kind in ("groove", "drop") and self.name != "solo" and self.rng.random() < 0.18
             self.name, self.block = "fan" if kind == "drop" and (self.block
                     or (0,))[0] != "drop" else "solo" if alone else self.rng.choice(
@@ -69,7 +73,7 @@ class Fixtures:
             goal = 0.0
         self.level += (1 - math.exp(-dt / (0.08 if kind == "drop" else 0.5))) * (goal * (1 - 0.8 * lead) - self.level)
         self.tilt += (1 - math.exp(-dt / 0.6)) * (tilt - self.tilt)
-        # --- de stroboscopen: hoeveel flitsen per tel, en wie -------------------
+        # --- the strobes: how many flashes per beat, and who -------------------
         rate, power, who = 0, 0.0, 0
         if hard and s["strobe"] and force > 0 and not dark:
             if sec == "build" and cue.flash and prog > 0.5:
@@ -84,21 +88,21 @@ class Fixtures:
                 rate //= 2
             power *= (0.4 + 0.6 * force) * (1 - 0.7 * lead)
         self.flash = (rate, power, who)
-        # --- de blinders ----------------------------------------------------------
+        # --- the blinders ----------------------------------------------------------
         quick = hard and s["strobe"]
         if sec == "drop" and entered and cue.heat >= HARD:
             self.open(cue.t, 1.0 if cue.big else 0.6, not quick)
         elif sec == "drop" and hard and 31 <= x % 32 < 31.5:
             self.open(cue.t, 0.8, not quick, 6.0)
         elif 0.25 <= cue.heat < HARD and self.part in ("break", "build") and sec in ("groove", "drop") and entered:
-            self.open(cue.t, 0.35 + 0.35 * cue.power, True, 12.0)            # het refrein
+            self.open(cue.t, 0.35 + 0.35 * cue.power, True, 12.0)  # the chorus
         if self.goal is not None:
             self.blind += (1 - math.exp(-dt / (0.35 if self.slow else 0.015))) * (self.goal - self.blind)
             if cue.t - self.last > (0.9 if self.slow else 0.06):
                 self.goal = None
         else:
             self.blind *= math.exp(-dt / (1.4 if self.slow else 0.38))
-        # --- de ledbollen -----------------------------------------------------------
+        # --- the LED balls -----------------------------------------------------------
         glow = (0.25 if sec == "stil"
                 else 0.55 + 0.35 * cue.bloom + 0.1 * cue.air if kind == "calm"
                 else 0.6 - 0.45 * prog if kind == "build" else 0.4 if kind == "groove" else 0.3)
@@ -106,7 +110,7 @@ class Fixtures:
         spark = (0.0 if not quick or dark
                 else (1.0 if since < 8 else 0.45) if sec == "drop" else 0.15 if sec == "groove" else 0.0)
         self.spark += (1 - math.exp(-dt / 0.15)) * (spark - self.spark)
-        if dark:                    # de adem voor de drop: alles uit, ook dit
+        if dark:  # the breath before the drop: everything off, this too
             self.level = self.bulb = self.blind = self.spark = 0.0
             self.goal = None
         self.part = sec

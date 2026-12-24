@@ -1,4 +1,4 @@
-"""Eigen podia: de controle van bestanden van een ander, het bewaren, en de reservekopie."""
+"""Own stages: checking files from someone else, saving them, and the backup."""
 import asyncio
 import json
 import os
@@ -12,6 +12,7 @@ from aiohttp.test_utils import TestClient, TestServer
 SRV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server")
 sys.path.insert(0, SRV)
 import app
+import config
 import stages
 from stages import StageError, Stages, tidy
 
@@ -22,7 +23,7 @@ def bron(naam):
 
 
 def ingebouwd():
-    """De podia van de app zelf, uit stages.js: na het isgelijkteken staat gewone JSON."""
+    """The app's own stages, from stages.js: after the equals sign is plain JSON."""
     js, uit = bron("stages.js"), {}
     for naam in ("STAGES", "PARTS"):
         uit[naam] = json.JSONDecoder().raw_decode(js,
@@ -46,7 +47,7 @@ class Controle(unittest.TestCase):
             self.assertIn(woord, str(e.exception))
 
     def test_podia_van_de_app(self):
-        """Wat de app meebrengt gaat ongewijzigd door de controle, dus een podium dat je daaruit bouwt ook."""
+        """What ships with the app passes the check unchanged, so a stage you build from it does too."""
         alle = ingebouwd()
         self.assertGreaterEqual(len(alle), 4)
         for naam, d in alle.items():
@@ -54,7 +55,7 @@ class Controle(unittest.TestCase):
             for a, b in zip(d["items"], uit["items"]):
                 a = {k: v for k, v in a.items() if v is not False and not (k == "turn" and v == 0)}
                 self.assertEqual({**a, "turn": a.get("turn", 0) % 360}, {**b, "turn": b.get("turn", 0) % 360}, naam)
-            self.assertEqual(tidy(json.loads(json.dumps(uit))), uit)          # nog eens nakijken verandert niets meer
+            self.assertEqual(tidy(json.loads(json.dumps(uit))), uit)  # checking again changes nothing
             lampen = sum(1 + q.get("pair", False) for q in uit["items"] if q["type"] == "spot" or q.get("lamp"))
             self.assertGreaterEqual(lampen, 6, naam)
 
@@ -81,11 +82,12 @@ class Controle(unittest.TestCase):
         self.assertLess(d["back"], d["floor"])
 
     def test_lasers_op_hun_eigen_plaats(self):
-        """Vijf lasers mogen elk ergens anders staan; iets onleesbaars valt weg en de rij blijft gewoon recht."""
+        """Five lasers may each be somewhere else; anything unreadable is dropped and the row simply stays straight.
+        """
         five = [[-0.5, 0], [-0.1, 0.1], [0, 5], [0.1, -0.1], [0.5, 0]]
         d = stages.tidy(dict(items=[], low=dict(x=0.5, y=0.6, w=0.7, spread=five),
                 high=dict(x=0.5, y=0.2, w=0.7, stand=True)))
-        self.assertEqual(d["low"]["spread"][2], [0, 1])                 # binnen de grenzen
+        self.assertEqual(d["low"]["spread"][2], [0, 1])  # within the limits
         self.assertEqual(d["low"]["spread"][1], [-0.1, 0.1])
         self.assertNotIn("stand", d["low"])
         self.assertTrue(d["high"]["stand"])
@@ -109,7 +111,7 @@ class Controle(unittest.TestCase):
             self.fout(podium(deel(**{k: "ja"})))
         self.fout(podium(deel(move="spin")))
         self.fout(podium(deel(move=["turn"])))
-        self.assertNotIn("lamp", tidy(podium(deel("tower", lamp=True)))["items"][0])         # een toren is geen lamp
+        self.assertNotIn("lamp", tidy(podium(deel("tower", lamp=True)))["items"][0])  # a tower is not a lamp
         self.assertEqual(tidy(podium(ground={"a": 1}))["ground"], "gloss")
 
     def test_namen(self):
@@ -149,7 +151,7 @@ class Controle(unittest.TestCase):
                 *[deel("chandelier", x=0.1234, y=0.1234, w=0.1234, h=0.1234, turn=-123.4, flip=True, color="#ffffff",
                 layer=2, count=12)]
                 * stages.ITEMS)))
-        self.assertLess(len(vol), stages.SIZE)                 # het grootste podium past ruim in een bestand
+        self.assertLess(len(vol), stages.SIZE)  # the largest stage fits easily in a file
 
     def test_teksten_zijn_vertaald(self):
         woorden = bron("words.js")
@@ -171,7 +173,7 @@ class Bewaren(unittest.TestCase):
             with self.assertRaises(StageError):
                 s.put(podium(), "s0123456789")
             rev = s.rev
-            self.assertEqual(s.put({**podium(), "name": "Anders"}, ids[3]), ids[3])       # vervangen mag altijd
+            self.assertEqual(s.put({**podium(), "name": "Anders"}, ids[3]), ids[3])  # replacing is always allowed
             self.assertNotEqual(s.rev, rev)
             self.assertEqual(Stages(p).all, s.all)
             s.remove(ids[0])
@@ -185,7 +187,7 @@ class Bewaren(unittest.TestCase):
             self.assertEqual(list(Stages(p).all), [ids[1]])
 
     def test_op_slot(self):
-        """Een podium op slot kan niet weg tot het weer open gaat; het slot reist niet mee met een bestand."""
+        """A locked stage cannot be removed until it is unlocked again; the lock does not travel with a file."""
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "stages.json")
             s = Stages(p)
@@ -205,9 +207,9 @@ class Bewaren(unittest.TestCase):
             self.assertEqual(app.clean(dict(stage=dict(set=x))), {})
 
     def test_demo_met_lasers(self):
-        """Elk beeld van het demonummer heeft zijn eigen laserbeeld; de pagina rekent daarop."""
+        """Every frame of the demo song has its own laser frame; the page relies on that."""
         demo = app.Demo()
-        S = dict(app.DEFAULTS, running=True, intensity=1.3, strobe=True, lasers=True)
+        S = dict(config.DEFAULTS, running=True, intensity=1.3, strobe=True, lasers=True)
         demo.t, gezien = 38.0, 0
         for _ in range(500):
             beelden, _, _, laser = demo.frames(S)
@@ -221,7 +223,7 @@ class Bewaren(unittest.TestCase):
 class Webadressen(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.map = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        app.DATA = self.map.name
+        config.DATA = self.map.name
         app.core = self.c = app.Core()
         self.web = TestClient(TestServer(app.site()))
         await self.web.start_server()
@@ -259,8 +261,8 @@ class Webadressen(unittest.IsolatedAsyncioTestCase):
         self.c.command(dict(cmd="set", values=dict(stage=dict(set=id, crowd=False))), "ik")
         self.assertEqual(self.c.s["stage"]["set"], id)
         self.assertEqual((await self.post("/api/stages/remove", dict(id=id)))[0], 200)
-        # het gekozen podium is weg: terug naar de club, de schakelaars blijven
-        self.assertEqual((self.c.stages.all, self.c.s["stage"]), ({}, {**app.STAGE, "crowd": False}))
+        # the chosen stage is gone: back to the club, the switches stay
+        self.assertEqual((self.c.stages.all, self.c.s["stage"]), ({}, {**config.STAGE, "crowd": False}))
 
     async def test_kapotte_bestanden(self):
         for d in (b"", b"{", b"\x00\x01", b"[" * 40000, b"[]", b"null",
@@ -288,7 +290,7 @@ class Webadressen(unittest.IsolatedAsyncioTestCase):
         kopie["stages"]["kwaad"] = podium()
         self.assertEqual((await self.post("/api/backup", kopie))[0], 200)
         self.assertEqual((self.c.stages.all, self.c.s["stage"]["set"]), (alles, ids[4]))
-        # een oude kopie zonder podia laat ze staan
+        # an old copy without stages leaves them in place
         self.assertEqual((await self.post("/api/backup", {k: v for k, v in kopie.items() if k != "stages"}))[0], 200)
         self.assertEqual(self.c.stages.all, alles)
 

@@ -1,6 +1,7 @@
-"""Wat er buiten Spotify speelt, zoals een YouTube-video: titel, beeld, plaats en een golfvorm die groeit terwijl je kijkt.
+"""What plays outside Spotify, such as a YouTube video: title, picture, position and a waveform that grows while you
+watch.
 
-Het pc-programma haalt dit bij Windows. Alles blijft in het geheugen en wordt niet bewaard."""
+The PC program gets this from Windows. Everything stays in memory and is not stored."""
 import hashlib
 import io
 import math
@@ -12,7 +13,7 @@ BINS = 360
 
 
 def cover(data):
-    """Maakt van het beeld van Windows een kleine, schone jpeg zonder doorzichtige rand."""
+    """Turns the picture from Windows into a small, clean jpeg without a transparent edge."""
     im = Image.open(io.BytesIO(data), formats=["PNG", "JPEG", "WEBP", "BMP"])
     if im.width * im.height > 4_000_000:
         raise ValueError("too large")
@@ -36,7 +37,7 @@ class Media:
         self.sum, self.n, self.drops = np.zeros((BINS, 4)), np.zeros(BINS), []
 
     def update(self, m, now):
-        """Nieuwe melding van het pc-programma; {} of zonder id = er speelt niets."""
+        """New message from the PC program; {} or without id = nothing is playing."""
         mid = m.get("id")
         if not isinstance(mid, str) or not mid:
             self.cur = None
@@ -59,7 +60,7 @@ class Media:
         self.palette = palette(self.art)
 
     def shown(self, now, spotify):
-        """Moet de pagina dit tonen? Ook even op pauze blijft het staan, tot Spotify weer speelt."""
+        """Should the page show this? Stays up while paused too, until Spotify plays again."""
         if spotify or self.cur is None or now - self.t > 8:
             self.on = self.on and not spotify
             return False
@@ -80,7 +81,7 @@ class Media:
         return dict(id="media:" + c["id"], name=c["name"], artist=c["artist"], art=art, dur=c["dur"])
 
     def audio(self, t0, rows, fps, drop):
-        """Vult de golfvorm aan met wat er net te horen was. `drop` = tijd van de laatste drop op gehoor."""
+        """Extends the waveform with what was just heard. `drop` = time of the last drop by ear."""
         c = self.cur
         if not c or not c["playing"] or not c["dur"] or not len(rows):
             return

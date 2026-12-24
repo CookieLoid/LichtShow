@@ -1,4 +1,5 @@
-"""Valse climaxen, lange klimmen van enkel ruis en een harde start na een kalme intro. Alles met zelfgemaakte kenmerken, geen echte nummers."""
+"""Fake climaxes, long climbs of noise only and a hard start after a calm intro. All with home-made features, no real
+songs."""
 import os
 import sys
 import unittest
@@ -6,26 +7,29 @@ import unittest
 import numpy as np
 
 sys.path[:0] = [os.path.join(os.path.dirname(__file__), "..", "server"), os.path.dirname(__file__)]
-import analysis as A
+import analysis
+import features
+import structure
 import tease
 from library import Entry
-from show import Cue, Show
+from show import Show
+from tuning import Cue
 
 PER = 60 / 150
-HIT = np.array([0.6, 1, 0.7, 0.5, 0.3, 0.2], np.float32)       # zo ziet een aanslag eruit, per 1/50 s
+HIT = np.array([0.6, 1, 0.7, 0.5, 0.3, 0.2], np.float32)  # this is what an attack looks like, per 1/50 s
 SET = dict(palette="custom", custom=["#ff2060", "#7a00ff", "#1030ff"], saturation=1, bright=[0, 1], strobe=True,
         white=1.0,
            strobe_level=0.7, energy=1.0, size="auto", panic=False)
 
 
 def beat(n, vol=0.8, kick=0.8, seed=1):
-    """n tellen met een kick op elke tel en een hihat ertussen."""
-    r, m = np.random.default_rng(seed), int(round(n * PER * A.FPS))
-    F = np.zeros((m, A.NF), np.float32)
+    """n beats with a kick on every beat and a hi-hat in between."""
+    r, m = np.random.default_rng(seed), int(round(n * PER * features.FPS))
+    F = np.zeros((m, features.NF), np.float32)
     F[:, 0], F[:, 2:5] = vol, 0.3 * vol
     F[:, 5:9] = 0.02 * r.random((m, 4))
     for q in range(n):
-        i = int(q * PER * A.FPS)
+        i = int(q * PER * features.FPS)
         F[i:i + 14, 1] = vol * np.exp(-np.arange(14) / 12)[:len(F) - i]
         F[i:i + 6, 5:7] += HIT[:, None] * [kick, 0.5 * kick]
         for j in (i, i + 10):
@@ -34,27 +38,27 @@ def beat(n, vol=0.8, kick=0.8, seed=1):
 
 
 def calm(n, vol=0.3, air=0.05, seed=2):
-    """n tellen zonder bas en zonder slagen die toenemen. `air`: een getal, of (van, tot) voor een klim van ruis."""
-    r, m = np.random.default_rng(seed), int(round(n * PER * A.FPS))
-    F = np.zeros((m, A.NF), np.float32)
+    """n beats without bass and without increasing hits. `air`: a number, or (from, to) for a climb of noise."""
+    r, m = np.random.default_rng(seed), int(round(n * PER * features.FPS))
+    F = np.zeros((m, features.NF), np.float32)
     F[:, 0], F[:, 2], F[:, 3] = vol, 0.1, 0.1
     F[:, 4] = np.linspace(*air, m) if isinstance(air, tuple) else air
     F[:, 5:9] = 0.02 * r.random((m, 4))
-    F[::20, 7] = 0.3                             # altijd evenveel slagen: enkel de ruis verraadt de klim
+    F[::20, 7] = 0.3  # always the same number of hits: only the noise gives away the climb
     return F
 
 
 def known(F):
-    a = A.analyse_track(F)
+    a = analysis.analyse_track(F)
     e = Entry(dict(id="x", title="", artist="", source="bestand", genre="techno", analysis=a), None)
     e._F = F
-    # het gaat hier om de valse top, niet om het genre van deze nagemaakte klank
+    # this is about the fake peak, not about the genre of this synthetic sound
     e.energy, e.genres, e.like = 0.85, ["techno"], "techno"
     return e.ready()
 
 
 def play(e, t0, t1, n=6):
-    """(secties, licht per lamp) van een bekend nummer, op 50 beelden per seconde."""
+    """(sections, light per lamp) of a known song, at 50 frames per second."""
     show, S, L = Show(3), [], []
     for i in range(int(t0 * 50), int(t1 * 50)):
         c = Cue(t=i / 50, heat=0.95, **e.cue(i / 50))
@@ -68,10 +72,11 @@ def flashes(L):
 
 
 def listen(F, new=None, n=6):
-    """Hetzelfde op gehoor, via de weg die de app zelf neemt. `new`: seconde waarop er een nieuw nummer begint."""
+    """The same by ear, along the path the app itself takes. `new`: second at which a new song starts."""
     import tempfile
     import app
-    app.DATA = tempfile.mkdtemp()
+    import config
+    config.DATA = tempfile.mkdtemp()
     core = app.Core()
     lv = core.live["pc"]
     lv.ex, show, S, L = type("R", (), {"feed": lambda self, x: x})(), Show(3), [], []
@@ -90,7 +95,7 @@ def listen(F, new=None, n=6):
 class Bekend(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # 64 tellen hard, 16 rust, 48 tellen ruis die opengaat, 24 bijna niets, dan de drop
+        # 64 beats hard, 16 calm, 48 beats of noise opening up, 24 almost nothing, then the drop
         cls.F = np.concatenate([beat(64), calm(16), calm(48, air=(0.05, 0.6)), calm(24, 0.12), beat(96)])
         cls.top, cls.drop = 128 * PER, 152 * PER
         cls.e = known(cls.F)
@@ -104,10 +109,10 @@ class Bekend(unittest.TestCase):
 
     def test_licht_bouwt_mee_dooft_en_slaat_open(self):
         S, L = play(self.e, self.top - 40 * PER, self.drop + 8 * PER)
-        at = lambda b: int((b + 40) * PER * 50)                       # tellen tegenover de valse top
+        at = lambda b: int((b + 40) * PER * 50)  # beats relative to the fake peak
         self.assertTrue(all(c.section == "build" for c in S[at(-24):at(-1)]))
         vroeg, laat = flashes(L[at(-20):at(-10)]), flashes(L[at(-10):at(0)])
-        self.assertGreater(laat, vroeg)                               # steeds sneller
+        self.assertGreater(laat, vroeg)  # faster and faster
         self.assertGreater(laat, 8)
         stil = L[at(4):at(18)]
         self.assertLess(stil.mean(), 0.06)
@@ -139,27 +144,28 @@ class Bekend(unittest.TestCase):
 
 class HardeStart(unittest.TestCase):
     def test_kalme_intro_dan_volle_kracht(self):
-        """Eerst rust, dan een beat op halve kracht, en dan pas alles: daar valt de drop, ook al viel de bas vooraf niet lang weg."""
+        """First calm, then a beat at half power, and only then everything: that is where the drop falls, even though
+        the bass was not gone for long before."""
         F = np.concatenate([calm(120, 0.3), beat(32, 0.4, 0.8), beat(160, 0.9, 0.8)])
-        d = A.analyse_track(F)["drops"]
+        d = analysis.analyse_track(F)["drops"]
         self.assertTrue(any(abs(q - 152 * PER) < 0.45 for q in d), d)
-        al = np.arange(len(F) // 5) > 480              # zelfs als het zachte stuk al hard heet, telt de sprong
-        self.assertAlmostEqual(A.first_power(F, al, PER)[0], 152 * PER, delta=0.05)
+        al = np.arange(len(F) // 5) > 480  # even if the soft part is already called hard, the jump counts
+        self.assertAlmostEqual(structure.first_power(F, al, PER)[0], 152 * PER, delta=0.05)
 
     def test_gewone_beat_die_wat_luider_wordt(self):
         F = np.concatenate([beat(160, 0.7), beat(160, 0.8)])
-        self.assertEqual(A.analyse_track(F)["drops"], [])
+        self.assertEqual(analysis.analyse_track(F)["drops"], [])
 
     def test_dichte_mix_blijft_hard(self):
-        """Even luid en evenveel bas, maar de losse slagen steken minder uit: geen rust."""
+        """Equally loud and as much bass, but the single hits stick out less: not calm."""
         F = beat(256)
         i = slice(int(100 * PER * 50), int(120 * PER * 50))
-        # een muur van geluid: de mediaan van de aanslagen stijgt mee
+        # a wall of sound: the median of the attacks rises along
         F[i, 5:9] = np.maximum(F[i, 5:9], 0.45)
-        x = A.drive_curve(F)
+        x = structure.drive_curve(F)
         w = slice(int(103 * PER * 10), int(117 * PER * 10))
         self.assertLess(x[w].mean(), 0.5)
-        self.assertGreaterEqual(A.settle(F, dict(bpm=150, drops=[]), x)[w].min(), 0.5)
+        self.assertGreaterEqual(structure.settle(F, dict(bpm=150, drops=[]), x)[w].min(), 0.5)
 
 
 class OpGehoor(unittest.TestCase):
@@ -197,14 +203,14 @@ class OpGehoor(unittest.TestCase):
         self.assertLess(n, 34)
 
     def test_luide_muziek_blijft_licht(self):
-        """De klim stopt, maar de muziek blijft gewoon even luid: dan is er niets om voor te doven."""
+        """The climb stops, but the music simply stays as loud: then there is nothing to go dark for."""
         F = np.concatenate([beat(96), calm(16), calm(48, air=(0.05, 0.6)), calm(32, 0.3)])
         S, _ = listen(F)
         self.assertFalse(any(c.held is not None for c in S))
 
     def test_kalme_intro_na_een_hard_nummer(self):
-        """Losse, zachte noten met wat bas eronder. Een intro is nog nergens de zachtere versie van, ook al was het vorige nummer hard: geen
-        flitsen tot het echt inslaat."""
+        """Separate, soft notes with some bass under them. An intro is not a softer version of anything yet, even if
+        the previous song was hard: no flashes until it really hits."""
         intro, r, i = calm(80, 0.45, 0.1), np.random.default_rng(7), 0
         intro[:, 1] = 0.4
         while i < len(intro) - 8:

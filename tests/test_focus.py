@@ -1,4 +1,4 @@
-"""Focus: nooit flitsen, alles traag en zacht, en achteraf alles zoals het was. En de schakelaars van het podium."""
+"""Focus: never flash, everything slow and soft, and afterwards everything as it was. And the stage switches."""
 import asyncio
 import json
 import os
@@ -11,11 +11,14 @@ from aiohttp.test_utils import TestClient, TestServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 import app
-from show import MODES, Brake, Cue, Show, focus_pace
+import config
+from lamps import Brake, focus_pace
+from show import Show
+from tuning import MODES, Cue
 
 
 def core(d):
-    app.DATA = d
+    config.DATA = d
     app.core = app.Core()
     return app.core
 
@@ -25,13 +28,14 @@ def helder(o):
 
 
 class Grenzen(unittest.TestCase):
-    """De zwaarste opbouw en drop van het demonummer in elke stand: hoe snel het licht hoogstens verandert, per lamp en voor de hele kamer."""
+    """The heaviest build-up and drop of the demo song in every mode: how fast the light changes at most, per lamp
+    and for the whole room."""
 
     @classmethod
     def setUpClass(cls):
         app.Demo.load()
         cls.song, cls.dur = app.Demo.song, app.Demo.dur
-        cls.S = dict(app.DEFAULTS, running=True, focus=True, stage=app.STAGE)
+        cls.S = dict(config.DEFAULTS, running=True, focus=True, stage=config.STAGE)
 
     def speel(self, n=6, heat=1.0, van=0.0, tot=None, **kw):
         sh, o, delen = Show(5), [], []
@@ -47,9 +51,9 @@ class Grenzen(unittest.TestCase):
 
     def binnen(self, o, stand, dt=0.02):
         lamp, kamer = focus_pace(stand)
-        # elke lamp, elke kleur
+        # every lamp, every colour
         self.assertLessEqual(np.abs(np.diff(o, axis=0)).max(), lamp * dt + 1e-9)
-        self.assertLessEqual(np.abs(np.diff(helder(o).mean(1))).max(), kamer * dt + 1e-9)              # de hele kamer
+        self.assertLessEqual(np.abs(np.diff(helder(o).mean(1))).max(), kamer * dt + 1e-9)  # the whole room
 
     def test_elke_stand(self):
         self.assertGreater((np.diff(helder(self.speel(focus=False, van=40, tot=55)[0]), axis=0) > 0.3).sum(), 20,
@@ -60,7 +64,7 @@ class Grenzen(unittest.TestCase):
                     white=1.0, drops=2.0, builds=2.0, beat=2.0, flow=2.0, strobe_level=1.0)
             self.binnen(o, stand)
             u = helder(o)[250:]
-            # een sprong van een kwart binnen een halve seconde bestaat niet
+            # a jump of a quarter within half a second does not exist
             for k in (5, 12, 25):
                 self.assertLess(np.abs(u[k:] - u[:-k]).max(), 0.25)
             self.assertGreater(u.min(), 0.12, "geen enkele lamp wordt zwart, ook niet in de opbouw")
@@ -83,14 +87,15 @@ class Grenzen(unittest.TestCase):
         self.assertEqual(helder(self.speel(tot=5, bright=[0.0, 0.0])[0]).max(), 0)
 
     def test_fijnregeling_telt_niet_mee(self):
-        """Wat onder Look fijn is afgesteld, staat op slot in Focus en verandert daar dus niets."""
+        """What has been fine-tuned under Look is locked in Focus and so changes nothing there."""
         a, _ = self.speel(van=30, tot=45)
         b, _ = self.speel(van=30, tot=45, beat=2.0, flow=2.0, voice=2.0, contrast=2.0, builds=2.0, drops=2.0,
                 genre=0.0, softness=0.0, white=1.0)
         self.assertTrue(np.array_equal(a, b))
 
     def test_overgangen(self):
-        """Aanzetten midden in een drop, een lamp erbij of eraf, gewoon licht en stilte: nergens een schok."""
+        """Switching on in the middle of a drop, adding or removing a lamp, plain light and silence: no jolt
+        anywhere."""
         sh, s, o = Show(3), dict(self.S), []
         for i in range(1500):
             c = Cue(t=i / 50, **self.song.cue(30 + i / 50))
@@ -109,7 +114,8 @@ class Grenzen(unittest.TestCase):
         self.assertGreater(min(q.max(1).mean() for q in o), 0.1)
 
     def test_valse_top(self):
-        """Ook als de show zich inhoudt voor de echte drop, of een aanloop hoort, blijft Focus rustig en gaan de lampen niet uit."""
+        """Also when the show holds back for the real drop, or hears a run-up, Focus stays calm and the lamps do not
+        go out."""
         sh, o = Show(5), []
         for i in range(1500):
             c = Cue(t=100 + i / 50, **self.song.cue(30 + i / 50))
@@ -122,7 +128,7 @@ class Grenzen(unittest.TestCase):
         self.assertGreater(helder(np.array(o))[250:].min(), 0.12)
 
     def test_rem(self):
-        """Ook met de ergst denkbare vraag: alle lampen elke tel van zwart naar wit."""
+        """Even with the worst demand imaginable: all lamps from black to white every beat."""
         for n in (1, 7):
             r, o = Brake(), []
             for i in range(500):
@@ -133,12 +139,12 @@ class Grenzen(unittest.TestCase):
         self.assertEqual(r.apply(np.zeros((0, 3)), 0.02, 0.4, 0.28).shape, (0, 3))
 
     def test_buiten_focus_verandert_niets(self):
-        """Dezelfde invoer geeft zonder Focus precies hetzelfde licht, of de nieuwe instellingen er nu bij zitten of niet."""
+        """Without Focus the same input gives exactly the same light, whether the new settings are present or not."""
         kaal = {k: v for k, v in self.S.items() if k not in ("focus", "stage")}
         def loop(s):
             sh = Show(9)
             return [sh.render(Cue(t=i / 50, **self.song.cue(20 + i / 50)), 6, s, None) for i in range(600)]
-        self.assertTrue(np.array_equal(loop(kaal), loop({**kaal, "focus": False, "stage": app.STAGE})))
+        self.assertTrue(np.array_equal(loop(kaal), loop({**kaal, "focus": False, "stage": config.STAGE})))
 
 
 class Instellingen(unittest.TestCase):
@@ -165,10 +171,10 @@ class Instellingen(unittest.TestCase):
         s = self.c.s
         self.assertEqual((s["focus"], s["intensity"], s["strobe"], s["lasers"]), (True, MODES["calm"], False, False))
         self.zet(intensity=1.0, palette="auto", bright=[0, 1])
-        self.assertEqual((s["focus"], s["intensity"]), (True, 1.0))         # feller mag, Focus blijft aan
-        self.zet(focus=True)                                                 # nog eens aan verandert niets
+        self.assertEqual((s["focus"], s["intensity"]), (True, 1.0))  # brighter is allowed, Focus stays on
+        self.zet(focus=True)  # switching on again changes nothing
         self.assertEqual(s["intensity"], 1.0)
-        self.opnieuw()                                                       # ook over een herstart heen
+        self.opnieuw()  # across a restart too
         self.assertTrue(self.c.s["focus"])
         self.zet(focus=False)
         self.assertEqual(self.c.s, voor)
@@ -182,7 +188,7 @@ class Instellingen(unittest.TestCase):
         self.assertFalse(self.c.s["strobe"])
 
     def test_vast(self):
-        """Geen enkele opdracht zet flitsen, lasers of het podium aan zolang Focus aan staat."""
+        """No command turns on flashes, lasers or the stage as long as Focus is on."""
         c = self.c
         self.zet(running=True)
         c.command(dict(cmd="hold", kind="white"), "gsm")
@@ -195,16 +201,16 @@ class Instellingen(unittest.TestCase):
                       dict(cmd="toggle"), dict(cmd="panic"), dict(cmd="set", values=dict(running=True))):
             c.command(m, "gsm")
             self.assertEqual((c.s["focus"], c.s["strobe"], c.s["lasers"], c.s["stage"]),
-                    (True, False, False, app.STAGE), m)
+                    (True, False, False, config.STAGE), m)
             self.assertFalse(c.holds, m)
         app.Demo.load()
         d, u = app.Demo(), []
-        d.t = 43.0                       # vlak voor de drop
+        d.t = 43.0  # just before the drop
         for _ in range(200):
             f = d.frames({**c.s, "intensity": 1.3})
             u += f[0]
             self.assertIsNone(f[3])
-        self.assertLess(np.abs(np.diff(np.array(u), axis=0)).max(), 4)        # van de 255, ook het demonummer
+        self.assertLess(np.abs(np.diff(np.array(u), axis=0)).max(), 4)  # out of 255, the demo song too
 
     def test_stemming_bewaart_de_eigen_keuze(self):
         self.zet(strobe=True, lasers=True)
@@ -216,7 +222,7 @@ class Instellingen(unittest.TestCase):
         self.assertTrue(set(p) == set(app.LOOK))
 
     def test_echte_lampen_schrikken_nooit(self):
-        """De laatste rem voor de lampen: starten, een lamp aan of uit, een fout en een andere vertraging."""
+        """The last brake for the lamps: starting, a lamp on or off, an error and a different delay."""
         c = self.c
         self.zet(running=True, focus=True, intensity=1.3)
         c.brake.last, o, r = np.zeros((6, 3)), [], np.random.default_rng(1)
@@ -226,7 +232,7 @@ class Instellingen(unittest.TestCase):
         self.assertLessEqual(np.abs(np.diff(o, axis=0)).max(), focus_pace(1.3)[0] * 0.02 + 1e-9)
         self.zet(focus=False)
         x = r.random((6, 3))
-        self.assertIs(c.braked(x, 13.0), x)                                   # buiten Focus onaangeroerd
+        self.assertIs(c.braked(x, 13.0), x)  # untouched outside Focus
 
     def test_oude_en_foute_instellingen(self):
         self.c.lib.close()
@@ -241,16 +247,16 @@ class Instellingen(unittest.TestCase):
             return self.c.s
         kaal = {k: v for k, v in oud["settings"].items() if k not in ("stage", "focus")}
         s = met(settings=kaal)
-        self.assertEqual((s["stage"], s["focus"]), (app.STAGE, False))
-        self.assertIsNot(s["stage"], app.STAGE)
+        self.assertEqual((s["stage"], s["focus"]), (config.STAGE, False))
+        self.assertIsNot(s["stage"], config.STAGE)
         s = met(settings={**kaal, "stage": {"crowd": False, "wall": "nee", "motion": "wild", "onzin": True}})
-        self.assertEqual(s["stage"], {**app.STAGE, "crowd": False})
+        self.assertEqual(s["stage"], {**config.STAGE, "crowd": False})
         for fout in (None, 5, "x", {"intensity": "hoog", "running": True, "key": "x"}):
             s = met(settings={**kaal, "focus": True, "strobe": True, "running": False}, before=fout)
             self.assertEqual((s["focus"], s["strobe"], s["lasers"]), (True, False, False))
             self.c.command(dict(cmd="set", values=dict(focus=False)), "ik")
             self.assertEqual((s["focus"], s["running"]), (False, False))
-            self.assertEqual(set(s), set(app.DEFAULTS))
+            self.assertEqual(set(s), set(config.DEFAULTS))
         self.assertEqual(app.clean(dict(focus="ja", stage=[1])), {})
         self.assertEqual(app.clean(dict(focus=1, stage=dict(crowd=1, motion=[]))), {})
         self.assertEqual(app.clean(dict(stage=dict(crowd=False, motion="still"))),
@@ -259,8 +265,8 @@ class Instellingen(unittest.TestCase):
     def test_podium_deels_aanpassen(self):
         self.zet(stage=dict(crowd=False))
         self.zet(stage=dict(motion="gentle"))
-        self.assertEqual(self.c.s["stage"], {**app.STAGE, "crowd": False, "motion": "gentle"})
-        self.assertTrue(app.STAGE["crowd"])
+        self.assertEqual(self.c.s["stage"], {**config.STAGE, "crowd": False, "motion": "gentle"})
+        self.assertTrue(config.STAGE["crowd"])
         self.assertNotIn("stage", app.LOOK)
 
 

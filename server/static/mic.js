@@ -1,4 +1,4 @@
-// Zet microfoongeluid om naar 22050 Hz, mono, 16 bit, in blokken van 20 ms.
+// Converts microphone sound to 22050 Hz, mono, 16 bit, in blocks of 20 ms.
 class Mic extends AudioWorkletProcessor {
   constructor() {
     super();

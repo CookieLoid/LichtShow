@@ -1,4 +1,4 @@
-"""Hoe energiek een moment is, hoe goed een opbouw is, en wat de lampen daarmee doen."""
+"""How energetic a moment is, how good a build-up is, and what the lamps do with that."""
 import os
 import sys
 import time
@@ -8,18 +8,19 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 import ahead
-import analysis as A
+import analysis
 import library
 import vibe
-from show import Cue, Show
+from show import Show
+from tuning import Cue
 
-PER = 60 / 130 * 50         # beelden per tel
+PER = 60 / 130 * 50  # frames per beat
 SET = dict(palette="auto", custom=[], saturation=1.0, panic=False, mode="auto", energy=1.0, size="auto", strobe=True,
         strobe_white=True, strobe_level=0.7, bright=[0.05, 1.0])
 
 
 def part(sec, vol, bass, high, kick, noise, seed=1, end=None):
-    """Een stuk muziek; `end`: (volume, hoog, ruis) waar het naartoe groeit."""
+    """A piece of music; `end`: (volume, high, noise) that it grows towards."""
     n = int(sec * 50)
     r, x = np.random.default_rng(seed), np.linspace(0, 1, n)
     go = lambda a, b: a + (b - a) * x
@@ -39,7 +40,8 @@ def part(sec, vol, bass, high, kick, noise, seed=1, end=None):
 
 
 def track(end=None):
-    """Hard, rust, een opbouw van zestien seconden en dan de drop. `end`: hoe die opbouw groeit; None: hij blijft gewoon rustig."""
+    """Hard, calm, a sixteen-second build-up and then the drop. `end`: how that build-up grows; None: it just stays
+    calm."""
     return np.concatenate([part(30, 0.8, 0.8, 0.4, 2.0, 0.5), part(20, 0.3, 0.05, 0.1, 0, 0.1, 2),
             part(16, 0.3, 0.05, 0.1, 0.4, 0.1, 3, end), part(20, 0.9, 0.9, 0.5, 2.5, 0.6, 4)])
 
@@ -88,7 +90,7 @@ class Maten(unittest.TestCase):
         self.assertLess(out[0] + 0.25, out[1])
 
     def test_wall_of_sound(self):
-        """Vervormde gitaren zonder losse slagen zijn ook kracht; een stil stuk en losse kicks zijn geen muur."""
+        """Distorted guitars without separate hits are power too; a silent part and single kicks are not a wall."""
         F = np.concatenate([part(20, 0.3, 0.1, 0.1, 0, 0.1), part(20, 0.9, 0.5, 0.5, 0, 0.9, 2),
                 part(20, 0.9, 0.9, 0.5, 3, 0.9, 3)])
         H = vibe.rows(F)
@@ -98,8 +100,8 @@ class Maten(unittest.TestCase):
         self.assertLess(w[85:118].max(), 0.2)
         force, n = np.zeros(600), 600
         e, o = ahead.course(F, force, n, w), ahead.course(F, force, n)
-        self.assertGreater(e[300], o[300] + 0.2)            # het refrein vol gitaren telt voluit mee
-        self.assertAlmostEqual(e[100], o[100], 1)           # en het rustige stuk blijft wat het was
+        self.assertGreater(e[300], o[300] + 0.2)  # the chorus full of guitars counts fully
+        self.assertAlmostEqual(e[100], o[100], 1)  # and the calm part stays what it was
 
     def test_fast_enough(self):
         F, f = track(GREAT), vibe.Feel()
@@ -108,13 +110,13 @@ class Maten(unittest.TestCase):
         for _ in range(50):
             f.step(F[-100:], PER)
         self.assertLess((time.perf_counter() - t) / 50, 0.02)
-        self.assertLessEqual(len(f.H), 1200)                # een avond lang luisteren kost niet steeds meer
+        self.assertLessEqual(len(f.H), 1200)  # listening for a whole evening does not cost more and more
 
 
 class Bekend(unittest.TestCase):
     def test_every_build_up_gets_a_grade(self):
         F = track(GREAT)
-        a = A.analyse_track(F)
+        a = analysis.analyse_track(F)
         a["drops"], a["club"] = [66.0], 0.9
         e = library.Entry(dict(id="x", title="x", artist="", source="bestand", analysis=a, rev="", genre="techno"),
                 "")
@@ -124,11 +126,12 @@ class Bekend(unittest.TestCase):
         c = e.cue(64.0)
         self.assertEqual(c["section"], "build")
         self.assertGreater(c["good"], 0.6)
-        self.assertEqual(e.cue(10.0)["good"], 0.5)          # buiten een opbouw: gewoon
+        self.assertEqual(e.cue(10.0)["good"], 0.5)  # outside a build-up: normal
 
     def test_a_plan_without_sound_stays_average(self):
         F = track()
-        e = library.Entry(dict(id="x", title="x", artist="", source="plan", analysis=A.analyse_track(F), rev="",
+        e = library.Entry(dict(id="x", title="x", artist="", source="plan", analysis=analysis.analyse_track(F),
+                rev="",
                 genre="techno"),
                 "")
         e._F = F
@@ -158,14 +161,14 @@ class Lampen(unittest.TestCase):
             f = [sum(self.flashes(self.lamps(g, known=known, seed=s)) for s in range(3)) for g in (0.1, 0.5, 0.95)]
             self.assertLess(f[0], f[1])
             if known:
-                # komt de drop er zeker, dan flitst elke opbouw, ook een zwakke
+                # if the drop is sure to come, every build-up flashes, even a weak one
                 self.assertGreater(f[0], 5)
             else:
-                self.assertLess(f[0], 0.1 * f[1] + 1)       # op gehoor blijft een zwakke een zachte zwelling
+                self.assertLess(f[0], 0.1 * f[1] + 1)  # by ear a weak one stays a soft swell
             self.assertLess(f[1], f[2])
 
     def test_count_from_numpy(self):
-        """De tel mag een getal van numpy zijn: van een groove recht een opbouw in bleef het tekenen daarop steken."""
+        """The beat may be a numpy number: going from a groove straight into a build-up, drawing got stuck on that."""
         for off in np.arange(0, 2, 0.13):
             sh = Show(1)
             for i in range(40):
@@ -196,7 +199,8 @@ class Lampen(unittest.TestCase):
             self.assertLessEqual(up.max(), n / 2 + 0.5)
 
     def test_wavering_grade_does_not_flicker(self):
-        """Op gehoor verandert het oordeel onderweg: rond de grens mag het flitsen niet aan en uit blijven gaan."""
+        """By ear the verdict changes along the way: around the limit the flashing must not keep switching on and
+        off."""
         sh, on = Show(1), []
         sh.reset(6)
         for i in range(500):

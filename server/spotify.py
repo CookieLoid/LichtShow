@@ -1,5 +1,6 @@
-"""Welk nummer speelt er in Spotify? Windows vertelt dat zelf aan het pc-programma (titel, hoes, plaats) en bedient de speler.
-De web-API van Spotify is er enkel voor muziek op een ander toestel, zoals je gsm: aanmelden met PKCE, zonder client secret."""
+"""Which song is playing in Spotify? Windows tells the PC program itself (title, cover, position) and controls the
+player. Spotify's web API is only there for music on another device, such as your phone: sign in with PKCE,
+without client secret."""
 import asyncio
 import base64
 import colorsys
@@ -14,15 +15,17 @@ import aiohttp
 import numpy as np
 from PIL import Image
 
-# zo lang moeten titel en id allebei stilstaan voor de app ze samenvoegt; bij snel doorklikken lopen ze door elkaar
+# title and id must both stay unchanged this long before the app combines them; when skipping quickly they get
+# crossed
 SETTLE = 1.2
-HERE = 6            # zo lang (s) geldt een melding van het pc-programma
+HERE = 6  # a message from the PC program is valid for this long (s)
 AUTH = "https://accounts.spotify.com"
 
 
 def art_palette(data, k=3):
-    """De kleuren die je echt op een albumhoes ziet, op volle helderheid voor lampen. Elke pixel telt mee naar hoe kleurig en
-    licht hij is. Een klein of donker plekje telt niet: opgeblazen tot een felle lamp lijkt dat een kleur die er niet op staat."""
+    """The colours you really see on an album cover, at full brightness for lamps. Every pixel counts according to
+    how colourful and light it is. A small or dark spot does not count: blown up into a bright lamp it seems a
+    colour that is not on it."""
     im = np.asarray(Image.open(io.BytesIO(data)).convert("RGB").resize((96, 96)), dtype=float) / 255
     px = im.reshape(-1, 3)
     v = px.max(1)
@@ -44,35 +47,35 @@ def art_palette(data, k=3):
             out.append(((top / 72 + mean) % 1, min(1, sat * 1.3 + 0.15)))
             left[[(top + i) % 72 for i in range(-6, 7)]] = 0
     if not out:
-        return [(1.0, 0.75, 0.5), (0.6, 0.75, 1.0)]  # zwart-withoes: warm en koel wit
+        return [(1.0, 0.75, 0.5), (0.6, 0.75, 1.0)]  # black-and-white cover: warm and cool white
     if len(out) == 1:
         out.append(((out[0][0] + 0.08) % 1, out[0][1]))
     return [colorsys.hsv_to_rgb(h, s, 1) for h, s in out[:k]]
 
 
 def song_key(name, artist):
-    """Zelfde nummer? Windows en de web-API schrijven de artiesten niet altijd even volledig."""
+    """Same song? Windows and the web API do not always write the artists equally fully."""
     return " ".join((name or "").lower().split()), (artist or "").split(",")[0].strip().lower()
 
 
 class Spotify:
-    """cfg: client_id, refresh. `track` = None of dict met id, naam, artiest, duur, art."""
+    """cfg: client_id, refresh. `track` = None or dict with id, name, artist, duration, art."""
 
     def __init__(self, cfg, save):
         self.cfg, self.save = cfg, save
         self.token, self.exp, self.pending = None, 0, {}
         self.track, self.playing, self.pos, self.pos_t = None, False, 0.0, 0.0
         self.palette, self.status = None, "not linked"
-        self.seen = 0  # telt geslaagde metingen
+        self.seen = 0  # counts successful measurements
         self.shuffle, self.repeat = False, "off"
-        self.exact_t, self.ask_t = -99.0, 0.0  # laatste exacte stand van de Spotify-extensie
-        self.here, self.here_t, self.new_key = None, -99.0, None      # wat Windows over Spotify op de pc zegt
-        self.block = 0.0        # tot dan wil Spotify geen vragen meer
-        # laatste nummer-id van de Spotify-extensie, sinds wanneer, en sinds wanneer deze titel er staat
+        self.exact_t, self.ask_t = -99.0, 0.0  # last exact position from the Spotify extension
+        self.here, self.here_t, self.new_key = None, -99.0, None  # what Windows says about Spotify on the PC
+        self.block = 0.0  # until then Spotify wants no more requests
+        # last song id from the Spotify extension, since when, and since when this title has been there
         self.real, self.real_t, self.track_t = None, -99.0, -99.0
-        self.art, self.tag, self.pic = None, "", None       # hoes van Windows, en bij welk nummer die hoort
-        self.find = lambda name, artist, dur, real: real     # vindt het id waaronder een nummer al bekend is
-        self.wake = asyncio.Event()  # na een knop meteen opnieuw kijken wat er speelt
+        self.art, self.tag, self.pic = None, "", None  # cover from Windows, and which song it belongs to
+        self.find = lambda name, artist, dur, real: real  # finds the id under which a song is already known
+        self.wake = asyncio.Event()  # after a button, check again right away what is playing
 
     def login_url(self, redirect):
         ver, state = secrets.token_urlsafe(64), secrets.token_urlsafe(16)
@@ -106,9 +109,9 @@ class Spotify:
         await self._token(dict(grant_type="authorization_code", code=code, redirect_uri=p[1], code_verifier=p[0]))
         self.status = "gekoppeld"
 
-    # --- wat Windows zegt --------------------------------------------------
+    # --- what Windows says -------------------------------------------------
     def local(self, m, now):
-        """Melding van het pc-programma over de Spotify-app op die pc; zonder titel = Spotify staat daar niet open."""
+        """Message from the PC program about the Spotify app on that PC; without title = Spotify is not open there."""
         num = lambda k: float(m[k]) if isinstance(m.get(k),
                 (int, float)) and math.isfinite(m[k]) and 0 <= m[k] < 1e5 else 0.0
         name, artist = str(m.get("title") or "")[:200], str(m.get("artist") or "")[:200]
@@ -119,14 +122,14 @@ class Spotify:
         same = bool(self.track) and song_key(self.track["name"], self.track["artist"]) == key
         self.here, self.here_t = dict(id=str(m.get("id"))[:40], key=key, playing=on), now
         if not on and not same:
-            return              # op pauze op de pc, en er speelt iets anders op een ander toestel
+            return  # paused on the PC, and something else is playing on another device
         self.status = "gekoppeld"
         self.shuffle, self.repeat = m.get("shuffle") is True, m.get("repeat") if m.get("repeat") in ("context",
                 "track") else "off"
         pos, dur = num("pos"), num("dur")
         if not same or abs(self.track["dur"] - dur) > 3 and dur:
-            # titel en id komen los van elkaar binnen. Enkel als het id zeker veranderd is sinds het vorige nummer,
-            # hoort het bij deze titel
+            # title and id arrive separately. Only if the id has certainly changed since the previous song does it
+            # belong to this title
             old = (self.track or {}).get("real")
             real, self.track_t = self.real if self.real and (old
                     or not self.track) and self.real != old and now - self.real_t < 3 else None, now
@@ -139,7 +142,7 @@ class Spotify:
             self.palette = None
             self.exact_t = -99.0
             self._dress()
-        # de extensie weet de plaats preciezer, maar pauze telt meteen
+        # the extension knows the position more precisely, but pause counts right away
         if on != self.playing or now - self.exact_t > 4:
             self.playing, self.pos, self.pos_t = on, pos, now
             self.seen += 1
@@ -149,13 +152,13 @@ class Spotify:
         self._dress()
 
     def _dress(self):
-        """Hoes en kleuren bij het nummer, zodra ze er zijn."""
+        """Cover and colours for the song, as soon as they are there."""
         if (self.track and self.here and self.pic == self.here["id"]
                 and song_key(self.track["name"], self.track["artist"]) == self.here["key"]):
             self.track["art"], self.palette = "/api/cover?v=" + self.tag, self.pic_pal
 
     def at_pc(self, now):
-        """Speelt of pauzeert Spotify op de pc? Dan is de web-API nergens voor nodig."""
+        """Is Spotify playing or paused on the PC? Then the web API is not needed at all."""
         return (self.here is not None and now - self.here_t < HERE and bool(self.track)
                 and song_key(self.track["name"], self.track["artist"]) == self.here["key"])
 
@@ -164,7 +167,7 @@ class Spotify:
         return bool(self.cfg.get("refresh")) or self.at_pc(now)
 
     def _wait(self, r):
-        """Spotify vraagt om even te stoppen. Wie dan blijft vragen, moet telkens langer wachten."""
+        """Spotify asks to stop for a while. Whoever keeps asking has to wait longer each time."""
         try:
             sec = int(r.headers.get("Retry-After", 30))
         except ValueError:
@@ -177,7 +180,7 @@ class Spotify:
         return bool(self.cfg.get("refresh")) and "user-modify-playback-state" in self.cfg.get("scope", "")
 
     async def control(self, action, value=None):
-        """Knoppen van de speler. Geeft een begrijpelijke fout als Spotify weigert."""
+        """Player buttons. Gives an understandable error if Spotify refuses."""
         calls = {"play": ("PUT", "play", {}), "pause": ("PUT", "pause", {}), "next": ("POST", "next", {}),
                 "previous": ("POST", "previous", {})}
         if (action == "seek" and isinstance(value, (int, float)) and not isinstance(value, bool)
@@ -224,21 +227,21 @@ class Spotify:
         self.wake.set()
 
     def position(self, now):
-        """Positie in het nummer (s) volgens de klok van Spotify."""
+        """Position in the song (s) according to Spotify's clock."""
         return self.pos + (now - self.pos_t if self.playing else 0)
 
     def exact(self, tid, pos, playing, now):
-        """Stand rechtstreeks uit de Spotify-app op je pc: nauwkeuriger en sneller dan de web-API."""
+        """State straight from the Spotify app on your PC: more accurate and faster than the web API."""
         new, self.real = tid != self.real, tid
         if new:
             self.real_t = now
-        # allebei al even hetzelfde: dan horen ze samen
+        # both unchanged for a while: then they belong together
         if (self.at_pc(now) and self.track.get("real") is None and now - self.real_t >= SETTLE
                 and now - self.track_t >= SETTLE):
             self.track["real"] = tid
             self.track["id"] = self.find(self.track["name"], self.track["artist"], self.track["dur"], tid) or tid
         if not self.track or tid not in (self.track["id"], self.track.get("real")):
-            if new and now - self.ask_t > 3:    # nieuw nummer: een keer vragen, en nooit blijven aandringen
+            if new and now - self.ask_t > 3:  # new song: ask once, and never keep insisting
                 self.ask_t = now
                 self.wake.set()
             return
@@ -249,14 +252,14 @@ class Spotify:
 
     async def poll(self):
         now = time.monotonic()
-        if self.at_pc(now) and self.here["playing"]:     # Windows vertelt het al, sneller en zonder internet
+        if self.at_pc(now) and self.here["playing"]:  # Windows already says it, faster and without internet
             return 2
         if not self.cfg.get("refresh"):
             if self.track and now - self.here_t > HERE:
                 self.track, self.palette, self.playing, self.status = None, None, False, "not linked"
             return 2
         if now < self.block:
-            # voorbij het einde: dit nummer is het zeker niet meer
+            # past the end: it is certainly no longer this song
             if self.track and self.position(now) > self.track["dur"] + 3:
                 self.track, self.palette, self.playing = None, None, False
             return min(2, self.block - now)
@@ -266,7 +269,7 @@ class Spotify:
             t0 = time.monotonic()
             async with s.get("https://api.spotify.com/v1/me/player",
                              headers={"Authorization": f"Bearer {self.token}"}) as r:
-                if r.status == 204 and self.at_pc(time.monotonic()):      # op pauze op de pc
+                if r.status == 204 and self.at_pc(time.monotonic()):  # paused on the PC
                     return 6
                 if r.status == 204:
                     self.playing, self.track, self.palette, self.status = False, None, None, "nothing is playing"
@@ -282,7 +285,7 @@ class Spotify:
                     return 10
                 d = await r.json()
             t1, it = time.monotonic(), d.get("item")
-            if self.at_pc(t1) and self.here["playing"]:  # intussen begon het op de pc
+            if self.at_pc(t1) and self.here["playing"]:  # meanwhile it started on the PC
                 return 2
             if not it or it.get("type") != "track":
                 self.track, self.palette, self.playing = None, None, False
@@ -321,7 +324,7 @@ class Spotify:
                 self.status, wait = str(e), 15
             try:
                 await asyncio.wait_for(self.wake.wait(), wait)
-                await asyncio.sleep(0.4)  # Spotify heeft even nodig voor het nieuwe nummer klopt
+                await asyncio.sleep(0.4)  # Spotify needs a moment before the new song is right
             except asyncio.TimeoutError:
                 pass
             self.wake.clear()

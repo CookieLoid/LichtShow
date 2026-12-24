@@ -1,8 +1,10 @@
-"""Beelden bij de tekst: komt er een waterval, regen of een sterrenhemel in het nummer voor, dan mag het ledscherm op de pagina dat even tonen.
+"""Pictures for the lyrics: if a waterfall, rain or a starry sky occurs in the song, the LED screen on the page may
+show it briefly.
 
-Dit draait volledig op deze server, met een woordenlijst in vijf talen; er is geen AI-dienst of sleutel voor nodig. De titel telt altijd mee.
-De tekst zelf wordt enkel opgezocht als de gebruiker dat aanzet (LRCLIB, een open databank; alleen titel, album, artiest en duur gaan naar
-buiten). Van de tekst wordt niets bewaard of getoond: enkel op welke seconde welk beeld hoort."""
+This runs entirely on this server, with a word list in five languages; no AI service or key is needed. The title
+always counts. The lyrics themselves are only looked up if the user turns that on (LRCLIB, an open database; only
+title, album, artist and duration are sent out). Nothing of the lyrics is stored or shown: only at which second which
+picture belongs."""
 import asyncio
 import functools
 import json
@@ -17,9 +19,8 @@ from names import clean
 
 URL = "https://lrclib.net/api/"
 
-# beeld: (woorden die op zich al genoeg zeggen, woorden die pas tellen als ze terugkomen of in de titel staan). Een *
-# is elk vervolg.
-# Van boven naar onder: staan er twee beelden in een zin, dan wint het bovenste.
+# picture: (words that say enough on their own, words that only count if they come back or are in the title). A * is
+# any continuation. From top to bottom: if two pictures are in one line, the upper one wins.
 WORDS = {
     "rocket": ("rocket* spaceship* astronaut* raket* rakete* ruimteschip* raumschiff* fusee* cohete*", ""),
     "volcano": ("volcano* lava vulkaan* vulkan* volcan* erupt*", ""),
@@ -99,13 +100,13 @@ WORDS = {
         "heart hearts hart hartje harten herz herzen coeur corazon"),
     "clouds": ("clouds wolken nuages nubes", "sky skies cloud hemel lucht himmel ciel cielo heaven"),
 }
-NOT = "ice-cream cloud-nine rainbow-six"          # vaste uitdrukkingen die iets anders bedoelen
-# seconden tussen twee beelden, tussen twee keer hetzelfde, en hoe lang er een blijft
+NOT = "ice-cream cloud-nine rainbow-six"  # fixed expressions that mean something else
+# seconds between two pictures, between twice the same one, and how long one stays
 LEAST, AGAIN, LONG = 14.0, 25.0, 9.0
 
 
 def plain(text):
-    """Kleine letters zonder accenten; koppeltekens en leestekens worden een spatie."""
+    """Lower case without accents; hyphens and punctuation become a space."""
     t = unicodedata.normalize("NFKD", text.lower().replace("œ", "oe").replace("'", "").replace("’", ""))
     return re.sub(r"[^a-z0-9]+", " ", "".join(c for c in t if not unicodedata.combining(c))).strip()
 
@@ -121,7 +122,7 @@ SKIP = build(NOT)
 
 
 def hits(line):
-    """Alle beelden in een zin: [(beeld, sterk?, waar in de zin 0..1)], het treffendste eerst."""
+    """All pictures in a line: [(picture, strong?, where in the line 0..1)], the most striking first."""
     t = SKIP.sub(" ", plain(line))
     out = []
     for name, two in FIND.items():
@@ -135,14 +136,14 @@ def hits(line):
 
 @functools.lru_cache(512)
 def title(text):
-    """Het beeld dat bij de titel hoort, of ""."""
+    """The picture that goes with the title, or ""."""
     h = hits(clean(text))
     return h[0][0] if h else ""
 
 
 def cues(synced, name=""):
-    """[[seconde, beeld], ...] uit een tekst met tijden. Losse woorden die in elk nummer voorkomen (hart, ogen, vuur) tellen pas als ze
-    echt bij dit nummer horen: ze staan in de titel of komen terug."""
+    """[[second, picture], ...] from lyrics with timestamps. Single words that occur in every song (heart, eyes,
+    fire) only count when they really belong to this song: they are in the title or come back."""
     lines = []
     for row in synced.splitlines():
         m = re.match(r"\s*((?:\[\d+:\d+(?:[.:]\d+)?\]\s*)+)(.*)", row)
@@ -162,7 +163,7 @@ def cues(synced, name=""):
         if not good:
             continue
         k, _, at = min(good, key=lambda q: (q[0] != own, not q[1]))
-        t = max(0.0, t + 0.85 * at * dur - 0.4)       # op het woord zelf, met een zucht om op te komen
+        t = max(0.0, t + 0.85 * at * dur - 0.4)  # on the word itself, with a breath to fade in
         if out and t - out[-1][0] < LEAST or any(p == k and t - s < AGAIN for s, p in out):
             continue
         out.append([round(t, 1), k])
@@ -184,7 +185,8 @@ class Lyrics:
         return genre.norm(artist or "") + "|" + genre.norm(clean(name or ""))
 
     def at(self, artist, name, pos, cue, online):
-        """Het beeld voor dit moment, of "". Zonder tijden toont de titel zijn beeld kort na het begin en na elke drop."""
+        """The picture for this moment, or "". Without timestamps the title shows its picture shortly after the start
+        and after every drop."""
         own = self.songs.get(self.key(artist, name)) if online else None
         if own:
             return (next((p for t, p in reversed(own) if t <= pos), "") if any(t <= pos < t + LONG for t, _ in own)
@@ -195,7 +197,7 @@ class Lyrics:
 
     @staticmethod
     def pick(dur, rows):
-        """De tekst met tijden die qua duur bij dit nummer past."""
+        """The timed lyrics whose duration fits this song."""
         ok = [r
                 for r in rows if isinstance(r, dict) and r.get("syncedLyrics")
                 and abs(float(r.get("duration") or 0) - dur) <= 3]
@@ -229,7 +231,7 @@ class Lyrics:
                     break
         if text is None:
             return
-        self.songs[k] = cues(text, name)              # enkel tijd en beeld; de tekst zelf verdwijnt hier
+        self.songs[k] = cues(text, name)  # only time and picture; the lyrics themselves disappear here
         self.wait.pop(k, None)
         await asyncio.to_thread(self.save)
 

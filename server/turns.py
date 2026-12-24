@@ -1,11 +1,12 @@
-"""Waar in een nummer iets groots gebeurt: het refrein, de drop, het deel waar alles inkomt. Onthoudt de vorige keren, en geeft het voorspellende
-net mee hoe lang dat geleden is, hoe het in de maat valt, en hoe lang het de vorige keren na zo'n moment nog duurde."""
+"""Where in a song something big happens: the chorus, the drop, the part where everything comes in. Remembers the
+earlier times, and tells the forecasting net how long ago that was, how it falls in the bar, and how long it still
+lasted after such a moment the earlier times."""
 import numpy as np
 
-# halve seconden: zo lang wachten om een sprong te horen, het stuk ervoor, en de rust tussen twee
+# half seconds: how long to wait to hear a jump, the part before it, and the calm between two
 LAG, BEFORE, REST = 6, 8, 16
 JUMP = 0.17
-BINS = 15                               # per twee seconden, samen dertig seconden vooruit
+BINS = 15  # per two seconds, thirty seconds ahead in total
 
 
 class Turns:
@@ -16,11 +17,11 @@ class Turns:
         self.at, self.jump, self.top, self.n = [], [], 1e-3, 0
 
     def forget(self, k):
-        """De voorspeller vergat de oudste `k` halve seconden."""
+        """The predictor forgot the oldest `k` half seconds."""
         self.at, self.n = [t - k for t in self.at if t >= k], self.n - k
 
     def add(self, C, n, loud):
-        """`C`: lopende som van de banden per halve seconde, `loud`: het luidste tot nu toe."""
+        """`C`: running sum of the bands per half second, `loud`: the loudest so far."""
         self.n = n
         k = lambda a, b: float(C[b, 1] + C[b, 2] - C[a, 1] - C[a, 2]) / 2 / max(1, b - a)
         v = lambda a, b: float(C[b, 0] - C[a, 0]) / max(1, b - a)
@@ -36,7 +37,8 @@ class Turns:
             self.at.append(t - 2)
 
     def feats(self, S, per):
-        """`S`: lopende som van de klank per halve seconde (voor wat er al eens zo klonk), `per`: seconden per tel, of 0."""
+        """`S`: running sum of the sound per half second (for what sounded like this before), `per`: seconds per
+        beat, or 0."""
         n, at = self.n, self.at
         ago = [(n - t) / 2 for t in at[::-1][:3]]
         o = [np.r_[[min(2.0, a / 60) for a in ago] + [2.0] * (3 - len(ago)), min(1.0, len(at) / 8)],
@@ -51,13 +53,13 @@ class Turns:
         else:
             o.append(np.zeros(8 + 2 * BINS))
         gap = np.zeros(BINS)
-        for g in np.diff(at[-5:]) / 2:                           # even lang wachten als de vorige keren
+        for g in np.diff(at[-5:]) / 2:  # wait as long as the earlier times
             d = g - last
             if 0 <= d < 2 * BINS:
                 gap[int(d // 2)] += 0.5
         o.append(gap)
         T = np.array(at, float)
-        for q in (16, 32):                                       # wat zo klonk als nu: hoe lang duurde het toen nog?
+        for q in (16, 32):  # what sounded like now: how much longer did it last then?
             e, w = n - 8 - q, np.zeros(BINS + 2)
             if e >= 4 and len(at):
                 k = q // 4
@@ -67,7 +69,7 @@ class Turns:
                 like, x = np.exp(-(d - d.min()) / 0.04), q + np.arange(e)
                 i = np.searchsorted(T, x, side="right")
                 nxt = np.where(i < len(T), T[np.minimum(i, len(T) - 1)] - x, 1e9) / 2
-                # niets gehoord telt pas als er lang genoeg niets kwam
+                # nothing heard only counts when nothing has come for long enough
                 known = (nxt < 1e8) | (n - x >= 4 * BINS + 10)
                 like = like * known
                 w[:BINS + 1] = (np.bincount(np.minimum(nxt // 2, BINS).astype(int), like, BINS + 1) / (like.sum()

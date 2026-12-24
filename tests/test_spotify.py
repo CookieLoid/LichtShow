@@ -1,4 +1,4 @@
-"""Spotify op de pc: titel en hoes komen van Windows, en de web-API wordt met rust gelaten als ze daarom vraagt."""
+"""Spotify on the PC: title and cover come from Windows, and the web API is left alone when it asks for that."""
 import asyncio
 import io
 import os
@@ -13,6 +13,8 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "server")]
 import app
+import config
+import features
 import spotify
 
 
@@ -58,7 +60,7 @@ class Lokaal(unittest.TestCase):
         spotify.aiohttp.ClientSession = self.oud
 
     def test_windows_is_genoeg(self):
-        """Snel van nummer wisselen: titel, hoes en stand volgen meteen, zonder een enkele vraag aan Spotify."""
+        """Switching songs quickly: title, cover and position follow at once, without a single request to Spotify."""
         s = self.s
         for i, naam in enumerate(("Een", "Twee", "Drie", "Vier")):
             now = time.monotonic()
@@ -68,19 +70,19 @@ class Lokaal(unittest.TestCase):
             self.assertIsNone(s.track["art"])
             s.set_art("w" + naam, naam.encode(), [(1, 0, 0)])
             self.assertTrue(s.track["art"].startswith("/api/cover?v="))
-            s.exact("a" * 21 + str(i), float(i), True, now)          # de extensie geeft het echte id door
-            # pas als titel en id even stilstaan, horen ze zeker samen
+            s.exact("a" * 21 + str(i), float(i), True, now)  # the extension passes on the real id
+            # only when title and id stay unchanged for a moment do they surely belong together
             s.exact("a" * 21 + str(i), float(i) + 1.3, True, now + 1.3)
             self.assertEqual(s.track["real"], "a" * 21 + str(i))
             asyncio.run(s.poll())
         self.assertEqual((self.vragen, s.shuffle, s.repeat, s.status), ([], True, "track", "gekoppeld"))
-        s.set_art("wEen", b"oud", [(0, 1, 0)])                        # een hoes die te laat komt
+        s.set_art("wEen", b"oud", [(0, 1, 0)])  # a cover that arrives too late
         self.assertNotIn(s.tag, s.track["art"])
         s.local(song("Vier", playing=False), time.monotonic())
         self.assertFalse(s.playing)
 
     def test_blokkade(self):
-        """Zegt Spotify "wacht 40 seconden", dan komt er in die tijd geen enkele vraag meer, wat er ook gebeurt."""
+        """If Spotify says "wait 40 seconds", no request at all is made in that time, whatever happens."""
         s, self.antwoord = self.s, Antwoord(429, headers={"Retry-After": "40"})
         s.track, s.playing, s.pos, s.pos_t = dict(id="oud", name="Oud", artist="x", dur=100.0,
                 art=None), True, 50.0, time.monotonic()
@@ -94,7 +96,7 @@ class Lokaal(unittest.TestCase):
             asyncio.run(s.control("next"))
         self.assertEqual(len(self.vragen), 1)
         self.assertEqual(s.track["name"], "Oud")
-        # voorbij het einde: niet blijven hangen op het oude nummer
+        # past the end: do not stay stuck on the old song
         s.pos = 110.0
         asyncio.run(s.poll())
         self.assertIsNone(s.track)
@@ -103,7 +105,7 @@ class Lokaal(unittest.TestCase):
         self.assertEqual(len(self.vragen), 2)
 
     def test_gsm_blijft_werken(self):
-        """Op de pc staat Spotify op pauze en op de gsm speelt er iets: dan geldt de web-API."""
+        """Spotify is paused on the PC and something plays on the phone: then the web API applies."""
         s = self.s
         s.local(song("Een"), time.monotonic())
         s.local(song("Een", playing=False), time.monotonic())
@@ -126,11 +128,11 @@ class Lokaal(unittest.TestCase):
 
 class InDeApp(unittest.TestCase):
     def test_spelend_nummer_krijgt_de_nieuwe_analyse(self):
-        """Na een update krijgt het nummer dat speelt de nieuwe analyse het eerst, ook als het op gehoor herkend is."""
+        """After an update the song that is playing gets the new analysis first, even if it was recognised by ear."""
         with tempfile.TemporaryDirectory() as d:
-            app.DATA = d
+            config.DATA = d
             c = app.Core()
-            F = np.random.default_rng(1).random((60 * 50, app.A.NF)).astype(np.float32)
+            F = np.random.default_rng(1).random((60 * 50, features.NF)).astype(np.float32)
             c.lib.add("file:x.mp3:1:1", "Een", "De Band", "bestand", F)
             was = c.lib.items["file:x.mp3:1:1"]
             was.meta["rev"] = "oud"
@@ -147,20 +149,21 @@ class InDeApp(unittest.TestCase):
             self.assertEqual(c.lib.items["file:x.mp3:1:1"].meta["rev"], app.REV)
 
     def test_stand_voor_het_eerste_beeld(self):
-        """De pagina vraagt de stand soms op nog voor er een lichtbeeld gemaakt is."""
+        """The page sometimes asks for the state before any light frame has been made."""
         with tempfile.TemporaryDirectory() as d:
-            app.DATA = d
+            config.DATA = d
             c = app.Core()
             for k in ("groove", "break", "build", "drop", "stil"):
                 c.cue.section = k
                 c.state()
 
     def test_geleerd_nummer_terugvinden(self):
-        """Een nummer dat vroeger via de web-API geleerd is, wordt via Windows herkend; Spotify's eigen analyse blijft uit."""
+        """A song learned earlier through the web API is recognised through Windows; Spotify's own analysis stays
+        off."""
         with tempfile.TemporaryDirectory() as d:
-            app.DATA = d
+            config.DATA = d
             c = app.Core()
-            F = np.random.default_rng(1).random((200 * 50, app.A.NF)).astype(np.float32)
+            F = np.random.default_rng(1).random((200 * 50, features.NF)).astype(np.float32)
             c.lib.add("spotify:" + "k" * 22, "Een", "De Band", "spotify", F, heard=app.HEARD)
             c.command(dict(cmd="song", **song()), 1)
             self.assertEqual(c.sp.track["id"], "k" * 22)

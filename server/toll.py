@@ -1,10 +1,11 @@
-"""Een zware, lange toon die telkens terugkomt, zoals een klok of een donkere cello: hij is zelf het moment. Deze laag herkent hem, zodat het licht
-er elke keer voor kan wijken. Het moet een lange lage toon zijn, die op een vast ritme terugkeert, met rust ertussen en zonder drums; een gewone
-baslijn, een kick of een enkele zware noot telt niet."""
+"""A heavy, long note that keeps coming back, like a bell or a dark cello: it is the moment itself. This layer
+recognizes it, so the light can make way for it every time. It must be a long low note that returns in a fixed
+rhythm, with rest in between and without drums; an ordinary bass line, a kick or a single heavy note does not
+count."""
 import numpy as np
 
 FPS, HOP = 50, 5
-BACK = 45 * FPS                          # zo ver kijkt het gehoor terug
+BACK = 45 * FPS  # the listening looks back this far
 
 
 def mean(x, n):
@@ -14,7 +15,7 @@ def mean(x, n):
 
 
 def level(b):
-    """Hoe ver het laag boven zijn eigen bodem uitkomt, 0..1,2, tegenover de laatste tien en twintig seconden."""
+    """How far the low end rises above its own floor, 0..1.2, compared to the last ten and twenty seconds."""
     w = np.lib.stride_tricks.sliding_window_view
     lo = np.percentile(w(np.pad(b, (99, 0), "edge"), 100)[:, ::2], 15, axis=1)
     hi = np.percentile(w(np.pad(b, (199, 0), "edge"), 200)[:, ::2], 93, axis=1)
@@ -22,7 +23,7 @@ def level(b):
 
 
 def tones(F):
-    """Alle lange lage tonen: (begin, einde, klankkleur, klinkt hij nog). Begin en einde in rijen van F."""
+    """All long low notes: (start, end, tone colour, is it still sounding). Start and end in rows of F."""
     F = np.asarray(F, np.float32)
     n = len(F) // HOP
     if n < 30:
@@ -58,7 +59,7 @@ def tones(F):
 
 
 def back(T):
-    """De tonen die echt terugkomen: minstens drie die op elkaar lijken, op een vast ritme."""
+    """The notes that really come back: at least three that resemble each other, in a fixed rhythm."""
     out = []
     for a in T:
         like = [b
@@ -72,7 +73,7 @@ def back(T):
 
 
 def song(F):
-    """Voor een heel nummer: tien keer per seconde of zo'n toon nu klinkt, 0 of 1."""
+    """For a whole song: ten times per second whether such a note sounds now, 0 or 1."""
     out = np.zeros(len(F) // HOP + 1, np.float32)
     for a in back(tones(F)):
         out[a[0] // HOP:max(a[1] // HOP - 2, a[0] // HOP + 1)] = 1
@@ -80,6 +81,6 @@ def song(F):
 
 
 def now(F):
-    """Op gehoor: klinkt er nu weer zo'n toon? Vanaf de derde keer."""
+    """By ear: is such a note sounding again now? From the third time on."""
     T = tones(F[-BACK:])
     return float(bool(T) and T[-1][3] and any(a is T[-1] for a in back(T)))

@@ -1,9 +1,10 @@
-"""Kijkt tot dertig seconden vooruit: waar gaat dit nummer naartoe?
+"""Looks up to thirty seconds ahead: where is this song going?
 
-brain.py hoort wat er vlak voor de deur staat. Deze laag onthoudt het hele nummer tot nu toe. Klinkt het zoals eerder, dan volgt er meestal ook
-wat er toen volgde; en ook zonder herhaling zeggen de lengte van de vorige delen en wat langzaam stijgt of daalt veel over wat er komt.
-Twee keer per seconde schat een klein neuraal netwerk hoe hard en hoe krachtig de muziek over 2 tot 30 seconden is, en of er een drop,
-een climax of een rustig stuk aankomt. Het is een verwachting, geen zekerheid: hoe verder weg, hoe voorzichtiger het licht erop reageert."""
+brain.py hears what is just around the corner. This layer remembers the whole song so far. If it sounds like before,
+what followed then usually follows again; and even without repetition, the length of earlier parts and what slowly
+rises or falls say a lot about what is coming. Twice a second a small neural network estimates how hard and how
+powerful the music will be in 2 to 30 seconds, and whether a drop, a climax or a break is coming. It is an
+expectation, not a certainty: the further away, the more cautiously the light reacts to it."""
 import os
 
 import numpy as np
@@ -11,29 +12,29 @@ import numpy as np
 import turns
 import vibe
 
-FPS, ROW = 50, 25                       # een rij per halve seconde
-AT = (2, 4, 8, 16, 24, 30)              # zoveel seconden vooruit
+FPS, ROW = 50, 25  # one row per half second
+AT = (2, 4, 8, 16, 24, 30)  # this many seconds ahead
 SOON = (8, 16, 30)
 OUT = ([f"hard{h}" for h in AT] + [f"force{h}" for h in AT]
         + [f"{k}{h}" for k in ("drop", "rise", "fall") for h in SOON])
-WEIGH = {4: 0.2, 8: 0.3, 16: 0.3, 30: 0.2}  # hoe zwaar elke afstand telt in wat het licht al laat merken
-LONGEST = 1200                          # hoogstens tien minuten geheugen
+WEIGH = {4: 0.2, 8: 0.3, 16: 0.3, 30: 0.2}  # how much each distance weighs in what the light already shows
+LONGEST = 1200  # at most ten minutes of memory
 _f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ahead.npz")
 NET = {k: v.astype(np.float32) for k, v in np.load(_f).items()} if os.path.exists(_f) else None
 _c = os.path.join(os.path.dirname(os.path.abspath(__file__)), "course.npz")
 COURSE = {k: v.astype(np.float32) for k, v in np.load(_c).items()} if os.path.exists(_c) else None
-SPAN = 2                                # het verwachte verloop komt in stukken van zoveel seconden
+SPAN = 2  # the expected course comes in pieces of this many seconds
 _m = os.path.join(os.path.dirname(os.path.abspath(__file__)), "turns.npz")
 MOMENT = {k: v.astype(np.float32) for k, v in np.load(_m).items()} if os.path.exists(_m) else None
-# vanaf deze kans een moment tonen, eronder weer weghalen, en hoe zwaar wat het al dacht meetelt
+# show a moment from this chance, remove it again below this one, and how much the earlier belief counts
 SHOW_IT, DROP_IT, HOLD = 0.35, 0.05, 0.5
-SLOT = (np.arange(60) + 0.5) / 2        # per halve seconde, een halve minuut vooruit
-PIECES = 15                             # samen dertig seconden
+SLOT = (np.arange(60) + 0.5) / 2  # per half second, half a minute ahead
+PIECES = 15  # thirty seconds in total
 
 
 def course(F, force, n, wall=None):
-    """Hoe krachtig elk moment klinkt tegenover de rest van het nummer, 0..1 per 0,1 s: volume en beukwerk samen. `wall`: een muur van klank
-    (zie vibe.py) telt even zwaar als beukwerk, per halve seconde over de laatste twee."""
+    """How powerful each moment sounds compared to the rest of the song, 0..1 per 0.1 s: volume and pounding
+    together. `wall`: a wall of sound (see vibe.py) counts as much as pounding, per half second over the last two."""
     vol = np.convolve(F[:, 0], np.ones(2 * FPS) / (2 * FPS), "same")[::5][:n]
     vol = np.minimum(vol / (np.percentile(vol, 96) + 1e-6), 1.1)
     f = np.asarray(force, float)[:len(vol)]
@@ -47,19 +48,21 @@ def course(F, force, n, wall=None):
 
 
 def power(e):
-    """Waar staat elk moment tussen het stilste en het luidste van dit nummer? 0..1; klinkt alles even hard, dan blijft het rond 0,7."""
+    """Where does each moment sit between the quietest and the loudest of this song? 0..1; if everything is equally
+    loud, it stays around 0.7."""
     lo, hi = np.percentile(e, [8, 90])
     trust = min(1.0, max(0.0, (hi - lo - 0.05) / 0.2))
     return 0.7 * (1 - trust) + trust * np.clip((e - lo) / max(hi - lo, 0.05), 0, 1)
 
 
 def lean(change):
-    """-1..1: gaat het de komende halve minuut omhoog of omlaag? `change`: seconden vooruit -> verwachte verandering van de kracht."""
+    """-1..1: will it go up or down in the next half minute? `change`: seconds ahead -> expected change of the power.
+    """
     return float(np.clip(1.4 * sum(w * change(h) for h, w in WEIGH.items()), -1, 1))
 
 
 def think(net, x):
-    """Rekent een klein netwerk door; geeft het antwoord van elk van de netten apart."""
+    """Runs a small network; gives the answer of each of the nets separately."""
     h = np.clip((x - net["m"]) / net["s"], -4, 4)
     for i in (1, 2):
         h = np.einsum("...i,...ij->...j", h, net[f"w{i}"]) + net[f"b{i}"]
@@ -72,22 +75,22 @@ class Ahead:
         self.reset()
 
     def reset(self):
-        # hoe vol het klinkt en hoe goed de opbouw is, over de laatste twee seconden
+        # how full it sounds and how good the build-up is, over the last two seconds
         self.feel, self.tail = vibe.Feel(), np.zeros((0, 21), np.float32)
-        # 9 banden, hoe hard volgens de regel, en volgens het brein
+        # 9 bands, how hard according to the rule, and according to the brain
         self.H = np.zeros((LONGEST + 64, 11), np.float32)
         self.C = np.zeros((LONGEST + 65, 11), np.float32)
         self.n, self.top, self.parts, self.hard, self.since, self.out, self.old = 0, np.full(9,
                 1e-3), [], False, 0, None, 0
-        # het luidste tot nu toe over twee seconden, en het verwachte verloop
+        # the loudest so far over two seconds, and the expected course
         self.loud, self.line = 1e-3, None
         self.turns, self.odds, self.S, self.per = turns.Turns(), np.zeros(len(SLOT)), None, 0.0
-        # wanneer de volgende drop verwacht wordt (in halve seconden sinds het begin), en hoe zeker
+        # when the next drop is expected (in half seconds since the start), and how sure
         self.goal, self.sure = None, 0.0
 
     def add(self, rows, raw, hard):
-        """`rows`: de laatste halve seconde aan kenmerken."""
-        if self.n >= LONGEST + 64:                              # een dj-set: het oudste vergeten
+        """`rows`: the last half second of features."""
+        if self.n >= LONGEST + 64:  # a DJ set: forget the oldest
             self.H[:LONGEST] = self.H[64:].copy()
             self.n = LONGEST
             self.turns.forget(64)
@@ -103,7 +106,7 @@ class Ahead:
         on = 0.5 * (raw + hard) >= 0.5
         self.turns.add(self.C, self.n, self.loud)
         self.since += 1
-        if on != self.hard and self.since >= (6 if on else 4):  # een deel duurt minstens twee tot drie seconden
+        if on != self.hard and self.since >= (6 if on else 4):  # a part lasts at least two to three seconds
             self.parts = self.parts[-7:] + [self.since]
             self.hard, self.since = on, 0
 
@@ -112,20 +115,21 @@ class Ahead:
         return (self.C[b] - self.C[a]) / max(1, b - a)
 
     def recall(self, q, Z, S):
-        """Waar klonk de voorbije q rijen al eens zo, en wat volgde er toen? Per horizon: hoe hard, hoe luid, en hoeveel bewijs."""
+        """Where did the past q rows sound like this before, and what followed then? Per horizon: how hard, how loud,
+        and how much evidence."""
         n, m = self.n, len(AT)
-        # een vorige keer moet minstens zes seconden terug liggen
+        # an earlier time must be at least six seconds back
         e = n - 12 - q
         if e < 4:
             return np.concatenate([np.full(2 * m, 0.5), np.zeros(m), [1.0]])
-        k = q // 4                                              # in vier stukken vergelijken: ook de volgorde telt
+        k = q // 4  # compare in four pieces: the order counts too
         B = (S[k:] - S[:-k]) / k
         d = sum(np.abs(B[q - (i + 1) * k:q - (i + 1) * k + e] - B[n - (i + 1) * k]).mean(1) for i in range(4)) / 4
         w = np.exp(-(d - d.min()) / 0.03) * np.exp(-d / 0.12)
         hard = self.H[:n, 9:11].mean(1)
         o = np.zeros((m, 3))
         for i, h in enumerate(AT):
-            v = w[:max(0, n - q - 2 * h)]                       # wat toen volgde, moet al te horen geweest zijn
+            v = w[:max(0, n - q - 2 * h)]  # what followed then must already have been heard
             a = q + 2 * h
             s = float(v.sum())
             o[i] = (float(v @ hard[a:a + len(v)]) + 0.005) / (s + 0.01), (float(v @ Z[a:a + len(v), 0]) + 0.005) / (s
@@ -134,15 +138,16 @@ class Ahead:
         return np.concatenate([o[:, 0], o[:, 1], np.log1p(o[:, 2]), [d.min()]])
 
     def look(self, per, seen, say):
-        """Alle kenmerken van dit moment. `per`: beelden per tel, `seen`: kenmerken van brain.py, `say`: drive, club en hoe energiek het klinkt."""
+        """All features of this moment. `per`: frames per beat, `seen`: features from brain.py, `say`: drive, club
+        and how energetic it sounds."""
         n = self.n
         t = self.top[:9]
         now = self.mean(n - 16, n)
         x = [np.log(now[:9] / t + 0.03)]
-        for q in (4, 32, 64, 128, n):                           # 2, 16, 32, 64 s en alles, tegenover de laatste 8 s
+        for q in (4, 32, 64, 128, n):  # 2, 16, 32, 64 s and everything, compared to the last 8 s
             m = self.mean(n - q, n)
             x.append(np.r_[np.log((m[:9] + 0.03 * t) / (now[:9] + 0.03 * t)), m[9:11]])
-        for q in (16, 32, 60):                                  # wat stijgt of daalt er langzaam?
+        for q in (16, 32, 60):  # what is slowly rising or falling?
             a, b, c = self.mean(n - q, n - 2 * q // 3), self.mean(n - 2 * q // 3, n - q // 3), self.mean(n - q // 3,
                     n)
             x.append(
@@ -162,8 +167,8 @@ class Ahead:
         return np.concatenate(x).astype(np.float32)
 
     def past(self):
-        """Voor het verloop: hoe luid en hoe hard de voorbije minuut was, en wat er volgde op de keren dat het al eens zo klonk. Alles telt
-        tegenover het luidste tot nu toe, want wat er nog komt, weten we niet."""
+        """For the course: how loud and hard the past minute was, and what followed the times it sounded like this
+        before. Everything is measured against the loudest so far, because we do not know what is still coming."""
         n, m = self.n, 2 * SPAN
         V, W = self.C[:n + 1, 0] / self.loud, self.C[:n + 1, 9:11].mean(1)
         b = np.maximum(n - m * np.arange(32), 0)
@@ -173,7 +178,7 @@ class Ahead:
         Z = np.log(self.H[:n, :9] / self.top + 0.05)
         S = self.S = np.concatenate([np.zeros((1, 9), np.float32), np.cumsum(Z, 0)])
         for q in (16, 32, 64):
-            # wat volgde, moet minstens vier seconden lang te horen geweest zijn
+            # what followed must have been heard for at least four seconds
             e = n - 8 - q
             if e < 4:
                 o.append(np.r_[np.full(2 * PIECES, -0.3), 0.0])
@@ -204,22 +209,23 @@ class Ahead:
             z = np.concatenate([x, self.past()])
             self.line = think(COURSE, z).mean(0)
             if MOMENT is not None:
-                self.per = per / 50                             # van stapjes naar seconden per tel
+                self.per = per / 50  # from steps to seconds per beat
                 self.aim(z)
         self.out = dict(zip(OUT, (1 / (1 + np.exp(-np.clip(y, -30, 30)))).mean(0).astype(float)))
         return self.out
 
     def aim(self, x):
-        """Wanneer komt de volgende grote wending (het refrein, de drop)? Het net geeft een kans per twee seconden. Die kansen schuiven met de tijd
-        mee en worden met elke nieuwe schatting bijgesteld. Staat er een moment vast, dan telt het gewoon af; het verdwijnt pas als de kans erop echt
-        weg is. Op 206 nummers die het net niet kende, kwam ongeveer de helft van wat hier aangekondigd werd ook echt, op 3 s na."""
+        """When does the next big turn (the chorus, the drop) come? The net gives a chance per two seconds. Those
+        chances shift along with time and are adjusted with every new estimate. Once a moment is fixed, it just
+        counts down; it only disappears when its chance is really gone. On 206 songs the net did not know, about
+        half of what was announced here really came, within 3 s."""
         y = np.concatenate([think({k[6:]: v for k, v in MOMENT.items() if k.startswith(g)}, q)
                 for g, q in (("alles", np.concatenate([x, self.turns.feats(self.S, self.per)])), ("basis", x))])
         p = np.exp(y - y.max(1, keepdims=True))
         p = (p / p.sum(1, keepdims=True)).mean(0)
         self.odds = (HOLD * np.append(self.odds[1:], self.odds[-1])
                 + (1 - HOLD) * np.interp(SLOT, 2 * np.arange(PIECES) + 1.0, p[:PIECES]) / 4)
-        # de kans dat het binnen twee seconden rond dat moment valt
+        # the chance that it falls within two seconds of that moment
         near = np.convolve(self.odds, np.ones(9), "same")
         k = int(near.argmax())
         if self.goal is not None:
@@ -233,9 +239,10 @@ class Ahead:
             self.goal, self.sure = self.old + 2 * SLOT[k], float(near[k])
 
     def sketch(self):
-        """Wat er de komende 30 s te verwachten valt, voor de afspeelbalk: per twee seconden hoe luid het wordt (100 = het luidste tot nu toe) en hoe
-        ver dat er doorgaans naast zit, en over hoeveel seconden de drop komt. Op 206 beluisterde nummers die het net niet kende, klopte bij 8 op 10
-        voorspelde wendingen de richting; verder dan tien seconden wordt de hoogte zelf snel onzeker, en dat toont de balk ook."""
+        """What to expect in the next 30 s, for the playback bar: per two seconds how loud it gets (100 = the loudest
+        so far) and how far off that usually is, and in how many seconds the drop comes. On 206 listened songs the
+        net did not know, the direction was right for 8 out of 10 forecast turns; beyond ten seconds the height
+        itself quickly becomes uncertain, and the bar shows that too."""
         if not self.out or self.line is None:
             return None
         pc = lambda v, top: int(round(100 * min(top, max(0.0, float(v)))))
@@ -244,12 +251,12 @@ class Ahead:
                     drop=round((self.goal - self.old) / 2, 1) if self.goal else None, sure=round(self.sure, 2))
 
     def lean(self):
-        """Een gok telt vanzelf minder: hoe onzekerder het net, hoe dichter de verwachte verandering bij nul ligt."""
+        """A guess automatically counts less: the less sure the net, the closer the expected change is to zero."""
         return lean(lambda h: 2 * self.out[f"force{h}"] - 1) if self.out else 0.0
 
     def power(self):
-        """Hetzelfde als power() hierboven, op gehoor. Verwacht het net nog iets veel krachtigers, dan is wat er nu speelt nog niet voluit,
-        ook al is het het luidste tot nu toe."""
+        """The same as power() above, by ear. If the net still expects something much more powerful, then what plays
+        now is not full out yet, even if it is the loudest so far."""
         n = self.n
         if n < 12:
             return 0.6
@@ -267,6 +274,6 @@ class Ahead:
         return 0.7 * (1 - trust) + trust * min(1.0, max(0.0, (now - lo) / max(hi - lo, 0.05)))
 
     def omen(self):
-        """0..1: hoe dichtbij een drop lijkt, al van een halve minuut ver. None zolang er nog te weinig te horen was."""
+        """0..1: how close a drop seems, from as far as half a minute away. None while too little has been heard."""
         o = self.out
         return float(0.35 * o["drop30"] + 0.35 * o["drop16"] + 0.3 * o["drop8"]) if o else None

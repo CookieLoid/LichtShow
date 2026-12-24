@@ -1,5 +1,5 @@
-"""Vraagt aan Windows welke video of welk nummer er speelt (dezelfde gegevens als bij de volumeknop) en bedient die speler.
-Ook voor Spotify: zo kent de lichtshow titel en hoes zonder de web-API van Spotify."""
+"""Asks Windows which video or song is playing (the same data as at the volume button) and controls that player. Also
+for Spotify: this way the light show knows title and cover without Spotify's web API."""
 import asyncio
 import hashlib
 import json
@@ -9,10 +9,10 @@ try:
     from winrt.windows.media import MediaPlaybackAutoRepeatMode as Repeat
     from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as Manager
     from winrt.windows.storage.streams import Buffer, InputStreamOptions
-except ImportError:  # zonder dit onderdeel werkt al de rest gewoon
+except ImportError:  # without this component everything else still works
     Manager = None
 
-FIREFOX = "308046b0af4a39cb"  # zo noemt Firefox zich bij Windows
+FIREFOX = "308046b0af4a39cb"  # this is what Firefox calls itself in Windows
 
 
 def same(aumid, app):
@@ -21,9 +21,10 @@ def same(aumid, app):
 
 
 def choose(sessions, app, last):
-    """sessions: [(naam bij Windows, speelt)]. Geeft de index van de speler die we horen, of None. Spotify gaat apart, zie Video.song."""
+    """sessions: [(name in Windows, playing)]. Returns the index of the player we hear, or None. Spotify is handled
+    separately, see Video.song."""
     s = [(i, a, p) for i, (a, p) in enumerate(sessions) if "spotify" not in a.lower()]
-    if app in ("", "mix"):  # even stil, of niet te onderscheiden
+    if app in ("", "mix"):  # quiet for a moment, or cannot be told apart
         hit = [x for x in s if x[1] == last] or [x for x in s if x[2] and app == "mix"]
         return hit[0][0] if len(hit) == 1 or hit and hit[0][1] == last else None
     hit = sorted((x for x in s if same(x[1], app)), key=lambda x: not x[2])
@@ -33,16 +34,16 @@ def choose(sessions, app, last):
 class Video:
     def __init__(self, src):
         self.src, self.ses, self.last, self.id, self.sent = src, None, None, None, None
-        self.spot, self.dress = None, None  # Spotify zelf, en de hoes die al verstuurd is
+        self.spot, self.dress = None, None  # Spotify itself, and the cover already sent
 
     async def read(self, s):
-        """(gegevens, beeld) van een speler, of None zonder titel."""
+        """(data, picture) of a player, or None without title."""
         p, t, info = await s.try_get_media_properties_async(), s.get_timeline_properties(), s.get_playback_info()
         if not p or not p.title:
             return None
         playing = int(info.playback_status) == 4
         pos, dur = t.position.total_seconds(), (t.end_time - t.start_time).total_seconds()
-        if playing:  # Windows bewaart enkel de laatste melding van de speler
+        if playing:  # Windows only keeps the player's latest message
             pos += (max(0.0, (datetime.now(timezone.utc) - t.last_updated_time).total_seconds())
                     * (info.playback_rate or 1))
         pic = None
@@ -61,7 +62,7 @@ class Video:
         return d, pic, p, info
 
     async def song(self, mgr):
-        """Wat Spotify op deze pc speelt; {} als het niet open staat."""
+        """What Spotify on this PC is playing; {} if it is not open."""
         l = [s for s in mgr.get_sessions() if "spotify" in s.source_app_user_model_id.lower()]
         self.spot = l[0] if l else None
         r = await self.read(l[0]) if l else None
@@ -73,7 +74,7 @@ class Video:
         return d, pic
 
     async def look(self, mgr):
-        """(gegevens, beeld of None) van de speler die we horen."""
+        """(data, picture or None) of the player we hear."""
         l = list(mgr.get_sessions())
         i = (None if self.src.spotify
                 else choose([(s.source_app_user_model_id, int(s.get_playback_info().playback_status) == 4)
@@ -110,14 +111,14 @@ class Video:
                 if tag and tag != self.sent:
                     self.sent = tag
                     put(("cover", d["id"], pic))
-            except (OSError, ValueError, AttributeError) as e:  # speler net gesloten
+            except (OSError, ValueError, AttributeError) as e:  # player just closed
                 self.ses, self.spot, mgr = None, None, None
                 if not isinstance(e, OSError):
                     print("Windows media:", type(e).__name__, e)
             await asyncio.sleep(1)
 
     async def control(self, m):
-        """Pauze, verder of spoelen, alleen in de speler die de pagina toont."""
+        """Pause, resume or seek, only in the player the page shows."""
         s = self.ses
         if s is None or m.get("id") != self.id:
             return
@@ -132,7 +133,7 @@ class Video:
             print("Player does not respond:", type(e).__name__)
 
     async def steer(self, m):
-        """De knoppen van de Spotify-speler: Windows geeft ze door."""
+        """The buttons of the Spotify player: Windows passes them on."""
         s, act, v = self.spot, m.get("action"), m.get("value")
         if s is None:
             return

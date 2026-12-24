@@ -1,19 +1,22 @@
-"""De andere lampen op het podium: elke soort doet waarvoor ze dient, en enkel dan."""
+"""The other lamps on the stage: each kind does what it is meant for, and only then."""
 import os
 import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 import app
+import config
+import preview
 from fixtures import FASTEST, NAMES, Fixtures
-from show import Cue, Show
+from show import Show
+from tuning import Cue
 
 BAR, LICHT, KANTEL, PER_TEL, FLITS, WIE, BLIND, TRAAG, BOL, FONKEL = range(10)
 NUMMER = [("break", 32), ("groove", 64), ("build", 32), ("drop", 64), ("break", 32)]
 
 
 def speel(delen=NUMMER, heat=0.95, bpm=128, donker=0, **s):
-    f, S, uit, start = Fixtures(1), dict(app.DEFAULTS, **s), [], 0
+    f, S, uit, start = Fixtures(1), dict(config.DEFAULTS, **s), [], 0
     for naam, tellen in delen:
         for i in range(int(tellen * 60 / bpm * 50)):
             x = i / 50 * bpm / 60
@@ -33,7 +36,8 @@ def deel(uit, naam, k, van=0, tot=1e9):
 
 class Taak(unittest.TestCase):
     def test_blinder_kort_en_zeldzaam(self):
-        """Open als de drop inslaat en op het einde van een lange zin; anders dicht. Nooit langer dan een paar tellen."""
+        """Open when the drop hits and at the end of a long phrase; otherwise closed. Never longer than a few beats.
+        """
         uit = speel()
         self.assertGreater(max(deel(uit, "drop", BLIND, 0, 0.5)), 90)
         self.assertGreater(max(deel(uit, "drop", BLIND, 31, 32)), 60)
@@ -56,7 +60,7 @@ class Taak(unittest.TestCase):
         self.assertEqual(max(deel(uit, "build", FLITS, 0, 15)), 0)
         tempo = deel(uit, "build", PER_TEL, 16.5)
         self.assertEqual(sorted(set(tempo)), [1, 2, 4])
-        self.assertEqual(tempo, sorted(tempo))                                 # de opbouw versnelt enkel
+        self.assertEqual(tempo, sorted(tempo))  # the build-up only speeds up
         self.assertGreater(min(deel(uit, "drop", FLITS, 0, 3.9)), 60)
         self.assertEqual(max(deel(uit, "drop", FLITS, 5, 13.9)), 0)
         self.assertLess(sum(r[FLITS] > 0 for _, _, r in uit) / len(uit), 0.2)
@@ -66,7 +70,7 @@ class Taak(unittest.TestCase):
             self.assertLessEqual(max(r[PER_TEL] for _, _, r in speel(bpm=bpm)) * bpm / 60, FASTEST, bpm)
 
     def test_flitsen_uit(self):
-        """Zonder flitslicht en in rustige muziek flitst er niets, ook de bollen niet."""
+        """Without flash light and in calm music nothing flashes, not even the globes."""
         for kw in (dict(strobe=False), dict(heat=0.45), dict(heat=0.1)):
             uit = speel(**kw)
             self.assertEqual(max(max(r[FLITS], r[FONKEL]) for _, _, r in uit), 0, kw)
@@ -87,12 +91,13 @@ class Taak(unittest.TestCase):
         self.assertLess(gem(deel(uit, "break", LICHT, 8)), 0.7 * gem(deel(uit, "groove", LICHT, 8)))
         self.assertGreater(gem(deel(uit, "drop", LICHT, 2)), gem(deel(uit, "groove", LICHT, 8)))
         self.assertEqual({NAMES[k] for k in deel(uit, "build", BAR)}, {"rise"})
-        # in de opbouw omhoog en dicht, in de drop over het publiek
+        # in the build-up upwards and closed, in the drop over the audience
         self.assertGreater(gem(deel(uit, "drop", KANTEL, 4)), 2 * deel(uit, "build", KANTEL)[-1])
-        self.assertGreater(len(set(deel(uit, "groove", BAR))), 2)                      # geen stuk lang hetzelfde
+        self.assertGreater(len(set(deel(uit, "groove", BAR))), 2)  # not the same for a long stretch
 
     def test_koppen_die_hun_eigen_weg_gaan(self):
-        """Af en toe beweegt elke kop van een ledbar apart, maar meestal lopen ze samen, en nooit in rustige stukken of een opbouw."""
+        """Now and then each head of a LED bar moves separately, but mostly they move together, and never in calm
+        parts or a build-up."""
         solo, alles = 0, 0
         for z in range(30):
             f = Fixtures(z)
@@ -100,14 +105,14 @@ class Taak(unittest.TestCase):
                 for deel_, fel in (("groove", 0.9), ("drop", 0.9)):
                     r = f.step(Cue(t=i * 0.5 + z * 1000, club=1.0, section=deel_, heat=fel, drive=0.9, beat=i,
                             bpm=120),
-                            dict(app.DEFAULTS, running=True))
+                            dict(config.DEFAULTS, running=True))
                     solo += NAMES[r[0]] == "solo"
                     alles += 1
         self.assertTrue(0.03 < solo / alles < 0.3, solo / alles)
         for deel_, fel in (("break", 0.9), ("build", 0.9), ("groove", 0.3)):
             f = Fixtures(1)
             namen = {NAMES[f.step(Cue(t=i * 0.5, club=1.0, section=deel_, heat=fel, drive=0.9, beat=i, bpm=120),
-                    dict(app.DEFAULTS, running=True))[0]]
+                    dict(config.DEFAULTS, running=True))[0]]
                     for i in range(400)}
             self.assertNotIn("solo", namen, deel_)
 
@@ -121,10 +126,10 @@ class Taak(unittest.TestCase):
 class Doorsturen(unittest.TestCase):
     def test_bij_het_podium(self):
         sh = Show(2)
-        sh.render(Cue(t=1, club=1.0), 6, dict(app.DEFAULTS, running=True))
+        sh.render(Cue(t=1, club=1.0), 6, dict(config.DEFAULTS, running=True))
         self.assertEqual(len(sh.extra.now), 10)
-        self.assertEqual(app.scene(Cue(), extra=sh.extra.now)[9], sh.extra.now)
-        self.assertIsNone(app.scene(Cue())[9])
+        self.assertEqual(preview.scene(Cue(), extra=sh.extra.now)[9], sh.extra.now)
+        self.assertIsNone(preview.scene(Cue())[9])
 
 
 if __name__ == "__main__":

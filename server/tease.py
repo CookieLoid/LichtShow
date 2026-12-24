@@ -1,7 +1,9 @@
-"""Valse climaxen: de muziek klimt lang naar een top, en net als je de drop verwacht valt alles weg.
+"""False climaxes: the music climbs for a long time to a peak, and just when you expect the drop everything falls
+away.
 
-Zo'n klim hoeft geen extra slagen te hebben: vaak is het enkel ruis of een filter dat steeds verder opengaat. Wie het nummer kent, weet
-dat de drop pas later komt. Het licht bouwt dan gewoon mee op, dooft op de top samen met de muziek en bewaart alles voor de echte drop."""
+Such a climb does not need extra hits: often it is only noise or a filter that opens further and further. Someone who
+knows the song knows that the drop comes later. The light then simply builds up along, dims at the peak together with
+the music and saves everything for the real drop."""
 import numpy as np
 
 FPS = 50
@@ -14,7 +16,8 @@ def box(x, n):
 
 
 def lines(F, raw, per):
-    """Vier lijnen per 0,1 s, tegenover de rest van het nummer: volume, bas, lucht (ruis en hoge tonen) en spanning."""
+    """Four lines per 0.1 s, relative to the rest of the song: volume, bass, air (noise and high notes) and tension.
+    """
     F = np.asarray(F, np.float32)
     n = 4 * per * FPS
     vol = box(F[:, 0], FPS)[::5] / (np.percentile(F[:, 0], 95) + 1e-6)
@@ -25,20 +28,20 @@ def lines(F, raw, per):
 
 
 def climb(x, top, low, give=0.12):
-    """Vanaf waar klimt x onafgebroken naar x[top]? Kleine terugvallen (hoogstens `give`) tellen niet."""
+    """From where does x climb without a break to x[top]? Small dips (at most `give`) do not count."""
     r = np.asarray(x[low:top + 1])[::-1]
     stop = np.flatnonzero((r > np.minimum.accumulate(r) + give) | (r > r[0] + 0.04))
     return top - int(r[:stop[0] if len(stop) else len(r)].argmin())
 
 
 def peak(vol, air, ten, i, e, n, per, rise):
-    """De grootste valse top tussen i en e: (begin, top, volume op de top), of None."""
+    """The biggest false peak between i and e: (start, peak, volume at the peak), or None."""
     beat, best = 10 * per, None
     for x in (air, 0.5 * (air + ten)):
         for t in range(i + int(14 * beat), min(e, n) - int(3 * beat)):
             if x[t] < 0.35 or x[t] < x[max(i, t - int(2 * beat)):t + int(2 * beat)].max():
                 continue
-            # de top kan even blijven hangen: hij eindigt waar het geluid echt wegzakt
+            # the peak may linger a while: it ends where the sound really drops away
             u = t
             while u + 1 < min(e, t + 12 * beat) and x[u + 1] > x[t] - 0.15:
                 u += 1
@@ -49,7 +52,7 @@ def peak(vol, air, ten, i, e, n, per, rise):
             if vol[k].mean() > 0.72 * was:
                 continue
             s = climb(x, t, i)
-            s += int((vol[s:t] > 0.05).argmax())        # in echte stilte valt er niets op te bouwen
+            s += int((vol[s:t] > 0.05).argmax())  # in real silence there is nothing to build on
             if x[t] - x[s] < rise or t - s < 14 * beat or vol[s:t].mean() > 0.85:
                 continue
             if best is None or x[t] - x[s] > best[0]:
@@ -64,7 +67,7 @@ def find(F, a, drive, raw, rise=0.3):
     vol, _, air, ten = lines(F, raw, per)
     n = min(len(vol), len(drive))
     hard = np.asarray(drive[:n]) >= 0.5
-    last = box(F[:, 0], 10)[::5][:n] / (np.percentile(F[:, 0], 95) + 1e-6)      # waar precies valt het weg?
+    last = box(F[:, 0], 10)[::5][:n] / (np.percentile(F[:, 0], 95) + 1e-6)  # where exactly does it fall away?
     out, i = [], 0
     while i < n:
         if hard[i]:
@@ -75,9 +78,9 @@ def find(F, a, drive, raw, rise=0.3):
             j += 1
         d = next((d for d in a["drops"] if abs(d * 10 - j) < 4 * beat), None)
         e = int(d * 10) if d is not None else j
-        # komt er niets hards meer, dan is het gewoon het slot van het nummer
+        # if nothing hard comes any more, it is just the ending of the song
         todo = [(i, e)] if d is not None or hard[j:].any() else []
-        # een lang rustig stuk kan je meer dan eens op het verkeerde been zetten
+        # a long calm part can fool you more than once
         while todo:
             lo, hi = todo.pop()
             best = peak(vol, air, ten, lo, hi, n, per, rise) if hi - lo > 16 * beat else None
@@ -96,14 +99,15 @@ def find(F, a, drive, raw, rise=0.3):
 
 
 def plan(F, a, drive, raw, builds):
-    """Wat het licht met elke valse top doet: [dict(s, first, top, end, again, d)].
+    """What the light does with each false peak: [dict(s, first, top, end, again, d)].
 
-    s..top meebouwen (flitsen vanaf `first`), top..end inhouden, en vanaf `again` de laatste aanloop naar de echte drop `d`."""
+    s..top build up along (flashes from `first` on), top..end hold back, and from `again` on the last run-up to the
+    real drop `d`."""
     per, out = 60 / a["bpm"], []
     ten = box(raw, 10)
     for s, top, h, d in find(F, a, drive, raw):
         near = d is not None and d - top <= 64 * per
-        for b, e in builds:             # begon de gewone opbouw al wat eerder, dan is het een en dezelfde
+        for b, e in builds:  # if the ordinary build-up started a bit earlier, it is one and the same
             if near and e == d and s - 32 * per <= b < s:
                 s = b
         end = min(h, d) if near else min(h, top + 8 * per)
@@ -112,7 +116,7 @@ def plan(F, a, drive, raw, builds):
         again = end
         if near and end == d and d - top > 8 * per:
             i, j, m = (int(10 * q) for q in (max(top + 4 * per, d - 20 * per), d - 4 * per, d - per))
-            # de muziek zelf gaat nog een laatste keer omhoog: vanaf daar bouwt het licht weer mee
+            # the music itself goes up one last time: from there the light builds up along again
             if i < j < m <= len(ten) and ten[j:m].mean() > ten[i:j].mean() + 0.08:
                 w = ten[i:m]
                 k = np.flatnonzero(w < w.min() + 0.2 * (w[j - i:].max() - w.min()))
@@ -123,14 +127,16 @@ def plan(F, a, drive, raw, builds):
 
 
 class Climb:
-    """Hetzelfde op gehoor: hoort een gestage klim terwijl hij bezig is, en merkt wanneer alles wegvalt zonder dat de drop komt.
+    """The same by ear: hears a steady climb while it is going on, and notices when everything falls away without the
+    drop coming.
 
-    `run`: hoe ver de klim is (0 = geen), `flash`: lang en hoog genoeg om te flitsen, `held`: sinds hoeveel tellen het licht zich inhoudt."""
-    # stappen van 0,1 s die het onthoudt; tellen voor een klim telt; zo lang blijft het hoogstens donker
+    `run`: how far the climb is (0 = none), `flash`: long and high enough to flash, `held`: for how many beats the
+    light has been holding back."""
+    # steps of 0.1 s that it remembers; beats before a climb counts; it stays dark at most this long
     KEEP, LONG, REST = 900, 14, 32
 
     def __init__(self):
-        self.top = np.full(5, 1e-6)         # het luidste van dit alles: volume, bas, lucht, slagen, hoge tonen
+        self.top = np.full(5, 1e-6)  # the loudest of all this: volume, bass, air, hits, high notes
         self.reset()
 
     def reset(self):
@@ -138,14 +144,14 @@ class Climb:
         self.stop()
 
     def stop(self, was=None):
-        """De klim is voorbij. Met `was` (hoe luid hij was) begint het inhouden."""
+        """The climb is over. With `was` (how loud it was) the holding back starts."""
         self.on, self.run, self.flash, self.held = False, 0.0, False, None if was is None else 0.0
-        # lit: hoeveel tellen er al geflitst werd
+        # lit: how many beats have been flashed already
         self.was, self.peak, self.low, self.lit = was or 0.0, 0.0, 9.0, 0.0
         self.miss = self.fell = self.loud = self.rose = 0
 
     def lines(self, per):
-        """(lucht, lucht en spanning samen), elk over een maat, tegenover het luidste wat er al was."""
+        """(air, air and tension together), each over one bar, relative to the loudest there has been."""
         X = np.array(self.X[-int(700 * per):])
         c = np.concatenate([np.zeros((1, 5)), np.cumsum(X, 0)])
         i = np.arange(1, len(X) + 1)
@@ -156,9 +162,9 @@ class Climb:
                 1.3)
 
     def step(self, F, per, calm):
-        """Tien keer per seconde. `F` eindigt nu, `per` is een tel in seconden, `calm`: de beat is weg."""
+        """Ten times per second. `F` ends now, `per` is one beat in seconds, `calm`: the beat is gone."""
         w = F[-5:]
-        if self.strong is None or self.age % 20 == 0:       # hoe sterk een aanslag hier is
+        if self.strong is None or self.age % 20 == 0:  # how strong an attack is here
             self.strong = np.maximum(np.percentile(F[-1500::3, 6:9], 97, axis=0), 0.2) + 0.05
         self.age += 1
         on = np.minimum(w[:, 6:9] / self.strong, 1).sum()
@@ -183,8 +189,8 @@ class Climb:
             s = climb(x, e, max(0, e - int(140 * beat)))
             up, n, k = x[e] - x[s], (e - s) / beat, int(6 * beat)
             old = x[max(0, e - int(16 * beat)):max(1, e - int(12 * beat))].mean()
-            # wat blijft hangen, klimt niet meer; en komt bijna alles er in een keer bij, dan is het een nieuwe laag
-            # en geen klim
+            # what just stays up is no longer climbing; and if almost everything comes in at once, it is a new layer
+            # and not a climb
             if n < self.LONG or x[e] < 0.35 or x[e] - old < 0.1 or (x[s + k:e + 1] - x[s:e + 1 - k]).max() > 0.7 * up:
                 continue
             good = good or up > 0.22
@@ -197,14 +203,14 @@ class Climb:
         self.lit += self.flash / beat
         self.miss = 0 if good else self.miss + 1
         self.fell = self.fell + 1 if q[0] < 0.72 * self.was and q[1] < 0.4 and q[2] < 0.8 * self.peak else 0
-        # er was echt iets beloofd: nu niet meer flitsen tot de drop
+        # something was really promised: now no more flashing until the drop
         if self.fell > 0.5 * beat and self.lit > 8:
             self.stop(self.was)
         elif self.fell > beat or self.miss > 6 * beat:
             self.stop()
 
     def wait(self, q, per):
-        """Inhouden tot de bas terugkomt, de muziek zelf weer luid wordt of ze aan een laatste aanloop begint."""
+        """Hold back until the bass returns, the music itself gets loud again or it starts a last run-up."""
         self.held += 0.1 / per
         self.low = min(self.low, q[2])
         self.loud = self.loud + 1 if q[0] > 0.8 * self.was or q[1] > 0.5 else 0

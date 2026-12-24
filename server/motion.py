@@ -1,18 +1,22 @@
-"""De beweging: waar elke spot naartoe wijst. De pagina tekent dit, en in de stand High pulsen de echte lampen ermee mee (zie Show.moved).
+"""The movement: where each spot points. The page draws this, and in High mode the real lamps pulse along with it
+(see Show.moved).
 
-Afgekeken van festivals: een bewegende spot heeft twee motoren, pan en tilt, die traag op gang komen, een topsnelheid hebben en remmen voor ze
-er zijn. Een ontwerper laat ze zelden zomaar zwaaien. Hij kiest per muzikale zin een houding of een figuur, laat de ene spot net na de andere
-vertrekken, laat elke verplaatsing op tel een aankomen, en zet alles ook geregeld gewoon stil:
-- rustig stuk: een trage golf, en in stille muziek hangen ze geparkeerd;
-- groove: om de 16 tellen iets anders, afgewisseld met een vaste waaier;
-- hoe energieker de muziek, hoe meer elke spot zijn eigen weg gaat; hoe zweveriger, hoe meer ze samen als een geheel bewegen (zie apart en own);
-- bijna elke figuur gebruikt beide motoren: enkel op en neer oogt al vlug saai. Ze zoeken elkaar op, kruisen, gaan weer uiteen of schrijven een acht;
-- opbouw: alles schuift naar de dj toe, de bundels worden smaller, en de laatste tellen staat het stil. In het donker vlak voor de drop draaien
-  de spots al ongezien naar hun vertrekpunt;
-- drop: ze klappen vanuit het midden open over het publiek en blijven hangen; daarna komen de grotere figuren.
+Copied from festivals: a moving spot has two motors, pan and tilt, that get going slowly, have a top speed and brake
+before they arrive. A designer rarely lets them just swing around. He picks a pose or a figure per musical phrase,
+lets one spot leave just after the other, lets every move arrive on beat one, and also regularly just holds everything
+still:
+- calm part: a slow wave, and in silent music they hang parked;
+- groove: something else every 16 beats, alternated with a fixed fan;
+- the more energetic the music, the more each spot goes its own way; the floatier, the more they move together as a
+  whole (see apart and own);
+- almost every figure uses both motors: only up and down soon looks dull. They seek each other out, cross, part again
+  or draw a figure eight;
+- build-up: everything slides towards the dj, the beams get narrower, and the last beats it stands still. In the dark
+  just before the drop the spots already turn unseen to their starting point;
+- drop: they snap open from the middle over the audience and stay there; after that come the bigger figures.
 
-pan 0 = recht naar het publiek, 90 = naar rechts; tilt 0 = recht naar beneden, 90 = naar de horizon. De figuren blijven weg van recht naar
-beneden: daar zou een kleine beweging van de bundel een halve draai van de beugel vragen."""
+pan 0 = straight at the audience, 90 = to the right; tilt 0 = straight down, 90 = towards the horizon. The figures
+stay away from straight down: there a small movement of the beam would need half a turn of the yoke."""
 import math
 import random
 
@@ -20,12 +24,12 @@ import numpy as np
 
 from laserist import seed
 
-# zoveel spots stuurt de app aan; een podium met meer of minder verdeelt ze, net als de lampen
+# the app drives this many spots; a stage with more or fewer divides them, like the lamps
 HEADS = 8
-TOP = np.array([[180.0], [150.0]])      # hoogste snelheid van pan en tilt (graden/s), zoals bij echte spots
-PUSH = 500.0                            # hoogste versnelling (graden/s2)
-# op een gewoon podium hangt de buitenste spot zo ver opzij, in keren zijn hoogte; de pagina rekent met de echte
-# plaats
+TOP = np.array([[180.0], [150.0]])  # top speed of pan and tilt (degrees/s), as with real spots
+PUSH = 500.0  # top acceleration (degrees/s2)
+# on an ordinary stage the outermost spot hangs this far to the side, in multiples of its height; the page calculates
+# with the real position
 WIDE = 1.1
 FIT = {"park": ("park",), "calm": ("tide", "mirror", "fan", "drift", "lean", "weave", "rest"),
         "warm": ("mirror", "drift", "wave", "lean", "weave", "eight", "roam", "rest"),
@@ -33,21 +37,22 @@ FIT = {"park": ("park",), "calm": ("tide", "mirror", "fan", "drift", "lean", "we
            "roam", "free"),
            "build": ("gather",), "rise": ("bloom",),
        "drop": ("split", "cancan", "whip", "peel", "rest", "cross", "scissor", "eight", "free", "roam", "bally")}
-# tellen per figuur
+# beats per figure
 PHRASE = {"park": 32, "calm": 32, "warm": 16, "groove": 16, "drop": 16, "build": 4096, "rise": 4096}
-# zoveel tellen voor de nieuwe zin vertrekken ze, zodat ze op tel een aankomen
+# they leave this many beats before the new phrase, so they arrive on beat one
 LEAD = {"calm": 6, "warm": 4, "groove": 2, "drop": 2}
 TAU = 2 * math.pi
-STILL = ("park", "gather", "ready", "open", "bloom")      # hier horen alle spots bij elkaar, wat er ook speelt
+STILL = ("park", "gather", "ready", "open", "bloom")  # here all spots belong together, whatever is playing
 
 
 def ease(u):
-    """0..1: zacht vertrekken en zacht aankomen."""
+    """0..1: a soft start and a soft arrival."""
     return 0.5 - 0.5 * np.cos(math.pi * np.clip(u, 0, 1))
 
 
 def beats_for(a, beats, bpm):
-    """De kortste ronde (tellen) waarin een spot `a` graden heen en weer kan zwaaien, minstens `beats`: past het niet, dan duurt ze dubbel zo lang."""
+    """The shortest round (beats) in which a spot can swing `a` degrees back and forth, at least `beats`: if it does
+    not fit, it takes twice as long."""
     while True:
         w = TAU / (beats * 60 / bpm)
         if a * w <= 0.75 * TOP[1, 0] and a * w * w <= 0.75 * PUSH:
@@ -56,7 +61,8 @@ def beats_for(a, beats, bpm):
 
 
 def of(n, heads=HEADS):
-    """Bij welke spot hoort elke lamp? Dezelfde verdeling als op het podium; hangen er meer spots aan een lamp, dan telt de middelste."""
+    """Which spot does each lamp belong to? The same division as on the stage; if more spots hang on one lamp, the
+    middle one counts."""
     if n == 1:
         return np.array([(heads - 1) // 2])
     lamp = np.floor(np.arange(heads) * (n - 1) / max(heads - 1, 1) + 0.5).astype(int)
@@ -71,46 +77,47 @@ def of(n, heads=HEADS):
 class Motion:
     def __init__(self, n=HEADS, seed=0):
         self.n, self.seed, self.name, i = n, seed, "park", np.arange(n)
-        self.i, self.u = i, (i + 0.5) / n * 2 - 1            # plaats van links (-1) naar rechts (1)
+        self.i, self.u = i, (i + 0.5) / n * 2 - 1  # position from left (-1) to right (1)
         self.mid, self.odd = np.abs(self.u), 1 - 2 * (i % 2)
-        self.pair = np.floor(np.abs(i - (n - 1) / 2)).astype(int)       # hoeveelste paar vanaf het midden
+        self.pair = np.floor(np.abs(i - (n - 1) / 2)).astype(int)  # which pair number counting from the middle
         self.far = np.maximum(self.pair.max(), 1)
-        self.p = self.pose(0.0)                                 # waar ze nu wijzen
-        # hoe snel ze draaien, en waar ze nu zouden moeten zijn
+        self.p = self.pose(0.0)  # where they point now
+        # how fast they turn, and where they should be now
         self.v, self.r = np.zeros((2, n)), self.p.copy()
-        self.lap, self.big = 32, 12.0                             # tellen per golf en hoe breed ze is, zie pace
-        # breedte van de bundel, hoezeer alles op de dj mikt, hoe ver de opbouw is
+        self.lap, self.big = 32, 12.0  # beats per wave and how wide it is, see pace
+        # width of the beam, how much everything aims at the dj, how far the build-up is
         self.zoom, self.meet, self.near = 1.0, 0.0, 0.0
         self.t, self.x, self.key, self.song, self.sec = None, 0.0, None, None, None
         self.start, self.from_, self.dur, self.wait = self.p.copy(), 0.0, 1.0, np.zeros(n)
         self.last, self.used, self.loud, self.level, self.hard, self.quiet, self.still = [], {}, 0.5, 0.5, 0.5, False, False
         self.k, self.dir, self.size, self.base, self.alt = 1.0, 1, 1.0, 0.0, 0.5
-        # hoezeer elke spot zijn eigen weg gaat, en wat elke spot daarvoor trok
+        # how much each spot goes its own way, and what each spot drew for that
         self.alone, self.lots = 0.0, np.random.default_rng(seed).random((6, n))
         self.top, self.ran, self.hits, self.speed = np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n)
 
-    # --- wat hoort er bij dit moment -------------------------------------------
+    # --- what belongs to this moment -------------------------------------------
     def part(self, cue):
-        # enkel als het echt stil is: een gewone break zwaait traag door
+        # only when it is really silent: an ordinary break keeps swinging slowly
         if (cue.section == "stil"
                 or self.quiet and self.level < (0.15 if cue.heat >= 0.5 else 0.22)
                 and cue.section not in ("build", "drop") and not cue.run):
             return "park"
-        if cue.heat < 0.5:                  # geen dansmuziek: alles blijft traag, en een refrein mag wat ruimer
+        if cue.heat < 0.5:  # no dance music: everything stays slow, and a chorus may be a bit wider
             return ("rise" if cue.section == "build"
                     else "warm" if cue.power > 0.55 and self.hard > 0.4 or self.name_of("warm") and cue.power > 0.4
                     else "calm")
         if (cue.section == "drop"
                 or cue.section == "groove" and cue.since_drop * cue.bpm < 60 * 47 and self.name_of("drop")
                 and self.hard > 0.5):
-            return "drop"                   # het stuk na de klap hoort nog bij de drop
+            return "drop"  # the part after the hit still belongs to the drop
         if cue.section == "build" or cue.run > 0.05:
             return "build"
         return "calm" if cue.section == "break" or self.hard < (0.3 if self.name_of("groove") else 0.42) else "groove"
 
     def pace(self, cue, part):
-        """Hoeveel tellen een trage golf duurt, en hoe breed ze is. Buiten dansmuziek telt de klok en niet de tel: dan zwaaien de spots in vier tot zeven
-        seconden heen en weer, even vlot als de lampen aanzwellen. In een breakdown en in stille muziek blijft het traag."""
+        """How many beats a slow wave takes, and how wide it is. Outside dance music the clock counts, not the beat:
+        then the spots swing back and forth in four to seven seconds, as briskly as the lamps swell. In a
+        breakdown and in silent music it stays slow."""
         self.lap, self.big = {"calm": 32, "warm": 16}.get(part, 8), 12.0
         if cue.heat < 0.5 and part in ("calm", "warm"):
             soft = self.loud < 0.35
@@ -122,7 +129,7 @@ class Motion:
         return self.key is not None and self.key[0] == part
 
     def pick(self, cue, part, nr):
-        """De figuur voor deze zin: vast per nummer, maar bij elke terugkeer anders, en nooit wat er net was."""
+        """The figure for this phrase: fixed per song, but different on each return, and never what was just there."""
         r = random.Random(seed(cue, 100 * nr + self.seed) ^ 0x5F3759DF)
         self.dir, self.size, self.base, self.alt = r.choice((-1, 1)), r.uniform(0.8, 1.15), r.uniform(-4,
                 5), r.random()
@@ -131,43 +138,44 @@ class Motion:
         menu = [f for f in FIT[part] if f not in self.last[-2:]] or list(FIT[part])
         force = cue.heat * (0.4 + 0.6 * cue.drive)
         if part == "drop" and nr <= 0:
-            return "open"                   # de eerste zin van een drop: openklappen en blijven hangen
-        if want < 0.35:                     # zweverig of rustig: samen, niet elk apart
+            return "open"  # the first phrase of a drop: snap open and stay there
+        if want < 0.35:  # floaty or calm: together, not each on its own
             menu = [f for f in menu if f not in ("roam", "free")] or menu
         if want < 0.2 and cue.air > 0.5:
             menu = [f for f in menu if f in ("tide", "mirror", "fan", "drift")] or menu
         if part == "groove" and force < 0.6:
             menu = [f for f in menu if f not in ("bump", "peel", "cancan", "scissor")] or menu
         if "bally" in menu and (nr < 2 or force < 0.75 or self.used.get("bally", 0) > 1):
-            menu.remove("bally")            # de grootste beweging blijft zeldzaam
+            menu.remove("bally")  # the biggest movement stays rare
         if "rest" in menu and r.random() < (0.3 if part in ("groove", "drop") else 0.15):
-            return "rest"                   # geregeld gewoon stil: dan valt de volgende beweging op
+            return "rest"  # regularly just still: then the next movement stands out
         menu = [f for f in menu if f != "rest"] or menu
         return min(menu,
                 key=lambda f: self.used.get(f, 0) + 1.3 * r.random() - (1.2 * want if f in ("roam", "free") else 0))
 
     def apart(self, cue):
-        """Hoezeer elke spot nu zijn eigen weg mag gaan, 0..1: energie trekt ze uiteen, lange zwevende klanken houden ze bij elkaar."""
+        """How much each spot may go its own way now, 0..1: energy pulls them apart, long floating sounds keep them
+        together."""
         push = (0.55 * cue.drive + 0.45 * cue.power if cue.heat >= 0.5
                 else 0.35 * cue.power + 0.9 * cue.heat + 0.25 * cue.drive)
         return float(np.clip((push - 0.32) / 0.38, 0, 1) * (1 - 0.85 * cue.air))
 
     def go(self, cue, x, beats, wait=0.0):
-        """Vertrek vanaf waar ze nu zijn. Een grote verplaatsing duurt vanzelf langer dan een kleine."""
-        self.start = self.p + self.v * np.abs(self.v) / (1.6 * PUSH)        # wie nog draait, remt eerst
+        """Start from where they are now. A big move naturally takes longer than a small one."""
+        self.start = self.p + self.v * np.abs(self.v) / (1.6 * PUSH)  # whoever is still turning brakes first
         self.from_, self.wait = x, wait * np.ones(self.n)
         d, bps = np.abs(self.pose(x + beats) - self.start), cue.bpm / 60
         self.dur = max(beats, float(max((1.7 * d / TOP).max(), np.sqrt(5.4 * d / PUSH).max())) * bps)
         self.r = self.start.copy()
 
-    # --- een beeld verder --------------------------------------------------------
+    # --- one frame further --------------------------------------------------------
     def step(self, cue, first=0, together=False):
-        """Zet elke spot een beeld verder. Wat er ook gevraagd wordt, sneller dan de motoren gaat het nooit."""
+        """Moves each spot one frame further. Whatever is asked, it never goes faster than the motors."""
         dt = float(np.clip(cue.t - self.t, 0, 0.1)) if self.t is not None else 0.0
         self.t = cue.t
         true = cue.beat + cue.phase
         jump = cue.song != self.song or abs(true - self.x) > 3
-        # een bijgesteld tempo geeft geen schok
+        # an adjusted tempo gives no jolt
         self.x = (true if jump
                 else self.x + dt * cue.bpm / 60 + (true - self.x - dt * cue.bpm / 60) * (1 - math.exp(-dt / 0.3)))
         if cue.song != self.song:
@@ -181,11 +189,11 @@ class Motion:
         left = cue.to_drop * cue.bpm / 60 if cue.to_drop is not None else None
         part = self.part(cue)
         if self.name_of("build") and part not in ("drop", "build") and (cue.held is not None or cue.dark):
-            part = "build"                  # na een valse top blijft alles staan waar het stond
+            part = "build"  # after a false peak everything stays where it was
         at = (cue.since_drop * cue.bpm / 60 if part == "drop" else x - 4 * first) + (LEAD.get(part, 0))
         nr = max(0, int(at // PHRASE[part]))
         fresh = self.key is None or self.key[0] != part
-                # geen nieuwe figuur vlak voor een ander deel
+                # no new figure just before another section
         if self.key is None or jump or fresh and (part in ("build", "rise", "drop")
                 or self.key[0] in ("build", "rise") or cue.section == "break" != self.sec or x - self.from_ > 8) \
                 or not fresh and nr != self.key[1] and x - self.from_ > 8 and (cue.left is None
@@ -197,7 +205,7 @@ class Motion:
                 self.name = name
                 self.pace(cue, part)
                 self.last, self.used[name] = (self.last + [name])[-4:], self.used.get(name, 0) + 1
-                # bij een drop vertrekt het midden eerst; bij een wissel gaat het paar per paar of samen
+                # on a drop the middle leaves first; on a change it goes pair by pair or together
                 wait = (0.25 * self.pair if name == "open"
                         else 0.25 * (self.pair if self.alt < 0.5 else self.far - self.pair) * (self.alt < 0.8)
                         if part in ("groove", "drop") else 0.0)
@@ -207,8 +215,8 @@ class Motion:
                         else 4 if fresh and part in ("calm", "warm") else LEAD.get(part, 4),
                         wait)
         part = self.key[0]
-        # de opbouw: hoe ver alles al naar de dj wijst. Vlak voor de drop staat het stil, en in het donker draaien ze
-        # al naar hun vertrekpunt
+        # the build-up: how far everything already points at the dj. Just before the drop it stands still, and in the
+        # dark they already turn to their starting point
         dark = part == "build" and (cue.dark and (left is None or left < 4) or left is not None and left < 1)
         self.still = (part == "build"
                 and (cue.dark or dark or cue.held is not None or left is not None and left < 2.5
@@ -218,7 +226,7 @@ class Motion:
         if dark and cue.held is None and self.name != "ready":
             self.name = "ready"
             self.go(cue, x, 1.0)
-        elif self.name == "ready" and part == "build" and not dark:       # toch nog niet: terug naar de dj
+        elif self.name == "ready" and part == "build" and not dark:  # not yet after all: back to the dj
             self.name = "gather"
             self.go(cue, x, 4)
         want = self.start + (self.pose(x) - self.start) * ease((x - self.from_ - self.wait) / self.dur)
@@ -230,7 +238,8 @@ class Motion:
         self.feel(dt)
 
     def drive(self, want, dt):
-        """De twee motoren van elke spot: ze volgen hun doel, met een topsnelheid en een grens op hoe bruusk ze optrekken en remmen."""
+        """The two motors of each spot: they follow their target, with a top speed and a limit on how abruptly they
+        accelerate and brake."""
         if dt <= 0:
             return
         k = max(1, math.ceil(dt / 0.021))
@@ -245,11 +254,12 @@ class Motion:
             self.p = self.p + self.v * h
 
     def feel(self, dt):
-        """Wat de lampen moeten voelen: hoe snel elke bundel door de zaal gaat, en wie er net voorbij zoeft of zijn keerpunt bereikt."""
+        """What the lamps should feel: how fast each beam goes through the hall, and who just whooshes past or
+        reaches its turning point."""
         was = self.speed
         self.speed = np.hypot(self.v[0] * np.sin(np.radians(self.p[1])), self.v[1])
         self.top = np.maximum(self.top * math.exp(-dt / 2), self.speed)
-        whip = (self.ran < 1) & (self.speed > 75) & (self.speed < was)          # op zijn snelst: hij zoeft voorbij
+        whip = (self.ran < 1) & (self.speed > 75) & (self.speed < was)  # at its fastest: it whooshes past
         turn = (self.top > 32) & (self.speed < 0.25 * self.top)
         self.hits = np.where(whip | turn & (self.ran < 1), np.clip(self.top / 110, 0.3, 1), 0.0)
         self.ran = np.where(turn, 0.0, np.where(whip, 1.0, self.ran))
@@ -257,11 +267,12 @@ class Motion:
 
     @property
     def aim(self):
-        """Kort voor de pagina: bundelbreedte en mikken op de dj in procent, dan van elke spot pan en tilt in tienden van een graad."""
+        """Compact for the page: beam width and aiming at the dj in percent, then pan and tilt of each spot in tenths
+        of a degree."""
         return [round(100 * self.zoom), round(100 * self.meet), *np.round(self.p.T.ravel() * 10).astype(int).tolist()]
 
     def pose(self, x):
-        """(2, n): waar de figuur van nu elke spot op tel x wil."""
+        """(2, n): where the current figure wants each spot at beat x."""
         pan, tilt = getattr(self, "f_" + self.name)(x)
         out = np.stack((pan * np.ones(self.n), tilt * np.ones(self.n)))
         if self.name in STILL or self.name in ("roam", "free", "rest"):
@@ -271,7 +282,8 @@ class Motion:
                 * np.array([[1.0], [0.6]]))
 
     def own(self, x):
-        """De eigen beweging van elke spot, als afwijking van waar hij hoort: elk zijn richting, zijn ronde en zijn moment, maar wel op de tel."""
+        """The own movement of each spot, as an offset from where it belongs: each its own direction, its own round
+        and its own moment, but on the beat."""
         a, b, q = 20.0, np.array([4, 6, 8, 8, 12, 16])[(self.lots[0] * 6).astype(int)] * (1
                 if self.key[0] in ("groove", "drop") else 2), self.lots
         for i in range(self.n):
@@ -280,18 +292,18 @@ class Motion:
         return np.stack((a * (0.7 + 0.6 * q[2]) * np.sin(TAU * (x / b * way + q[3])),
                 0.6 * a * (0.6 + 0.6 * q[4]) * np.sin(TAU * (x / b * way + q[3] + 0.15 + 0.2 * q[5]))))
 
-    # --- de figuren: (pan, tilt) van elke spot op tel x ---------------------------
+    # --- the figures: (pan, tilt) of each spot at beat x ---------------------------
     def wave(self, x, beats, a, phase):
         return a * np.sin(TAU * (x / beats_for(a, beats, self.k) * self.dir - phase))
 
     @staticmethod
     def hop(x, every, beats):
-        """0, 1, 0, 1: van stand wisselen, telkens op tijd aangekomen op een veelvoud van `every` tellen."""
+        """0, 1, 0, 1: change position, each time arriving in time on a multiple of `every` beats."""
         n, u = (x + beats) // every, ((x + beats) % every) / beats
         return np.where(n % 2 == 0, 1 - ease(u), ease(u))
 
     def quick(self, a, beats):
-        """Hoeveel tellen een sprong van `a` graden minstens duurt, gelijk welk tempo."""
+        """How many beats a jump of `a` degrees takes at least, at any tempo."""
         s = max(1.7 * a / TOP[1, 0], math.sqrt(5.6 * a / PUSH))
         return next(b for b in (beats, 1.5 * beats, 2 * beats, 4 * beats, 8 * beats) if b * 60 / self.k >= s)
 
@@ -299,7 +311,7 @@ class Motion:
         return 12 * self.u, 16.0
 
     def f_rest(self, x):
-        """Een vaste houding: een waaier, laag of over het publiek, of om en om."""
+        """A fixed pose: a fan, low or over the audience, or alternating."""
         if self.alt < 0.35:
             return 40 * self.u * self.size, 46 + self.base
         if self.alt < 0.7:
@@ -307,23 +319,23 @@ class Motion:
         return 26 * self.u, np.where(self.odd > 0, 22, 48) + self.base
 
     def f_tide(self, x):
-        """Een trage golf die van spot naar spot loopt: elke bundel schrijft een ovaal op de vloer."""
+        """A slow wave running from spot to spot: each beam draws an oval on the floor."""
         b, a, z = self.lap if self.key[0] in ("calm", "warm") else 16, self.big * self.size, self.i / self.n
         return 20 * self.u + self.wave(x, b, 1.3 * a, z + 0.25), 34 + self.base + self.wave(x, b, 0.8 * a, z)
 
     def f_mirror(self, x):
-        """Links en rechts gespiegeld: de twee helften komen naar elkaar toe en gaan weer uiteen."""
+        """Left and right mirrored: the two halves come towards each other and part again."""
         a, z = self.big * self.size, 0.25 * self.mid
         return 20 * self.u + np.sign(self.u) * self.wave(x, self.lap, 1.5 * a, z), 36 + self.base + self.wave(x,
                 self.lap, 0.7 * a, z + 0.25)
 
     def f_fan(self, x):
-        """Een waaier die traag open- en dichtgaat."""
+        """A fan that slowly opens and closes."""
         z = 0.5 - 0.5 * math.cos(TAU * x / self.lap)
         return self.u * (12 + 30 * z * self.size), 28 + self.base + 14 * z
 
     def f_drift(self, x):
-        """Evenwijdige bundels die samen traag over de zaal schuiven."""
+        """Parallel beams that slide slowly over the hall together."""
         z = TAU * x / min(32, 2 * self.lap) * self.dir - 0.4 * self.u
         return 8 * self.u + 20 * self.size * np.sin(z), 36 + self.base + 7 * np.cos(z)
 
@@ -333,115 +345,118 @@ class Motion:
                 12 * self.size, z)
 
     def f_lean(self, x):
-        """Buren zoeken elkaar op: twee aan twee buigen ze naar elkaar toe tot de bundels raken, en weer weg."""
+        """Neighbours seek each other out: two by two they bend towards each other until the beams touch, and away
+        again."""
         b, z = self.lap, 0.5 * (self.i // 2 % 2)
         return 22 * self.u + self.odd * self.wave(x, b, 1.4 * self.big * self.size, z), 36 + self.base + self.wave(x,
                 b, 0.5 * self.big, z + 0.25)
 
     def f_weave(self, x):
-        """Vlechten: de even spots schuiven naar de ene kant, de oneven naar de andere, zodat de bundels elkaar telkens kruisen."""
+        """Braiding: the even spots slide to one side, the odd ones to the other, so the beams keep crossing each
+        other."""
         b = self.lap if self.key[0] in ("calm", "warm") else 8
         return 10 * self.u + self.odd * self.wave(x, b, 26 * self.size, 0.12 * self.mid), 38 + self.base + self.wave(
                 x,
                 b, 6, self.i / self.n)
 
     def f_eight(self, x):
-        """Een liggende acht, de helften gespiegeld."""
+        """A lying figure eight, the halves mirrored."""
         a, b = 24 * self.size, 8 if self.name_of("groove") or self.name_of("drop") else 2 * self.lap
         b = max(beats_for(a, b, self.k), 2 * beats_for(9, b / 2, self.k))
         z = TAU * (x / b * self.dir - 0.4 * self.mid)
         return 16 * self.u + a * np.sin(z) * np.sign(self.u), 40 + self.base + 9 * np.sin(2 * z)
 
     def f_roam(self, x):
-        """Elke spot zwerft zijn eigen weg over de zaal."""
+        """Each spot wanders its own way over the hall."""
         d = (1.15 if self.key[0] in ("groove", "drop") else 1.05) * self.own(x)
         return 18 * self.u + d[0], 38 + self.base + 0.9 * d[1]
 
     def f_free(self, x):
-        """Elke spot springt op zijn eigen tel naar een nieuwe plek en blijft daar even staan: nooit twee keer hetzelfde beeld."""
+        """Each spot jumps on its own beat to a new place and stays there a while: never the same picture twice."""
         pan, tilt = np.zeros(self.n), np.zeros(self.n)
         for i in range(self.n):
             every = (4, 4, 8)[int(3 * self.lots[0, i])]
             beats = min(self.quick(46, 2), every)
             z = x - int(4 * self.lots[1, i]) + beats
             k, u = int(z // every), float(ease((z % every) / beats))
-            # verspreid, zonder herhaling
+            # spread out, without repeats
             spot = lambda j: ((self.lots[2, i] + 0.618034 * j) % 1, (self.lots[3, i] + 0.754878 * j) % 1)
             (p0, t0), (p1, t1) = spot(k - 1), spot(k)
             pan[i], tilt[i] = 46 * (p0 + (p1 - p0) * u) - 23, 24 + 26 * (t0 + (t1 - t0) * u)
         return 14 * self.u + pan, tilt + self.base
 
     def f_scissor(self, x):
-        """Scharen: op tel klappen de buren door elkaar heen en blijven even staan, de buitenste paren net na de middelste."""
+        """Scissors: on beat one the neighbours snap through each other and hold for a moment, the outer pairs just
+        after the middle ones."""
         a, beats = 20 * self.size, 4 if self.name_of("drop") else 8
         k = self.hop(x - 0.25 * self.pair, beats, self.quick(2 * a, 1.5))
         return 16 * self.u + self.odd * a * (1 - 2 * k), 38 + self.base + 8 * k
 
     def f_cancan(self, x):
-        """De even en oneven spots gaan om de beurt op en neer, terwijl de waaier over twee keer zoveel tellen open- en dichtgaat."""
+        """The even and odd spots go up and down in turns, while the fan opens and closes over twice as many beats."""
         big = 18 if self.name_of("drop") else 14
         return self.u * (22 + 10 * self.alt + self.wave(x, 16, 16, 0)), 36 + self.base + self.wave(x, 4,
                 big * self.size, 0.5 * (self.odd > 0))
 
     def f_circle(self, x):
-        """Cirkels, de ene spot net na de andere."""
+        """Circles, one spot just after the other."""
         a = 13 * self.size
         z = TAU * (x / beats_for(1.4 * a, 8, self.k) * self.dir - self.i / self.n)
         return 14 * self.u + 1.4 * a * np.sin(z), 43 + a * np.cos(z)
 
     def f_cross(self, x):
-        """Om de acht tellen kruisen de bundels, of net niet meer."""
+        """Every eight beats the beams cross, or just no longer."""
         a = 28 * self.size
         k = self.hop(x - 0.25 * self.pair, 8, self.quick(2 * a, 2))
         return a * self.u * (1 - 2 * k), 34 + self.base + 8 * k
 
     def f_bump(self, x):
-        """Een korte tik naar het publiek en weer blijven staan: links op de ene halve maat, rechts op de andere."""
+        """A short flick towards the audience and hold again: left on one half bar, right on the other."""
         side = np.where((self.u < 0) == (self.dir > 0), 0, 2) if self.alt < 0.6 else np.where(self.odd > 0, 0, 2)
         k = self.hop(x - side, 4, self.quick(18, 1))
         return self.u * (34 * self.size - 18 * k), 28 + self.base + 14 * k
 
     def f_peel(self, x):
-        """De ene spot vertrekt een halve tel na de andere, over het publiek en in de volgende twee maten weer terug."""
+        """One spot leaves half a beat after the other, over the audience and back again in the next two bars."""
         late = ((self.i if self.dir > 0 else self.n - 1 - self.i) * 4 / self.n if self.alt < 0.6
                 else self.pair * 4 / (self.far + 1))
         k = self.hop(x - late, 8, self.quick(30, 2))
         return 8 * self.u + 26 * (self.u if self.alt < 0.6 else -self.u) * self.size * k, 18 + self.base + 30 * k
 
     def f_open(self, x):
-        """Vanaf de dj over het publiek: het midden eerst, en dan blijven hangen."""
+        """From the dj over the audience: the middle first, and then stay there."""
         return self.u * (-26 if self.alt < 0.5 else 44) * self.size, 54.0
 
     def f_ready(self, x):
-        """In het donker al klaar voor de drop: de beugel staat goed, de bundel nog laag."""
+        """In the dark already ready for the drop: the yoke is in position, the beam still low."""
         return self.u * (-26 if self.alt < 0.5 else 44) * self.size, 26.0
 
     def f_split(self, x):
-        """De ene helft op het podium, de andere over het publiek; om de acht tellen wisselen ze."""
+        """One half on the stage, the other over the audience; every eight beats they swap."""
         k = self.hop(x - 4 * (self.odd > 0), 8, self.quick(32, 2))
         return self.u * (32 + 8 * self.alt - 30 * k), 17 + self.base + 32 * k
 
     def f_whip(self, x):
-        """Alle bundels evenwijdig opzij, om de maat, net na elkaar."""
+        """All beams parallel sideways, every other bar, one just after the other."""
         a = 22 * self.size
         k = self.hop(x - 0.5 * (self.i if self.dir > 0 else self.n - 1 - self.i) / self.n, 4, self.quick(2 * a, 1.5))
         return 10 * self.u + a * (1 - 2 * k), 46.0
 
     def f_bally(self, x):
-        """De grote molen: de ene helft draait linksom, de andere rechtsom."""
+        """The big mill: one half turns counterclockwise, the other clockwise."""
         z = TAU * (x / beats_for(26, 8, self.k) - self.pair / self.n)
         return 22 * self.u + 26 * np.sin(z) * np.sign(self.u), 42 + 13 * np.cos(z)
 
     def f_gather(self, x):
-        """De opbouw: een open waaier die traag naar de dj toe schuift, met een golf die kleiner wordt."""
+        """The build-up: an open fan that slides slowly towards the dj, with a wave that gets smaller."""
         k = float(ease((self.near - 0.3) / 0.55))
-        # zo ver opzij staat de dj, gezien vanaf deze spot, en iets voor hem op de vloer
+        # the dj is this far to the side, seen from this spot, and a little in front of him on the floor
         side = -WIDE * self.u
         pan, tilt = np.degrees(np.arctan2(side, 0.45)), np.degrees(np.arctan(np.hypot(side, 0.45)))
         fan = 34 * self.u * (1 - 0.6 * min(1.0, self.near / 0.5)), 38 + self.wave(x, 8, 10 * (1 - k), self.i / self.n)
         return fan[0] * (1 - k) + pan * k, fan[1] * (1 - k) + tilt * k
 
     def f_bloom(self, x):
-        """Rustige muziek die groeit: de waaier gaat traag open, zonder tel."""
+        """Calm music that grows: the fan opens slowly, without a beat."""
         k = min(1.0, max(self.near, 0.0))
         return self.u * (14 + 30 * k), 26 + 22 * k + self.wave(x, 16, 6, self.i / self.n)

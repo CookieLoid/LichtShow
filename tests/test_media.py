@@ -1,4 +1,4 @@
-"""Video's en andere muziek dan Spotify: titel, golfvorm en geen stilstand in een lange break."""
+"""Videos and music other than Spotify: title, waveform and no standstill in a long break."""
 import io
 import os
 import sys
@@ -11,6 +11,7 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "server"), os.path.join(ROOT, "agent")]
 import app
+import config
 import media
 from spotify import art_palette
 from video import choose
@@ -23,14 +24,14 @@ def msg(**k):
 
 class Video(unittest.TestCase):
     def core(self, d):
-        app.DATA = d
+        config.DATA = d
         c = app.Core()
         c.cfg["spotify"]["refresh"] = "x"
         c.command(dict(cmd="agent", state="ok", app="chrome", dev="x"), 1)
         return c
 
     def test_lange_break(self):
-        """Na minuten muziek mag een break van 100 s, maar praten na een kort deuntje wordt snel stil."""
+        """After minutes of music a 100 s break is allowed, but talking after a short tune goes silent quickly."""
         for muziek, video, wacht, wil in ((200, True, 100, False), (200, True, 190, True), (5, True, 40, True),
                 (200, False, 50, False), (200, False, 70, True)):
             with tempfile.TemporaryDirectory() as d:
@@ -60,19 +61,19 @@ class Video(unittest.TestCase):
             st = c.state()
             self.assertEqual((st["track"]["name"], st["track"]["artist"], st["playing"], round(st["pos"])),
                     ("Set", "DJ", True, 60))
-            self.assertFalse(st["control"])  # zonder pc-programma geen knoppen
+            self.assertFalse(st["control"])  # without the PC program no buttons
             c.command(msg(playing=False), 1)
             self.assertEqual((c.state()["track"]["name"], c.state()["playing"]), ("Set", False))
-            c.sp.playing = True  # Spotify gaat voor
+            c.sp.playing = True  # Spotify takes priority
             self.assertIsNone(c.state()["video"])
             c.sp.playing = False
             c.command(msg(playing=False), 1)
-            self.assertIsNone(c.state()["video"])  # een gepauzeerde video dringt zich niet op
+            self.assertIsNone(c.state()["video"])  # a paused video does not push itself forward
             c.command(dict(cmd="media"), 1)
             self.assertIsNone(c.state()["track"])
 
     def test_rommel(self):
-        """Onzin van buitenaf mag niets breken."""
+        """Nonsense from outside must not break anything."""
         m = media.Media()
         for x in ({"id": 3}, {"id": "a", "dur": "x", "pos": float("nan"), "title": None},
                 {"id": "b" * 999, "dur": -5, "pos": 1e30}):
@@ -97,7 +98,7 @@ class Video(unittest.TestCase):
 
     def test_beeld(self):
         im = Image.new("RGBA", (300, 300))
-        im.paste((250, 30, 40, 255), (0, 60, 300, 240))  # doorzichtige balken boven en onder
+        im.paste((250, 30, 40, 255), (0, 60, 300, 240))  # transparent bars at top and bottom
         b = io.BytesIO()
         im.save(b, "PNG")
         m = media.Media()
@@ -105,7 +106,7 @@ class Video(unittest.TestCase):
         m.set_art("v1", b.getvalue(), art_palette)
         self.assertEqual(Image.open(io.BytesIO(m.art)).size, (300, 180))
         self.assertTrue(m.track()["art"] and m.colours())
-        m.update(msg(id="v2"), 2.0)  # beeld van de vorige video niet bij de volgende tonen
+        m.update(msg(id="v2"), 2.0)  # do not show the previous video's image with the next one
         self.assertIsNone(m.track()["art"])
 
     def test_kiezen(self):
@@ -119,7 +120,7 @@ class Video(unittest.TestCase):
 
 class Samples(unittest.TestCase):
     def test_samples(self):
-        """Loops uit een samplepakket tellen niet mee bij het herkennen, echte nummers wel."""
+        """Loops from a sample pack do not count in recognition, real songs do."""
         from library import is_sample
         f = lambda pad, titel, bron="bestand": is_sample(dict(id=f"file:{pad}:1:2", title=titel, source=bron))
         self.assertTrue(f("Soundtracks/Cymatics - Alchemy/x.wav", "Shogun"))
@@ -132,7 +133,7 @@ class Samples(unittest.TestCase):
 
 class NooitBevriezen(unittest.TestCase):
     def test_tel_voor_het_begin(self):
-        """De eerste tel ligt net voor het begin van het geluid: dat gaf een ongeldig getal en bevroren lampen."""
+        """The first beat is just before the start of the sound: that gave an invalid number and frozen lamps."""
         import numpy as np
         import journey
         F = np.random.default_rng(1).random((3000, 21)).astype(np.float32)
@@ -143,14 +144,14 @@ class NooitBevriezen(unittest.TestCase):
             self.assertTrue(np.isfinite(j.at(pos, 0.375).get("arc", 0)))
 
     def test_vangnet(self):
-        """Gaat de berekening toch mis, dan blijven de lampen de muziek volgen."""
+        """If the calculation goes wrong anyway, the lamps keep following the music."""
         import asyncio
         import math
         import numpy as np
-        from show import Cue
+        from tuning import Cue
         for fout in ("nan", "crash"):
             with tempfile.TemporaryDirectory() as d:
-                app.DATA = d
+                config.DATA = d
                 c = app.Core()
                 c.s["running"], c.s["genre"], stuur = True, 0.0, []
                 c.hue.send = lambda x: stuur.append(np.array(x))
@@ -175,21 +176,25 @@ class NooitBevriezen(unittest.TestCase):
 
 
 class Tussenstand(unittest.TestCase):
-    """Rustige muziek mag niet stroben, en muziek zonder kick die doorgaat mag niet bijna donker blijven."""
+    """Calm music must not strobe, and music without a kick that keeps going must not stay almost dark."""
 
     def test_luider_is_nog_geen_opbouw(self):
-        import analysis as A
+        import analysis
+        import features
+        import hearing
+        import structure
         per, d = 0.375, 34.0
         raw = np.r_[np.zeros(50), np.full(170, 0.45), np.full(30, 0.15), np.linspace(0.4, 0.85, 90)]
         rustig, druk = np.full(340, 2.5), np.full(340, 9.0)
-        k, first = A.real_build(raw, rustig, d, 338, 80, per)
+        k, first = structure.real_build(raw, rustig, d, 338, 80, per)
         self.assertLessEqual(k, 32)
         self.assertGreater(first, 27)
-        # snelle slagen die doorstuwen: wel een lange opbouw
-        self.assertEqual(A.real_build(raw, druk, d, 338, 80, per)[0], 80)
+        # fast hits that push on: a long build-up after all
+        self.assertEqual(structure.real_build(raw, druk, d, 338, 80, per)[0], 80)
 
     def speel(self, **kw):
-        from show import Cue, Show
+        from show import Show
+        from tuning import Cue
         s = dict(palette="auto", custom=[], saturation=1.0, panic=False, energy=1.0, size="auto", strobe=True,
                  white=1.0, strobe_level=0.7, bright=[0, 1.0])
         show, out = Show(1), []
@@ -203,11 +208,11 @@ class Tussenstand(unittest.TestCase):
 
     def test_drukke_muziek_zonder_kick(self):
         stil, druk = self.speel(), self.speel(pace=1.0)
-        self.assertGreater(stil[250:].mean(), 0.3)                       # ook heel rustige muziek heeft genoeg licht
+        self.assertGreater(stil[250:].mean(), 0.3)  # very calm music also has enough light
         self.assertGreater(druk[250:].mean(), 0.3)
         beweging = lambda x: np.abs(np.diff(x[250:], axis=0)).mean()
-        self.assertGreater(beweging(druk), 1.2 * beweging(stil))         # en het leeft meer als de muziek drukker is
-        self.assertLess(np.abs(np.diff(druk, axis=0)).max(), 0.35)       # zwellen, niet flitsen
+        self.assertGreater(beweging(druk), 1.2 * beweging(stil))  # and it is livelier when the music is busier
+        self.assertLess(np.abs(np.diff(druk, axis=0)).max(), 0.35)  # swell, not flash
 
     def test_zwelt_op_een_accent(self):
         x = self.speel(change=lambda t: 0.9 if t % 5 < 0.1 else 0.0)
@@ -219,12 +224,13 @@ class Tussenstand(unittest.TestCase):
         stap = np.diff(x, axis=0)
         self.assertLess(stap[:690].max(), 0.35)
         self.assertGreater(stap[720:].max(), 0.3)
-        self.assertGreater(x[500:690].mean(), 1.3 * x[50:250].mean())     # en het licht groeit intussen wel
+        self.assertGreater(x[500:690].mean(), 1.3 * x[50:250].mean())  # and meanwhile the light does grow
 
 
 class LangeOpbouw(unittest.TestCase):
     def test_bas_loopt_door(self):
-        """Een lange opbouw zonder drums, met de bas die blijft doorspelen: de drop erna hoort erbij (zoals in Gimme Bass)."""
+        """A long build-up without drums, with the bass playing on: the drop after it belongs to it (as in Gimme
+        Bass)."""
         import numpy as np
         import analysis as A
         r = np.random.default_rng(5)
@@ -239,19 +245,20 @@ class LangeOpbouw(unittest.TestCase):
         for i in range(0, n, per // 2):
             if hard[i]:
                 F[i:i + 2, 5:9] += (0.8, 0.5, 0.5, 0.4) if i % per == 0 else (0.05, 0.3, 0.3, 0.6)
-        a = A.analyse_track(F)
+        a = analysis.analyse_track(F)
         self.assertTrue(any(abs(d - 130) < 0.6 for d in a["drops"]), a["drops"])
-        b = [b for b, d in A.flow(F, a, A.drive_curve(F))[1] if abs(d - 130) < 0.6][0]
+        b = [b for b, d in structure.flow(F, a, structure.drive_curve(F))[1] if abs(d - 130) < 0.6][0]
         self.assertTrue(78 < b < 95, b)
 
 
 class Rustig(unittest.TestCase):
     def test_geen_flitsen_zonder_bewijs(self):
-        """Een rustig stuk dat even opzwelt laat het licht hooguit zacht groeien, het flitst niet."""
+        """A calm part that swells briefly lets the light grow softly at most, it does not flash."""
         import random
         import numpy as np
-        from show import Cue, Show
-        s = dict(app.DEFAULTS, strobe=True, white=1.0, strobe_level=1.0, energy=1.0)
+        from show import Show
+        from tuning import Cue
+        s = dict(config.DEFAULTS, strobe=True, white=1.0, strobe_level=1.0, energy=1.0)
         top = {}
         for flash in (False, True):
             show, hi = Show(), 0
@@ -268,15 +275,15 @@ class Rustig(unittest.TestCase):
         self.assertGreater(top[True], 0.6)
 
     def test_bewijs(self):
-        """Een roffel die sneller en luider wordt klinkt als een opbouw, het rustige stuk ervoor niet."""
+        """A roll that gets faster and louder sounds like a build-up, the calm part before it does not."""
         import analysis as A
         from synth import SR, techno
         x, drop = techno(130)
-        lv, rust, op = A.Live(), [], []
+        lv, rust, op = hearing.Live(), [], []
         for i in range(0, int(drop * SR) - 441, 441):
             t = (i + 441) / SR
             lv.push(x[i:i + 441], 100 + t)
-            if lv.brain.out and t > drop - 32 * 60 / 130 + 2:       # de groove ervoor telt nog twee seconden na
+            if lv.brain.out and t > drop - 32 * 60 / 130 + 2:  # the groove before it still counts for two seconds
                 (rust if t < drop - 16 * 60 / 130 else op).append((lv.brain.out["rise"], lv.brain.flash))
         self.assertFalse(any(f for _, f in rust))
         self.assertGreater(max(p for p, _ in op), max(p for p, _ in rust) + 0.15)
@@ -284,10 +291,10 @@ class Rustig(unittest.TestCase):
 
 class Klap(unittest.TestCase):
     def speel(self, echt):
-        """20 s beat, 12 s rustig, dan een klap die doorgaat (drop) of alleen blijft staan."""
+        """20 s beat, 12 s calm, then a hit that keeps going (drop) or just stands alone."""
         import analysis as A
         r = np.random.default_rng(1)
-        F = np.zeros((44 * 50, A.NF), np.float32)
+        F = np.zeros((44 * 50, features.NF), np.float32)
         F[:, 0], F[:, 3], F[:, 4] = 0.25, 0.25, 0.2
         F[:, 5:9] = r.random((len(F), 4)) * 0.04
         def beat(a, b):
@@ -297,7 +304,7 @@ class Klap(unittest.TestCase):
             F[a:b, 0], F[a:b, 1] = 0.7, np.maximum(F[a:b, 1], 0.5)
         beat(0, 1000)
         beat(1600, 2200 if echt else 1612)
-        lv = A.Live()
+        lv = hearing.Live()
         lv.ex, lv.floor = type("R", (), {"feed": lambda s, x: x})(), 0.75
         out = []
         for i in range(0, len(F), 5):
@@ -312,7 +319,7 @@ class Klap(unittest.TestCase):
         self.assertTrue(all(s == "drop" for s in out[328:350]))
 
     def test_losse_klap(self):
-        """Een losse klap in een rustig stuk mag hooguit even een drop lijken; daarna loopt het rustige stuk door."""
+        """A single hit in a calm part may look like a drop briefly at most; after that the calm part carries on."""
         out = self.speel(False)
         self.assertLessEqual(out.count("drop"), 7)
         self.assertTrue(set(out[330:400]) <= {"break", "build"}, out[320:400:5])
@@ -320,11 +327,13 @@ class Klap(unittest.TestCase):
 
 
 class Aanloop(unittest.TestCase):
-    """Een lange, rustige aanloop naar een drop: het kleurverloop rolt steeds actiever door de lampen, zonder te flitsen."""
+    """A long, calm run-up to a drop: the colour gradient rolls more and more actively through the lamps, without
+    flashing."""
 
     def speel(self, climb, n=6, heat=0.8, duur=40):
         import numpy as np
-        from show import Cue, Show
+        from show import Show
+        from tuning import Cue
         s = dict(palette="custom", custom=["#ff2060", "#7a00ff", "#1030ff"], saturation=1, bright=[0, 1],
                 strobe=True, white=1.0,
                  strobe_level=0.7, energy=0.9, size="auto", panic=False)
@@ -361,7 +370,7 @@ class Aanloop(unittest.TestCase):
         from library import climbs
         d = np.r_[np.ones(600), np.zeros(700), np.ones(300), np.zeros(40), np.ones(400)]
         c = climbs(d, [130.0, 164.0], 60 / 130)
-        self.assertEqual(len(c), 1)                     # een korte break telt niet
+        self.assertEqual(len(c), 1)  # a short break does not count
         self.assertAlmostEqual(c[0][0], 60, delta=3)
         self.assertEqual(c[0][1], 130.0)
 

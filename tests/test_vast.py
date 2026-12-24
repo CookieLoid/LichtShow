@@ -1,4 +1,4 @@
-"""Fouten die ooit de lampen stillegden of iets stil lieten verdwijnen, en niet mogen terugkomen."""
+"""Bugs that once stopped the lamps or made something vanish silently, and must not come back."""
 import os
 import sys
 import tempfile
@@ -8,9 +8,13 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
-import analysis as A
+import analysis
+import features
 import app
-from show import Brake, Cue, Show
+import config
+from lamps import Brake
+from show import Show
+from tuning import Cue
 
 
 class Getallen(unittest.TestCase):
@@ -38,7 +42,7 @@ class Rem(unittest.TestCase):
 
 class TweeLampen(unittest.TestCase):
     def test_nooit_samen_op_in_een_opbouw(self):
-        s = {**app.DEFAULTS, "running": True, "intensity": 1.3}
+        s = {**config.DEFAULTS, "running": True, "intensity": 1.3}
         for zaad in range(4):
             sh, uit = Show(zaad), []
             for i in range(50 * 16):
@@ -50,17 +54,18 @@ class TweeLampen(unittest.TestCase):
                         1))
             op = np.diff(np.array(uit), axis=0)
             self.assertEqual(int((op.min(1) > 0.35).sum()), 0)
-            self.assertGreater(int((op.max(1) > 0.35).sum()), 10)        # het flitst wel degelijk
+            self.assertGreater(int((op.max(1) > 0.35).sum()), 10)  # it really does flash
 
 
 class TegelijkKlaarmaken(unittest.TestCase):
     def test_twee_draden_een_nummer(self):
-        """Het licht volgt een nummer terwijl de heranalyse het ook klaarmaakt: dat gaf een fout in de lichtlus."""
+        """The light follows a song while the re-analysis is also preparing it: that gave an error in the light loop.
+        """
         import threading
         import library
         from synth import techno
-        F = A.Extractor().feed(techno(128, seed=4)[0]).astype(np.float32)
-        a = A.analyse_track(F)
+        F = features.Extractor().feed(techno(128, seed=4)[0]).astype(np.float32)
+        a = analysis.analyse_track(F)
         for _ in range(4):
             e, fout = library.Entry(dict(id="x", title="x", artist="", source="bestand", analysis=a, rev="",
                     genre="techno"),
@@ -81,9 +86,10 @@ class TegelijkKlaarmaken(unittest.TestCase):
 
 class TrageSpeaker(unittest.TestCase):
     def test_podium_wacht_mee(self):
-        """Ook met de langste vertraging krijgt de pagina het deel van het nummer, de lasers en de beweging van de spots."""
+        """Even with the longest delay the page gets the part of the song, the lasers and the movement of the spots.
+        """
         with tempfile.TemporaryDirectory() as d:
-            app.DATA = d
+            config.DATA = d
             c, now = app.Core(), time.monotonic()
             for ms in (0, 600, 1500):
                 c.s["delay_ms"], c.queue, c.frames = ms, [1] if ms else [], [[0] * 18]

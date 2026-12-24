@@ -1,4 +1,5 @@
-"""Vallen de instrumenten weg, dan dimt de kamer; in dansmuziek enkel in een echt gat, zodat roffels en strobes blijven."""
+"""If the instruments drop away, the room dims; in dance music only in a real gap, so that rolls and strobes remain.
+"""
 import os
 import sys
 import unittest
@@ -6,17 +7,19 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
-import analysis as A
+import features
 import app
+import config
 import moments
-from show import Cue, Show
+from show import Show
+from tuning import Cue
 
-SET = {**app.DEFAULTS, "running": True, "intensity": 1.3}
+SET = {**config.DEFAULTS, "running": True, "intensity": 1.3}
 
 
 def klank(kaal, roffel=False, stem=True):
-    """30 s op 120 bpm; in de stukken van `kaal` (s) zijn bas en kick weg en blijft een stem (en eventueel een roffel) over."""
-    F = np.zeros((30 * 50, A.NF), np.float32)
+    """30 s at 120 bpm; in the `kaal` parts (s) bass and kick are gone and a voice (and possibly a roll) remains."""
+    F = np.zeros((30 * 50, features.NF), np.float32)
     for i in range(len(F)):
         t, tel = i / 50, i % 25
         weg = any(a <= t < b for a, b in kaal)

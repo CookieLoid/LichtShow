@@ -1,7 +1,7 @@
-"""Eigen podia: nakijken, bewaren en ophalen.
+"""Your own stages: checking, saving and loading.
 
-Een podium is enkel een lijst van onderdelen met getallen erbij; de pagina tekent ze zelf. Een bestand van iemand anders is niet te vertrouwen:
-alleen wat hier genoemd staat komt erdoor, elk getal binnen zijn grenzen, en van tekst blijven alleen een naam en een maker over."""
+A stage is just a list of parts with numbers; the page draws them itself. Someone else's file cannot be trusted: only
+what is named here gets through, every number within its limits, and of text only a name and a maker remain."""
 import json
 import math
 import os
@@ -10,16 +10,16 @@ import secrets
 import unicodedata
 
 VERSION = 1
-MAX = 20                    # zoveel eigen podia kun je bewaren
-# hoogstens zoveel onderdelen, plaatsen voor lampen, spots en bewegende delen: anders wordt tekenen te traag
+MAX = 20  # this many own stages can be saved
+# at most this many parts, places for lamps, spots and moving parts: otherwise drawing gets too slow
 ITEMS, PLACES, SPOTS, MOVERS = 220, 60, 24, 32
-SIZE = 60_000               # zo groot mag een podiumbestand zijn, in bytes
+SIZE = 60_000  # a stage file may be this large, in bytes
 GROUNDS = ("gloss", "wood", "grass", "dark")
 MOVES = ("turn", "sway", "breathe")
-# hoe het licht over het decor loopt; zie style.js
+# how the light runs over the set; see style.js
 STYLES = ("club", "festival", "bloom", "concert", "forest", "lines")
-# Elk onderdeel dat decor.js kan tekenen, met hoeveel er van iets in zit (minste, meeste). "lamp": het geeft licht en
-# kan dus voor een lamp staan.
+# Every part decor.js can draw, with how much of something it holds (least, most). "lamp": it gives light and so can
+# stand for a lamp.
 KINDS = dict(sky=(0, 30), hills=(1, 4), woods=(3, 30), curtain=(4, 60), drape=(1, 20), arch=(1, 3), gothic=(1, 3),
         tower=(0, 8), column=None, castle=(1, 20), dome=(2, 12), roof=(2, 30),
              stairs=(2, 16), riser=(1, 20), book=(0, 14), panel=(1, 5), balcony=(2, 14), tree=(4, 16), pine=(2, 9),
@@ -38,11 +38,11 @@ DAMAGED = "This stage file is damaged"
 
 
 class StageError(RuntimeError):
-    """Een podium dat niet door de controle komt; de tekst is voor de gebruiker."""
+    """A stage that fails the check; the text is for the user."""
 
 
 def text(v, n=40):
-    """Een naam als gewone tekst: geen stuurtekens, geen html, geen webadressen."""
+    """A name as plain text: no control characters, no html, no web addresses."""
     v = ("".join(c if unicodedata.category(c)[0] != "C" else " " for c in unicodedata.normalize("NFC", v[:400]))
             if isinstance(v, str) else "")
     v = re.sub(r"(?i)\b(?:[a-z][a-z0-9+.-]*://|www\.|(?:javascript|data):)\S*|[<>]", " ", v)
@@ -68,7 +68,7 @@ def flag(d, k):
 
 
 def item(d):
-    """Een onderdeel; wat gewoon is, wordt niet bewaard."""
+    """One part; default values are not stored."""
     if not isinstance(d, dict) or not isinstance(d.get("type"), str):
         raise StageError(DAMAGED)
     kind = d["type"]
@@ -101,7 +101,8 @@ def item(d):
 
 
 def tidy(d, inner=False):
-    """Kijkt een podium na en geeft er een schone kopie van terug, met enkel wat de app kent. Klopt er iets niet, dan zegt de fout wat."""
+    """Checks a stage and returns a clean copy, with only what the app knows. If something is wrong, the error says
+    what."""
     if isinstance(d, dict) and d.get("app") == "licht-show-stage":
         v = d.get("v")
         if isinstance(v, int) and v > VERSION:
@@ -133,18 +134,18 @@ def tidy(d, inner=False):
                 raise StageError(DAMAGED)
             out[k] = dict(x=number(q.get("x"), 0, 1), y=number(q.get("y"), 0, 1),
                     **{a: number(q.get(a), 0.05, 1) for a in size})
-            # lasers mogen elk hun eigen plaats hebben, ten opzichte van het midden van hun rij, en ergens op staan in
-            # plaats van hangen
+            # lasers may each have their own place, relative to the middle of their row, and stand on something
+            # instead of hanging
             if k in ("low", "high"):
                 if (isinstance(q.get("spread"), list) and len(q["spread"]) == 5
                         and all(isinstance(p, list) and len(p) == 2 for p in q["spread"])):
                     out[k]["spread"] = [[number(p[0], -1, 1), number(p[1], -1, 1)] for p in q["spread"]]
                 if q.get("stand") is True:
                     out[k]["stand"] = True
-    if d.get("keep") is True:                   # op slot: dit podium kan niet per ongeluk verwijderd worden
+    if d.get("keep") is True:  # locked: this stage cannot be deleted by accident
         out["keep"] = True
     q = d.get("after")
-    # na zoveel uur show maakt dit podium plaats voor een ander; zie blaze.js
+    # after this many hours of show this stage makes way for another; see blaze.js
     if q is not None and not inner:
         if not isinstance(q, dict):
             raise StageError(DAMAGED)
@@ -153,7 +154,7 @@ def tidy(d, inner=False):
 
 
 def read(raw):
-    """Leest de bytes van een bestand; ook met iets onleesbaars of diep genests komt er een gewone fout."""
+    """Reads the bytes of a file; even with something unreadable or deeply nested you get a normal error."""
     if len(raw) > SIZE:
         raise StageError("This file is too large for a stage")
     try:
@@ -163,7 +164,7 @@ def read(raw):
 
 
 class Stages:
-    """De eigen podia in stages.json, los van de instellingen: die worden bij elke klik weggeschreven."""
+    """Your own stages in stages.json, separate from the settings: those are written on every click."""
 
     def __init__(self, path):
         self.path, self.all, self.rev = path, {}, secrets.token_hex(3)
@@ -180,13 +181,13 @@ class Stages:
         os.replace(self.path + ".tmp", self.path)
 
     def put(self, d, id=None):
-        """Bewaart een podium; met een bekend id vervangt het dat."""
+        """Saves a stage; with a known id it replaces that one."""
         d = tidy(d)
         if id not in self.all:
             if len(self.all) >= MAX:
                 raise StageError(f"All {MAX} places are taken. Delete a stage first")
             id = "s" + secrets.token_hex(5)
-            d.pop("keep", None)                 # een slot reist niet mee met een bestand
+            d.pop("keep", None)  # a lock does not travel along with a file
         self.all[id] = d
         self.save()
         return id
@@ -198,7 +199,7 @@ class Stages:
             self.save()
 
     def merge(self, d, save=True):
-        """Podia uit een reservekopie: hetzelfde id vervangt, wat stuk is of er niet meer bij past, valt weg."""
+        """Stages from a backup: the same id replaces, what is broken or no longer fits is dropped."""
         n = 0
         for id, q in list(d.items())[:200] if isinstance(d, dict) else ():
             if isinstance(id, str) and re.fullmatch(r"s[0-9a-f]{10}", id) and (id in self.all or len(self.all) < MAX):

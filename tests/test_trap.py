@@ -1,4 +1,4 @@
-"""De trap in een opbouw, een terugkerende toon, spots die elk hun weg gaan, en de stijl van een stage."""
+"""The stairs in a build-up, a returning tone, spots that each go their own way, and the style of a stage."""
 import dataclasses
 import os
 import sys
@@ -10,7 +10,7 @@ import numpy as np
 
 SRV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server")
 sys.path.insert(0, SRV)
-import analysis as A
+import features
 import band
 import genre
 import stages
@@ -18,25 +18,26 @@ import steps
 import toll
 from library import HEARD, Library
 from motion import Motion
-from show import Cue, Show
+from show import Show
+from tuning import Cue
 
 BPM = 125
-BEAT = 60 / BPM * A.FPS
+BEAT = 60 / BPM * features.FPS
 
 
 def klappen(plan):
-    """Kenmerken met (tellen, slagen per tel) na elkaar, met wat ruis eronder."""
+    """Features with (beats, hits per beat) one after another, with some noise under them."""
     n = sum(b for b, _ in plan)
-    F = np.random.default_rng(1).random((int(n * BEAT) + 30, A.NF)).astype(np.float32) * 0.05
+    F = np.random.default_rng(1).random((int(n * BEAT) + 30, features.NF)).astype(np.float32) * 0.05
     F[:, 0] = 0.4
     at = 0
     for beats, sub in plan:
         for i in range(beats * sub):
             k = int(round((at + i / sub) * BEAT))
             F[k, 5:7] = 1.0
-            F[k + 1:k + 4, 5:7] = np.array([[0.8], [0.6], [0.5]])      # een echte slag klinkt even na
+            F[k + 1:k + 4, 5:7] = np.array([[0.8], [0.6], [0.5]])  # a real hit rings on for a moment
         at += beats
-    return F, np.arange(n) * BEAT / A.FPS
+    return F, np.arange(n) * BEAT / features.FPS
 
 
 class Trap(unittest.TestCase):
@@ -71,7 +72,8 @@ class Trap(unittest.TestCase):
     def show(self, step, flash, secs=6, hz=8.0):
         s, sh, out = dict(energy=1.0, white=1.0, bright=[0, 1]), Show(seed=2), []
         import app
-        s = {**app.DEFAULTS, "running": True, "intensity": 1.0, "strobe": True}
+        import config
+        s = {**config.DEFAULTS, "running": True, "intensity": 1.0, "strobe": True}
         s = app.effective(s) if hasattr(app, "effective") else s
         for i in range(secs * 50):
             x = i / 50 * BPM / 60
@@ -89,7 +91,7 @@ class Trap(unittest.TestCase):
 
 class Toon(unittest.TestCase):
     def nummer(self, tijden, kick=False):
-        F = np.random.default_rng(0).random((50 * 60, A.NF)).astype(np.float32) * 0.04
+        F = np.random.default_rng(0).random((50 * 60, features.NF)).astype(np.float32) * 0.04
         for t in tijden:
             a = int(t * 50)
             F[a:a + 150, 1] += np.linspace(0.8, 0.5, 150)
@@ -127,7 +129,8 @@ class Spots(unittest.TestCase):
 
 class Wissel(unittest.TestCase):
     def test_id_van_een_ander_nummer_telt_niet(self):
-        """Bij snel doorklikken lopen titel en id van Spotify door elkaar; een titel zonder Latijnse letters moet wel herkend blijven."""
+        """When clicking through quickly, Spotify's title and id get mixed up; a title without Latin letters must
+        still be recognised."""
         with tempfile.TemporaryDirectory() as d:
             L = Library(d)
             F = klappen(((96, 1),))[0]
@@ -141,7 +144,7 @@ class Wissel(unittest.TestCase):
             L.close()
 
     def test_nog_te_weinig_gehoord(self):
-        """Een onbekend nummer krijgt eerst geen genre: de pagina toont dan dat hij nog luistert."""
+        """An unknown song gets no genre at first: the page then shows that it is still listening."""
         with open(os.path.join(SRV, "static", "app.js"), encoding="utf8") as f:
             self.assertIn("Still listening", f.read())
         with open(os.path.join(SRV, "static", "words.js"), encoding="utf8") as f:
@@ -149,7 +152,7 @@ class Wissel(unittest.TestCase):
 
 
 class Dansversie(unittest.TestCase):
-    """Een dansversie in een map met rap of pop moet flitsen; een gewoon rap- of popnummer niet."""
+    """A dance version in a folder with rap or pop must flash; an ordinary rap or pop song must not."""
 
     def test_drops_van_dansmuziek_winnen_van_de_map(self):
         X = np.zeros((12, len(genre.M["m"])))
@@ -175,7 +178,7 @@ class Podium(unittest.TestCase):
         return b.act["kind"]
 
     def test_harde_dansmuziek_krijgt_een_dj(self):
-        for z in (-3.4, -2.0, -1.2, 0.5):       # ook met veel zang, en ook na een nummer met een band
+        for z in (-3.4, -2.0, -1.2, 0.5):  # also with lots of singing, and also after a song with a band
             self.assertEqual(self.wie(0.92, "hard dance", z), "dj", z)
         self.assertEqual(self.wie(0.9, "rock", -1.0, ["metalcore"], "dj"), "band")
         self.assertEqual(self.wie(0.6, "pop", -1.5, (), "dj"), "band")
@@ -186,7 +189,7 @@ class Podium(unittest.TestCase):
 
 
 class Brand(unittest.TestCase):
-    """Het geheim: na een paar uur show maakt een podium plaats voor een ander."""
+    """The secret: after a few hours of show one stage makes way for another."""
 
     def test_bestand(self):
         d = dict(name="A", items=[dict(type="cliff", x=.5, y=.5, w=.2, h=.2)])
@@ -202,6 +205,7 @@ class Brand(unittest.TestCase):
 
     def test_klok(self):
         import app
+        import config
         c = mock.Mock(age=0.0, age_t=100.0, loud_t=100.0, s=dict(running=True), cue=mock.Mock(section="groove"))
         c.fate = lambda: 5.0
         def loop(van, n, luid=True):

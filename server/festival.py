@@ -1,22 +1,26 @@
-"""Festival: een andere manier van belichten, afgekeken van een grote openluchtstage bij nacht. Het algoritme blijft hetzelfde: het hoort wat er
-komt en hoe hard het mag. Deze laag bepaalt enkel hoe dat eruitziet.
+"""Festival: a different way of lighting, copied from a large open-air stage at night. The algorithm stays the same:
+it hears what is coming and how hard it may go. This layer only decides how that looks.
 
-Wat daar opvalt, nagemeten op een nachtelijke set van een uur:
-- een nummer is een kleurwereld. Drie kwart tot bijna al het gekleurde licht is familie van een kleur, vaak vijf, zes minuten lang; ernaast staat
-  een buurkleur en, enkel op hoogtepunten, wat wit of een tegenkleur. Pas bij een nieuw nummer verandert alles, en dan groep na groep;
-- de hele installatie is een beeld. Lampen horen bij groepen: links en rechts, om en om, het midden en de buitenkant. Een groep doet iets samen,
-  de andere houdt het beeld vast. Zo oogt het groot zonder dat alles tegelijk knippert;
-- een beeld blijft minuten of toch maten lang staan en wisselt op het begin van een zin van 8 maten, niet ergens tussenin;
-- in een rustig stuk is het bijna donker: een of twee lichtpunten, en een trage golf;
-- alles wordt gespaard voor de drop. Daar blijft de tegenkleur zacht aan de buitenkant staan, om de twee tellen barst er bijna wit licht uit het
-  midden, dat via de hoofdkleur weer wegzakt, en op het einde van een zin gaat de hele stage een tel lang open en dan ineens donker."""
+What stands out there, measured on a one-hour night set:
+- a song is a colour world. Three quarters to almost all of the coloured light is family of one colour, often for
+  five, six minutes; next to it is a neighbour colour and, only at high points, some white or a counter colour. Only
+  with a new song does everything change, and then group by group;
+- the whole installation is one picture. Lamps belong to groups: left and right, alternating, the middle and the
+  outside. One group does something together, the other holds the picture. That way it looks big without everything
+  blinking at once;
+- a look stays for minutes or at least for many bars and changes at the start of a phrase of 8 bars, not somewhere in
+  between;
+- in a calm part it is almost dark: one or two points of light, and a slow wave;
+- everything is saved for the drop. There the counter colour stays soft on the outside, every two beats almost white
+  light bursts from the middle, sinking away again through the main colour, and at the end of a phrase the whole stage
+  opens for one beat and then is suddenly dark."""
 import colorsys
 import math
 import random
 
 import numpy as np
 
-# zo lang (s) blijft een kleurwereld minstens staan als er op gehoor niets anders op een nieuw nummer wijst
+# a colour world stays at least this long (s) if by ear nothing else points to a new song
 HOLD = 180.0
 FIGURES = {"calm": ("tide", "lone", "breath"), "groove": ("pairs", "halves", "wave", "heart", "wash"),
         "drop": ("burst", "halves", "pairs", "chase", "heart")}
@@ -24,19 +28,21 @@ BARS = {"calm": 8, "groove": 8, "drop": 4}
 
 
 def shade(c, turn, light=0.0):
-    """Dezelfde kleur, `turn` (delen van de kleurencirkel) opgeschoven en `light` naar wit."""
+    """The same colour, shifted by `turn` (parts of the colour wheel) and `light` towards white."""
     h, s, v = colorsys.rgb_to_hsv(*[float(x) for x in c])
     return np.array(colorsys.hsv_to_rgb((h + turn) % 1, s * (1 - light), v))
 
 
 def beside(c):
-    """De buurkleur: een klein stukje verder op de kleurencirkel, altijd weg van groen. Geel zou anders gifgroen worden, een kleur die niet bij het nummer hoort."""
+    """The neighbour colour: a small step further on the colour wheel, always away from green. Otherwise yellow would
+    become bright lime green, a colour that does not belong to the song."""
     h = colorsys.rgb_to_hsv(*[float(x) for x in c])[0]
     return shade(c, -0.07 if h < 1 / 3 else 0.07)
 
 
 def world(pal, step):
-    """Een kleurwereld uit de kleuren van het nummer: hoofdkleur, buurkleur, en een accent voor de hoogtepunten."""
+    """A colour world from the colours of the song: main colour, neighbour colour, and an accent for the high points.
+    """
     pal = [np.asarray(c, float) for c in pal]
     main = pal[step % len(pal)]
     main = main / max(float(main.max()), 1e-6)
@@ -55,32 +61,32 @@ class Festival:
 
     def reset(self, n):
         self.n = n
-        # van links (-1) naar rechts (1)
+        # from left (-1) to right (1)
         self.u = (np.arange(n) + 0.5) / n * 2 - 1 if n > 1 else np.zeros(1)
-        # 0 in het midden, 1 aan de buitenkant
+        # 0 in the middle, 1 on the outside
         self.mid = np.abs(self.u) / max(float(np.abs(self.u).max()), 1e-6)
         self.mid = (self.mid - self.mid.min()) / max(float(np.ptp(self.mid)), 1e-6)
         self.odd = np.arange(n) % 2
-        # welke wereld, sinds wanneer, en hoeveel drops ze al gehad heeft
+        # which world, since when, and how many drops it has had
         self.song, self.step, self.since, self.had = None, 0, None, 0
-        self.old = self.new = None                                            # van welke kleuren naar welke
+        self.old = self.new = None  # from which colours to which
         self.turn_t, self.part, self.block, self.name, self.last = -99.0, None, None, None, []
         self.v, self.near, self.was, self.t = np.zeros(n), np.zeros(n), None, None
         self.lev, self.pow = 0.4, 0.6
 
-    # --- kleur -------------------------------------------------------------
+    # --- colour -------------------------------------------------------------
     def colours(self, cue, pal, kind):
-        """De drie kleuren van elke lamp, (n, 3, 3). Een nieuwe wereld loopt lamp per lamp binnen, vanuit het midden."""
+        """The three colours of each lamp, (n, 3, 3). A new world comes in lamp by lamp, from the middle."""
         fresh = cue.song != self.song
         late = self.since is not None and cue.t - self.since > HOLD and self.had >= 2
-        # op gehoor: na twee drops is een nieuw rustig stuk meestal een nieuw nummer
+        # by ear: after two drops a new calm part is usually a new song
         if self.new is None or fresh or late and kind == "calm" and self.kind != "calm":
             self.step = 0 if fresh or self.new is None else self.step + 1
             self.song, self.since, self.had = cue.song, cue.t, 0
             goal = world(pal, self.step)
             self.old, self.new, self.turn_t = goal if self.new is None else self.new, goal, cue.t
         elif self.step == 0 or cue.t - self.turn_t > 12:
-            # de hoes komt soms later binnen, of iemand kiest andere kleuren
+            # the cover art sometimes arrives later, or someone picks other colours
             goal = world(pal, self.step)
             if np.abs(goal - self.new).max() > 0.08:
                 self.old, self.new, self.turn_t = self.new, goal, cue.t
@@ -88,55 +94,55 @@ class Festival:
         k = np.clip(x * 2 - self.mid, 0, 1)[:, None, None]
         if x >= 1.5 or np.array_equal(self.old, self.new):
             return np.repeat(self.new[None], self.n, 0), np.ones(self.n)
-        # halverwege dimt een lamp even: dan mengt er niets tot vuil licht
+        # halfway a lamp dims briefly: then nothing mixes into muddy light
         return np.where(k < 0.5, self.old[None], self.new[None]), 1 - 0.75 * (1 - np.abs(2 * k[:, 0, 0] - 1))
 
-    # --- beelden: 0..1 per lamp, en welke kleur: 0 hoofdkleur, 1 buurkleur, 2 accent. self.pale: hoe ver een lamp
-    # naar wit gaat ---------
+    # --- looks: 0..1 per lamp, and which colour: 0 main colour, 1 neighbour colour, 2 accent. self.pale: how far a lamp
+    # goes towards white ---------
     def figure(self, name, x, deep):
-        """x: tellen sinds het begin van de zin. deep: hoe diep het licht op de tel zakt."""
+        """x: beats since the start of the phrase. deep: how far the light dips on the beat."""
         n, u, mid, odd = self.n, self.u, self.mid, self.odd
-        soft = lambda p: 0.5 + 0.5 * np.cos(2 * math.pi * p)             # een rustige golf, 1 op p = 0
-        hit = lambda p, d=1.0: (1 - p % 1) ** (1.6 / d)                    # vol op de tel, daarna wegzakkend
-        if name == "tide":                      # een golf die in 16 tellen van de ene kant naar de andere loopt
+        soft = lambda p: 0.5 + 0.5 * np.cos(2 * math.pi * p)  # a calm wave, 1 at p = 0
+        hit = lambda p, d=1.0: (1 - p % 1) ** (1.6 / d)  # full on the beat, then sinking away
+        if name == "tide":  # a wave that runs from one side to the other in 16 beats
             return 0.12 + 0.88 * soft(x / 16 - (u + 1) / 2) ** 2, soft(x / 32 - (u + 1) / 2)
-        if name == "lone":                      # een lichtpunt dat om de 8 tellen naar een andere lamp schuift
+        if name == "lone":  # a point of light that moves to another lamp every 8 beats
             a = x / 8
             i = lambda k: (int(k) * 3 + int(k) // max(n, 1)) % n if n > 3 else int(k) % n
             s = np.clip((a % 1 - 0.6) / 0.4, 0, 1)
             s = s * s * (3 - 2 * s)
-            # de andere ademen er zachtjes onder, zodat er nooit een lamp stilstaat
+            # the others breathe softly underneath, so no lamp ever stands still
             v = 0.06 + 0.2 * soft(x / 16 - (u + 1) / 2)
             v[i(a)] += 0.9 * (1 - s)
             v[i(a + 1)] += 0.9 * s
             return np.minimum(v, 1), np.full(n, 0.3)
-        if name == "breath":                    # het midden ademt, de buitenkant volgt een halve golf later
+        if name == "breath":  # the middle breathes, the outside follows half a wave later
             return 0.15 + 0.85 * soft(x / 16 - 0.5 * mid) ** 1.5, mid
-        if name == "wash":                      # het beeld staat, met elke tel een lichte duw en een trage golf
+        if name == "wash":  # the look holds, with a light push every beat and a slow wave
             return 0.55 + 0.3 * soft(x / 16 - u / 2) + 0.15 * hit(x), 0.5 + 0.5 * np.sin(2 * math.pi
                     * (x / 32 + u / 4))
-        if name == "pairs":                     # om en om: de ene helft van de lampen slaat, de andere houdt vast
+        if name == "pairs":  # alternating: one half of the lamps hits, the other holds
             mine = (int(x) + odd) % 2 == 0
             return np.where(mine, 1 - deep * (1 - hit(x)), (1 - deep) * 0.75), odd.astype(float)
-        if name == "halves":                    # links en rechts, elk twee tellen
+        if name == "halves":  # left and right, two beats each
             mine = (u < 0) == (int(x / 2) % 2 == 0) if n > 1 else np.array([True])
             return np.where(mine, 1 - 0.8 * deep * (1 - hit(x)), (1 - deep) * 0.7), (u >= 0).astype(float)
-        if name == "wave":                      # een golf vanuit het midden, elke twee tellen
+        if name == "wave":  # a wave from the middle, every two beats
             return (1 - deep) * 0.6 + (0.4 + 0.6 * deep) * soft(np.clip((x / 2 - 0.55 * mid) % 1, 0, 1)) ** 1.5, mid
-        # het midden slaat, de buitenkant staat stil in de buurkleur; elke vierde tel andersom
+        # the middle hits, the outside stays still in the neighbour colour; every fourth beat the other way round
         if name == "heart":
             core = mid < 0.5 if n > 2 else odd == 0
             mine = core if int(x) % 4 < 3 else ~core
             return np.where(mine, 1 - deep * (1 - hit(x)), 0.45 * (1 - 0.4 * deep)), np.where(core, 0.0, 1.0)
-        if name == "burst":                     # drop: elke tel barst het licht vanuit het midden open
+        if name == "burst":  # drop: every beat the light bursts open from the middle
             p = (x / 2 - 0.12 * mid) % 1
             core = mid < 0.75 if n > 2 else odd == int(x / 2) % 2
             on = np.where(core, (1 - p) ** 2.4, 0.0)
-            # de buitenkant geeft de tel ertussen
+            # the outside gives the beat in between
             hold = np.where(core, 0.16, (0.34 + 0.4 * hit(x) * (int(x) % 2) * deep) * min(1.0, x % 16))
             self.pale = np.clip(1.6 * on - 0.6, 0, 1)
             return np.maximum(on, hold), np.where(on > 0.3, 0.0, 2.0)
-        # een lichtpunt met een staart jaagt in twee tellen heen, en in twee terug
+        # a point of light with a tail chases over in two beats, and back in two
         if name == "chase":
             p = x / 2 % 2
             at = 2 * (p if p < 1 else 2 - p) - 1
@@ -145,12 +151,12 @@ class Festival:
 
     def choose(self, cue, kind):
         opts = [f for f in FIGURES[kind] if f not in self.last[-2:]]
-        # een warme groove houdt meestal gewoon het beeld vast; in harde muziek slaan de groepen op de tel
+        # a warm groove usually just holds the look; in hard music the groups hit on the beat
         if kind == "groove":
             hard = cue.heat * cue.drive
             opts = [f for f in opts if f != "wash"] if hard > 0.65 else ["wash", "wave"] if hard < 0.4 else opts
             opts = [f for f in opts if [f] != self.last[-1:]] or opts
-        if kind == "drop" and self.part != "drop":          # elke drop begint met een klap vanuit het midden
+        if kind == "drop" and self.part != "drop":  # every drop starts with a hit from the middle
             opts = ["burst"]
         name = self.rng.choice(opts or list(FIGURES[kind]))
         self.last = (self.last + [name])[-3:]
@@ -159,7 +165,8 @@ class Festival:
     kind = None
 
     def light(self, cue, pal, s, first=0):
-        """Het licht van dit moment, (n, 3) in 0..1. De opbouw zelf en de strobes van de drop doet de show; hier komt wat er onder en rond staat."""
+        """The light of this moment, (n, 3) in 0..1. The show does the build-up itself and the strobes of the drop;
+        here is what goes under and around it."""
         dt = 0.02 if self.t is None else float(np.clip(cue.t - self.t, 0, 0.1))
         self.t = cue.t
         gentle = cue.heat < 0.5
@@ -179,7 +186,7 @@ class Festival:
         self.pow += min(1.0, dt / 1.2) * (cue.power - self.pow)
         x = max(0.0, cue.beat - self.start + cue.phase)
         fast = s["flow"] if kind == "calm" else 1.0
-        # in rustige muziek bepaalt de tijd en niet het tempo hoe vlug de golf loopt
+        # in calm music time, not tempo, decides how fast the wave runs
         if kind == "calm" and gentle:
             fast *= float(np.clip(90 / max(cue.bpm, 40), 0.5, 1.2)) * (1 + 0.8 * cue.heat)
         deep = (0.0 if kind == "calm"
@@ -192,27 +199,26 @@ class Festival:
         v = np.clip(v, 0, 1) * float(np.clip(size, 0, 1)) * turn
         if block_new:
             self.was = (self.v, self.near, cue.t) if kind != "drop" and len(self.v) == self.n else None
-        # een nieuw beeld schuift over het vorige heen; enkel een drop slaat in
+        # a new look slides over the previous one; only a drop slams in
         if self.was is not None:
             k = min(1.0, (cue.t - self.was[2]) * cue.bpm / 60 / (6 if kind == "calm" else 2))
             k = k * k * (3 - 2 * k)
             v, near = self.was[0] * (1 - k) + v * k, self.was[1] * (1 - k) + near * k if kind == "calm" else near
             self.was = self.was if k < 1 else None
         self.v, self.near = v, near
-        # enkel in rustig licht vloeien buurkleuren in elkaar over; anders is een lamp van de ene kleur of van de
-        # andere
+        # only in calm light do neighbour colours flow into each other; otherwise a lamp is one colour or the other
         if kind == "calm":
             near = 0.55 * np.clip(near, 0, 1)[:, None]
             c = cols[:, 0] * (1 - near) + cols[:, 1] * near
         else:
             c = cols[np.arange(self.n), np.clip(np.round(near), 0, 2).astype(int)]
-        # het einde van de zin: vanuit het midden gaat alles een tel open, en dan is het even donker
+        # the end of the phrase: from the middle everything opens for one beat, and then it is briefly dark
         if kind == "drop" and self.n > 1 and x % 16 >= 14:
             y = x % 16 - 14 - 0.5 * self.mid
             v = np.where(y < 0, 0.5 * v, np.clip(1 - y, 0, 1) ** 0.6 * size)
             c, self.pale = np.where((y >= 0)[:, None], cols[:, 0], c), np.where(y >= 0, np.clip(1 - y, 0, 1), 0.0)
         elif kind == "drop" and self.n > 1 and block[1] > 0 and x < 1:
-            # en na dat donker komt het licht weer van binnen naar buiten op
+            # and after that dark the light comes up again from the inside out
             v = v * np.clip(x / 0.2 - 2.5 * self.mid, 0, 1)
-        w = (self.pale * 0.75 * s["white"] * (cue.heat >= 0.7))[:, None]        # wit hoort enkel bij dansmuziek
+        w = (self.pale * 0.75 * s["white"] * (cue.heat >= 0.7))[:, None]  # white only belongs to dance music
         return np.clip((c * (1 - w) + w) * v[:, None], 0, 1)

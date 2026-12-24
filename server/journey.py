@@ -78,7 +78,7 @@ class Journey:
                 edges.add(int(b))
         E = sorted(edges)
         E = [e for i, e in enumerate(E) if i == 0 or e == n or e - E[i - 1] >= 1]
-        # een dip of uitschieter van een of twee maten is geen eigen deel van het nummer
+        # a dip or spike of one or two bars is not a separate part of the song
         inside = lambda a, b, spans: any(s <= (T[a] + T[b]) / 2 < e for s, e in spans)
         kept = {near(d) for d in drops} | {near(b) for b, _ in builds}
         i = 1

@@ -5,8 +5,12 @@ import unittest
 import numpy as np
 
 sys.path[:0] = [os.path.join(os.path.dirname(__file__), "..", "server"), os.path.dirname(__file__)]
-import analysis as A
-from show import Cue, Show
+import analysis
+import features
+import hearing
+import structure
+from show import Show
+from tuning import Cue
 from synth import SR, ambient, room, techno
 
 SET = dict(palette="auto", custom=[], saturation=1.0, panic=False,
@@ -14,11 +18,11 @@ SET = dict(palette="auto", custom=[], saturation=1.0, panic=False,
 
 
 def feats(x):
-    return A.Extractor().feed(x)
+    return features.Extractor().feed(x)
 
 
 def run_live(x, probe=None):
-    lv, chunk = A.Live(), 441
+    lv, chunk = hearing.Live(), 441
     for i in range(0, len(x) - chunk, chunk):
         now = 100 + (i + chunk) / SR
         lv.push(x[i:i + chunk], now)
@@ -31,7 +35,7 @@ class Analyse(unittest.TestCase):
     def test_techno_offline(self):
         for bpm in (124, 130, 140):
             x, drop = techno(bpm)
-            r = A.analyse_track(feats(x))
+            r = analysis.analyse_track(feats(x))
             print(f"offline {bpm}: bpm={r['bpm']:.2f} club={r['club']:.2f} drops={r['drops']} echt={drop:.2f}")
             self.assertAlmostEqual(r["bpm"], bpm, delta=0.5)
             self.assertGreater(r["club"], 0.6)
@@ -39,19 +43,20 @@ class Analyse(unittest.TestCase):
             self.assertAlmostEqual(r["drops"][0], drop, delta=0.06)
 
     def test_ambient_offline(self):
-        r = A.analyse_track(feats(ambient()))
+        r = analysis.analyse_track(feats(ambient()))
         print("ambient club", r["club"])
         self.assertLess(r["club"], 0.2)
         self.assertEqual(r["drops"], [])
 
     def test_tempo_snel_op_de_pagina(self):
-        """Een nieuw nummer: het oude tempo verdwijnt meteen en het nieuwe staat er binnen 6 seconden, zonder eerst een fout getal. Spoelen laat het staan."""
-        F = [A.Extractor().feed(techno(b)[0]) for b in (128, 150)]
-        lv, uit = A.Live(), []
+        """A new song: the old tempo disappears at once and the new one is there within 6 seconds, without a wrong
+        number first. Seeking keeps it."""
+        F = [features.Extractor().feed(techno(b)[0]) for b in (128, 150)]
+        lv, uit = hearing.Live(), []
         lv.ex = type("R", (), {"feed": lambda self, x: x})()
         X = np.concatenate([F[0][500:1500], F[1][500:1250]])
         for i in range(0, len(X), 5):
-            lv.push(X[i:i + 5], 100 + (i + 5) / A.FPS)
+            lv.push(X[i:i + 5], 100 + (i + 5) / features.FPS)
             if i == 1000:
                 self.assertEqual(lv.bpm(), 128)
                 lv.fresh()
@@ -59,14 +64,15 @@ class Analyse(unittest.TestCase):
                 lv.fresh(new=True)
                 self.assertIsNone(lv.bpm())
             if i > 1000:
-                uit.append(((i - 1000) / A.FPS, lv.bpm()))
+                uit.append(((i - 1000) / features.FPS, lv.bpm()))
         self.assertLess(next(t for t, b in uit if b), 6)
         self.assertEqual({b for _, b in uit if b}, {150})
 
     def test_heel_snel(self):
-        """Hardcore van 200 bpm heet geen 100: er slaat ook tussen de tellen een even zware kick in. Een baslijn in achtsten op 100 bpm telt niet dubbel."""
+        """Hardcore at 200 bpm is not called 100: an equally heavy kick also hits between the beats. A bass line in
+        eighth notes at 100 bpm does not count double."""
         def maak(bpm, kick, bas, sec=60):
-            F, p = np.zeros((sec * A.FPS, A.NF), np.float32), 3000 / bpm
+            F, p = np.zeros((sec * features.FPS, features.NF), np.float32), 3000 / bpm
             rng = np.random.default_rng(3)
             F[:, 0], F[:, 1:9] = 0.12, 0.01 * rng.random((len(F), 8))
             for q, zwaar, stap in ((kick, 1.0, 1.0), (bas, 0.25, 0.5)):
@@ -77,31 +83,32 @@ class Analyse(unittest.TestCase):
             return F
         for F, snel, wil in ((maak(200, 1, 0), True, 200), (maak(100, 1, 1), False, 100),
                 (maak(150, 1, 0), False, 150)):
-            a = A.analyse_track(F)
+            a = analysis.analyse_track(F)
             self.assertEqual((a["fast"], round(a["bpm"] * (1 + a["fast"]))), (snel, wil))
-            lv = A.Live()
+            lv = hearing.Live()
             lv.ex = type("R", (), dict(feed=lambda self, x: x))()
             last, n = None, 0
-            for i in range(0, 30 * A.FPS, 5):
-                lv.push(F[i:i + 5], 1000 + (i + 5) / A.FPS)
-                b, ph, bpm = lv.count_at(1000 + (i + 5) / A.FPS)
-                if i > 20 * A.FPS:
+            for i in range(0, 30 * features.FPS, 5):
+                lv.push(F[i:i + 5], 1000 + (i + 5) / features.FPS)
+                b, ph, bpm = lv.count_at(1000 + (i + 5) / features.FPS)
+                if i > 20 * features.FPS:
                     n += b - last
                 last = b
             self.assertEqual((lv.fast, round(bpm)), (snel, wil))
-            # zoveel tellen gaan er in de laatste tien seconden voorbij
+            # this many beats pass in the last ten seconds
             self.assertAlmostEqual(n, 10 * wil / 60, delta=2)
 
     def test_praten_heeft_geen_tempo(self):
         deel = []
         for seed in range(4):
-            r, lv, uit = np.random.default_rng(seed), A.Live(), []
-            x, i = np.zeros(A.SR * 20, np.float32), 0
-            while i < len(x) - A.SR:                    # losse lettergrepen, telkens anders van lengte
-                n = int(A.SR * r.uniform(0.08, 0.3))
-                x[i:i + n] = (0.2 * np.hanning(n) * np.sin(2 * np.pi * r.uniform(110, 260) * np.arange(n) / A.SR)
+            r, lv, uit = np.random.default_rng(seed), hearing.Live(), []
+            x, i = np.zeros(features.SR * 20, np.float32), 0
+            while i < len(x) - features.SR:  # separate syllables, each a different length
+                n = int(features.SR * r.uniform(0.08, 0.3))
+                x[i:i + n] = (0.2 * np.hanning(n)
+                        * np.sin(2 * np.pi * r.uniform(110, 260) * np.arange(n) / features.SR)
                         + 0.02 * r.standard_normal(n))
-                i += n + int(A.SR * r.uniform(0.02, 0.5))
+                i += n + int(features.SR * r.uniform(0.02, 0.5))
             run_live(x, lambda lv, t: uit.append(lv.bpm() is not None))
             deel.append(np.mean(uit))
         self.assertLess(np.mean(deel), 0.25)
@@ -113,7 +120,7 @@ class Analyse(unittest.TestCase):
 
             def probe(lv, t):
                 if not seen and t > drop - 2 and lv.section in ("drop", "groove") and lv.drive >= 0.6:
-                    # nagemaakte muziek herkent het brein niet altijd als drop, maar het licht gaat wel vol aan
+                    # the brain does not always recognise synthetic music as a drop, but the light does go fully on
                     seen.append((t, lv.last_drop - 100))
                 if 12 < t < 28:
                     ph = lv.beat(t + 100)[1]
@@ -125,13 +132,13 @@ class Analyse(unittest.TestCase):
             self.assertAlmostEqual(3000 / lv.period, 130, delta=1)
             self.assertGreater(lv.club, 0.55)
             self.assertTrue(seen)
-            # nagemaakte muziek door een kamer lijkt op niets wat het brein kent, dus daar mag het later zijn; echte
-            # nummers meet testhulp/lat_kamer.py
+            # synthetic music through a room looks like nothing the brain knows, so it may be later there;
+            # testhulp/lat_kamer.py measures real songs
             self.assertLess(abs(seen[0][0] - drop), 1.6 if naam == "pc" else 4.5)
             self.assertLess(np.percentile(np.abs(errs), 95), 0.07)
 
     def test_geen_beat_in_praten(self):
-        """Praatachtig geluid (losse stoten ruis en tonen) mag geen beat opleveren; techno wel."""
+        """Speech-like sound (separate bursts of noise and tones) must not give a beat; techno must."""
         rng, x = np.random.default_rng(3), np.zeros(SR * 40, np.float32)
         i = 0
         while i < len(x) - SR:
@@ -146,7 +153,7 @@ class Analyse(unittest.TestCase):
         self.assertTrue(run_live(techno(130)[0][:SR * 30]).pulse)
 
     def test_speakervertraging(self):
-        """Pc-geluid tegenover dezelfde muziek via een speaker in de kamer: echo, ruis en weinig bas."""
+        """PC sound versus the same music through a speaker in the room: echo, noise and little bass."""
         x, rng = techno(130)[0][SR * 5:SR * 25], np.random.default_rng(1)
         for d in (0.0, 0.18, 0.43, 0.97):
             y = np.concatenate([np.zeros(int(d * SR)), x])[:len(x)]
@@ -154,18 +161,19 @@ class Analyse(unittest.TestCase):
                     * (y + 0.4 * np.concatenate([np.zeros(900), y])[:len(x)]
                     - 0.6 * np.convolve(y, np.ones(120) / 120, "same")))
             y = (y + 0.01 * rng.standard_normal(len(y))).astype(np.float32)
-            m, sure = A.speaker_delay(run_live(x), run_live(y), 100 + len(x) / SR, 18)
+            m, sure = hearing.speaker_delay(run_live(x), run_live(y), 100 + len(x) / SR, 18)
             print("speaker", d, "gemeten", round(m, 3), "zekerheid", round(sure, 2))
-            if sure > 1.12:  # bij twijfel stelt de app niets in
+            if sure > 1.12:  # when in doubt the app sets nothing
                 self.assertLess(abs(m - d), 0.04)
 
     def test_drive(self):
-        """Een rustig stuk middenin techno wordt meteen rustig, en de beat erna meteen weer hard (live en vooraf)."""
+        """A calm part in the middle of techno turns calm at once, and the beat after it is hard again at once (live
+        and in advance)."""
         x = techno(130)[0][:SR * 60].copy()
         t = np.arange(SR * 12) / SR
         x[SR * 14:SR * 26] = 0.12 * np.sin(2 * np.pi * 220 * t) * (1 + 0.2 * np.sin(2 * np.pi * 0.3 * t))
         x[SR * 26:SR * 40] = techno(130)[0][:SR * 14]
-        d, live = A.drive_curve(feats(x)), []
+        d, live = structure.drive_curve(feats(x)), []
         run_live(x, lambda lv, tt: live.append((tt, lv.drive)))
         live = np.array(live)
         at = lambda a, b: np.median(live[(live[:, 0] > a) & (live[:, 0] < b), 1])
@@ -189,8 +197,8 @@ class Analyse(unittest.TestCase):
         for start in (10.0, 31.0, 55.0):
             y = room(x)[int(start * SR):int((start + 10) * SR)]
             L = feats(y)[20:]
-            k, sc, second = A.align(L, S)
-            ko, so, _ = A.align(L, other)
+            k, sc, second = analysis.align(L, S)
+            ko, so, _ = analysis.align(L, other)
             print(
                     f"align {start}: fout={(k / 50 - start - 0.4) * 1000:.0f}ms score={sc:.2f} tweede={second:.2f} ander={so:.2f}")
             self.assertAlmostEqual(k / 50, start + 0.4, delta=0.05)
@@ -198,11 +206,11 @@ class Analyse(unittest.TestCase):
 
 
 class Tel(unittest.TestCase):
-    """De tel ligt op de klik van de kick, over het hele nummer even strak."""
+    """The beat lies on the click of the kick, equally tight over the whole song."""
 
     @staticmethod
     def kick(bpm, laat, sec=60, start=0.31, seed=2):
-        """Kenmerken van een nummer waarvan de bas `laat` seconden na de klik van de kick aanzwelt, zoals in hardstyle."""
+        """Features of a song whose bass swells `laat` seconds after the click of the kick, as in hardstyle."""
         r, n = np.random.default_rng(seed), sec * 50
         F = np.zeros((n, 21), np.float32)
         F[:, 0], F[:, 1:5], F[:, 5:9] = 0.5, 0.4, 0.02 * r.random((n, 4))
@@ -220,7 +228,7 @@ class Tel(unittest.TestCase):
     def test_tel_op_de_klik(self):
         for bpm, laat in ((128, 0.0), (150, 0.05), (174, 0.0), (155, 0.06)):
             F, tel = self.kick(bpm, laat)
-            a = A.analyse_track(F)
+            a = analysis.analyse_track(F)
             b = np.array(a["beats"])
             b = b[(b > 5) & (b < 55)]
             af = np.array([b[np.abs(b - t).argmin()] - t for t in tel if 6 < t < 54])
@@ -230,7 +238,8 @@ class Tel(unittest.TestCase):
 
 
     def test_stille_tik_is_geen_klap(self):
-        """Op gehoor: in een stil begin is er nog niets luiders geweest, maar een zachte tik mag niet als harde klap tellen."""
+        """By ear: in a silent start there has been nothing louder yet, but a soft tick must not count as a hard hit.
+        """
         class Door:
             def feed(self, r):
                 return r
@@ -239,7 +248,7 @@ class Tel(unittest.TestCase):
             F, _ = self.kick(150, 0.0, sec=30)
             F[:, 0] *= k
             F[:, 5:9] *= k
-            lv = A.Live()
+            lv = hearing.Live()
             lv.ex = Door()
             for i in range(0, len(F), 5):
                 lv.push(F[i:i + 5], 1000 + (i + 5) / 50)
@@ -251,29 +260,29 @@ class Tel(unittest.TestCase):
 
 
 class ZwareKlap(unittest.TestCase):
-    """Een losse zware kick midden in een rustig stuk moet je zien, zonder dat het rustige stuk gaat flikkeren."""
+    """A single heavy kick in the middle of a calm part must be visible, without the calm part starting to flicker."""
 
     def muziek(self):
         import analysis as A
         rng = np.random.default_rng(3)
-        F = np.zeros((3000, A.NF), np.float32)
+        F = np.zeros((3000, features.NF), np.float32)
         F[:, 0], F[:, 3:5], F[:, 9:] = 0.05, 0.3, 0.3
         F[:, 1:3] = 0.1
         F[:, 5:9] = 0.05 + 0.05 * rng.random((3000, 4))
-        for i in range(0, 1000, 20):                     # eerst een hard stuk
+        for i in range(0, 1000, 20):  # first a hard part
             F[i, 5:7] = 0.5
             F[i:i + 12, 1:3] = 0.8
-        for i in (1500, 1800, 2100, 2400):               # en dan om de zes seconden een zware klap
+        for i in (1500, 1800, 2100, 2400):  # and then a heavy hit every six seconds
             F[i, 5:7] = 0.6
             F[i:i + 15, 1:3] = 0.8
-        F[1650, 5:7], F[1650:1665, 1:3] = 0.3, 0.3       # een gewoon geluidje
+        F[1650, 5:7], F[1650:1665, 1:3] = 0.3, 0.3  # an ordinary little sound
         return F, np.r_[np.ones(200), np.zeros(400)]
 
     def test_gevonden(self):
         import analysis as A
         F, drive = self.muziek()
-        self.assertEqual([round(t) for t, _ in A.booms(F, drive, 0.4)], [30, 36, 42, 48])
-        live, got = A.Live(), []
+        self.assertEqual([round(t) for t, _ in structure.booms(F, drive, 0.4)], [30, 36, 42, 48])
+        live, got = hearing.Live(), []
         live.base = 0.0
         for i in range(len(F)):
             live._add(F[i:i + 1])
@@ -285,14 +294,15 @@ class ZwareKlap(unittest.TestCase):
     def test_ritme_is_geen_losse_klap(self):
         import analysis as A
         F, drive = self.muziek()
-        for i in range(1100, 3000, 70):                  # elke 1,4 s: dat is een ritme
+        for i in range(1100, 3000, 70):  # every 1.4 s: that is a rhythm
             F[i, 5:7] = 0.6
             F[i:i + 10, 1:3] = 0.8
-        t = [t for t, _ in A.booms(F, drive, 0.4)]
+        t = [t for t, _ in structure.booms(F, drive, 0.4)]
         self.assertTrue(all(b - a > 6.3 for a, b in zip(t, t[4:])))
 
     def test_lampen(self):
-        from show import Cue, Show
+        from show import Show
+        from tuning import Cue
         for stand, n, hoogstens in ((1.0, 6, 2), (1.0, 3, 1), (1.0, 10, 3), (0.1, 6, 0)):
             sh, felst, vorige = Show(1), [], None
             for i in range(400):
@@ -314,7 +324,7 @@ class ZwareKlap(unittest.TestCase):
 
 class EigenKleur(unittest.TestCase):
     def test_hoes_zonder_groen(self):
-        """Een klein donkergroen hoekje op een blauw-rode hoes mag geen felgroene lampen geven."""
+        """A small dark green corner on a blue-red cover must not give bright green lamps."""
         import colorsys, io
         from PIL import Image
         from spotify import art_palette
@@ -329,7 +339,7 @@ class EigenKleur(unittest.TestCase):
         self.assertEqual(len(art_palette(b.getvalue())), 2)
 
     def test_na_stilte_beweegt_elke_lamp(self):
-        """Na een stilte tussen twee nummers mag geen enkele lamp blijven hangen op de kleur van toen."""
+        """After a silence between two songs no lamp may stay stuck on the colour from before."""
         art = [(0, 0.56, 1), (1, 0, 0.04)]
         for n in (1, 3, 6, 10):
             for seed in range(4):
@@ -344,7 +354,7 @@ class EigenKleur(unittest.TestCase):
                 self.assertGreater(np.abs(np.diff(L, axis=0)).sum((0, 2)).min(), 1.0, (n, seed))
 
     def test_aanloop_niet_eenvormig(self):
-        """In de aanloop naar een drop heeft elke lamp een eigen kleur en slag."""
+        """In the run-up to a drop every lamp has its own colour and hit."""
         sh, same = Show(3), 0
         for i in range(600):
             t = i / 50
@@ -356,10 +366,10 @@ class EigenKleur(unittest.TestCase):
 
 
 class Overgang(unittest.TestCase):
-    """Hard en rustig wisselen op de echte slagen."""
+    """Hard and calm alternate on the real hits."""
 
     def nummer(self):
-        """8 s zacht, 16 s harde kick, 12 s rust met een losse kick na 1,6 s, 8 s hard. Alles op 150 bpm."""
+        """8 s soft, 16 s hard kick, 12 s calm with a single kick after 1.6 s, 8 s hard. All at 150 bpm."""
         F = np.zeros((44 * 50, 21), np.float32)
         t = np.arange(len(F)) / 50
         F[:, 0], F[:, 3], F[:, 4] = 0.25, 0.35, 0.3
@@ -377,9 +387,9 @@ class Overgang(unittest.TestCase):
         import analysis as A
         F = self.nummer()
         ruw = np.full(440, 0.0)
-        # zoals de grove meting het ziet: te ruim
+        # as the coarse measurement sees it: too wide
         ruw[:20], ruw[75:246], ruw[251:264], ruw[354:] = 0.9, 0.9, 0.9, 0.9
-        on = A.edges(F, ruw, 0.4) >= 0.5
+        on = structure.edges(F, ruw, 0.4) >= 0.5
         wissels = np.flatnonzero(on[1:] != on[:-1]) + 1
         self.assertEqual(len(wissels), 3, wissels)
         for w, echt in zip(wissels, (80, 240, 360)):
@@ -388,19 +398,19 @@ class Overgang(unittest.TestCase):
 
 class NieuwNummer(unittest.TestCase):
     def test_intro_is_geen_break_van_het_vorige(self):
-        """Na een hard nummer begint er een rustige intro: daar hoort niets te flitsen."""
+        """After a hard song a calm intro starts: nothing should flash there."""
         import analysis as A
         rng = np.random.default_rng(5)
-        F = np.zeros((2600, A.NF), np.float32)
+        F = np.zeros((2600, features.NF), np.float32)
         F[:, 0], F[:, 3:5] = 0.2, 0.3
         F[:, 5:9] = 0.1 * rng.random((2600, 4))
         for i in range(0, 1300, 20):
             F[i, 5:9], F[i:i + 12, 1:3] = 0.6, 0.8
         i = 1300
-        while i < 2590:                                  # zang: aanslagen zonder bas, op ongelijke afstand
+        while i < 2590:  # singing: attacks without bass, unevenly spaced
             F[i, 7:9] = rng.uniform(0.25, 0.5)
             i += int(rng.integers(8, 34))
-        live = A.Live()
+        live = hearing.Live()
         live.base = 0.0
         flits = 0
         for i in range(len(F)):
@@ -415,40 +425,41 @@ class NieuwNummer(unittest.TestCase):
 
 class Opbouwduur(unittest.TestCase):
     def test_intro_flitst_pas_als_het_oploopt(self):
-        """Druk zingen in een intro is geen opbouw: dan flitst het hoogstens de laatste acht tellen."""
+        """Busy singing in an intro is not a build-up: then it flashes at most during the last eight beats."""
         import analysis as A
         vlak, op = np.full(400, 7.5), np.r_[np.full(200, 5.0), np.linspace(5, 11, 200)]
-        self.assertAlmostEqual(A.intro_flash(np.full(400, 0.5), vlak, 40.0, 30.0, 0.4), 36.8)
-        # loopt op: hoogstens zestien tellen
-        self.assertAlmostEqual(A.intro_flash(np.full(400, 0.5), op, 40.0, 30.0, 0.4), 33.6)
-        self.assertAlmostEqual(A.intro_flash(np.linspace(0.2, 0.9, 400), vlak, 40.0, 30.0, 0.4), 33.6)
-        # een lange, trage aanzwelling die pas op het einde sterk wordt
+        self.assertAlmostEqual(structure.intro_flash(np.full(400, 0.5), vlak, 40.0, 30.0, 0.4), 36.8)
+        # ramps up: at most sixteen beats
+        self.assertAlmostEqual(structure.intro_flash(np.full(400, 0.5), op, 40.0, 30.0, 0.4), 33.6)
+        self.assertAlmostEqual(structure.intro_flash(np.linspace(0.2, 0.9, 400), vlak, 40.0, 30.0, 0.4), 33.6)
+        # a long, slow swell that only gets strong at the end
         traag = np.r_[np.zeros(100), np.linspace(0, 1, 300) ** 4]
-        self.assertGreater(A.intro_flash(traag, vlak, 40.0, 12.0, 0.4), 35.5)
-        self.assertAlmostEqual(A.intro_flash(np.full(400, 0.5), vlak, 40.0, 38.0, 0.4), 38.0)
+        self.assertGreater(structure.intro_flash(traag, vlak, 40.0, 12.0, 0.4), 35.5)
+        self.assertAlmostEqual(structure.intro_flash(np.full(400, 0.5), vlak, 40.0, 38.0, 0.4), 38.0)
 
     def test_niet_gehoord_is_geen_rust(self):
-        """Een geleerd nummer kan een gat hebben. Dat mag nooit op een stijging lijken."""
+        """A learned song can have a gap. That must never look like a rise."""
         import analysis as A
-        F = np.ones((3000, A.NF), np.float32)
+        F = np.ones((3000, features.NF), np.float32)
         F[:400] = 0
         F[1500:1700] = 0
         lijn = np.where(F.any(1)[::5], 0.5, 0.0)
-        x, = A.bridge(F, A.smooth(lijn, 20))
+        x, = structure.bridge(F, features.smooth(lijn, 20))
         np.testing.assert_allclose(x, 0.5, atol=0.03)
-        G = np.ones((3000, A.NF), np.float32)
-        G[1000:1020] = 0                                   # een korte echte stilte blijft een stilte
-        np.testing.assert_allclose(A.bridge(G, lijn)[0], lijn, atol=1e-6)
+        G = np.ones((3000, features.NF), np.float32)
+        G[1000:1020] = 0  # a short real silence stays a silence
+        np.testing.assert_allclose(structure.bridge(G, lijn)[0], lijn, atol=1e-6)
 
     def test_geleidelijk(self):
-        """Een klein verschil in hoe druk de muziek is, mag nooit het verschil maken tussen kort en heel lang flitsen."""
+        """A small difference in how busy the music is must never make the difference between flashing briefly and
+        very long."""
         import analysis as A
         rng = np.random.default_rng(1)
         n, per, d = 1200, 0.4, 100.0
         raw = 0.5 + 0.02 * rng.standard_normal(n)
         duur = []
         for druk in np.arange(4.5, 10.1, 0.1):
-            k, first = A.real_build(raw, np.full(n, druk), d, int(d * 10), 128, per)
+            k, first = structure.real_build(raw, np.full(n, druk), d, int(d * 10), 128, per)
             duur.append((d - first) / per)
         duur = np.array(duur)
         self.assertLessEqual(duur[0], 8.1)
@@ -457,7 +468,7 @@ class Opbouwduur(unittest.TestCase):
 
 
 class Kiezer(unittest.TestCase):
-    """De muziek beslist welke noten flitsen: harde slagen wel, een rustig stuk niet."""
+    """The music decides which notes flash: hard hits do, a calm part does not."""
 
     def tel(self, drive, kracht, level, **kw):
         sh, fl, last = Show(4), 0, -9
@@ -479,14 +490,15 @@ class Kiezer(unittest.TestCase):
         self.assertLess(zacht, 0.1)
 
     def test_valse_drop(self):
-        """Blijft het na een 'drop' zacht, dan stoppen de witte strobes meteen."""
+        """If it stays soft after a 'drop', the white strobes stop at once."""
         vals = self.tel(0.0, 0.4, 0.35, section="drop", since_drop=lambda t: t)
         echt = self.tel(1.0, 1.0, 0.9, section="drop", since_drop=lambda t: t)
         self.assertLess(vals, 0.2)
         self.assertGreater(echt, 2.5)
 
     def test_ambient_flitst_nooit(self):
-        """In stijl Ambient zwelt het licht hooguit, ook bij een harde drop, een opbouw, een snelle slag of een roffel."""
+        """In the Ambient style the light only swells at most, also on a hard drop, a build-up, a fast hit or a roll.
+        """
         for seed in range(4):
             sh, prev = Show(seed), None
             for i in range(3000):
@@ -502,7 +514,8 @@ class Kiezer(unittest.TestCase):
                 prev = o
 
     def test_drop_is_vol(self):
-        """De eerste seconden na de drop zijn niet donkerder dan de groove erna, met hoogstens twee witte lampen tegelijk."""
+        """The first seconds after the drop are not darker than the groove after it, with at most two white lamps at
+        once."""
         licht = []
         for seed in range(6):
             sh, drop, groove = Show(seed), [], []
@@ -520,7 +533,7 @@ class Kiezer(unittest.TestCase):
         self.assertGreater(d, 0.8 * g)
 
     def test_zonder_bewijs_geen_donker(self):
-        """Een opbouw waar de app niet zeker van is, maakt het licht niet donkerder."""
+        """A build-up the app is not sure about does not make the light darker."""
         sh, o = Show(2), []
         for i in range(1500):
             b, p = i / 50 * 2.5, i / 1500
@@ -533,7 +546,7 @@ class Kiezer(unittest.TestCase):
 
 class Licht(unittest.TestCase):
     def test_op_de_beat(self):
-        """In een harde groove valt bijna elke felle flits op de tel, met steeds andere lampen."""
+        """In a hard groove almost every bright flash falls on the beat, with different lamps each time."""
         sh, prev, hits, who = Show(4), None, [], []
         for i in range(60 * 50):
             b = i / 50 * 150 / 60
@@ -550,7 +563,7 @@ class Licht(unittest.TestCase):
         self.assertGreater(len(set(who)), 8)
 
     def test_elk_aantal_lampen(self):
-        """Werkt met 1 tot 20 lampen en maakt telkens een andere show."""
+        """Works with 1 to 20 lamps and makes a different show each time."""
         shows = []
         for n in (1, 2, 3, 5, 6, 10, 20, 6, 6):
             sh, o = Show(), []
@@ -578,7 +591,7 @@ class Licht(unittest.TestCase):
                       high=0.9 if (b % 0.5) < 0.1 else 0, **{k: (v(t) if callable(v) else v) for k, v in kw.items()})
 
     def flashes(self, L):
-        """Meest voorkomende aantal sprongen >0.3 in een venster van 1 s, per lamp."""
+        """Most common number of jumps >0.3 in a 1 s window, per lamp."""
         worst = 0
         for ch in L.T:
             ups, low, hi = [], ch[0], False
@@ -594,7 +607,8 @@ class Licht(unittest.TestCase):
         return worst
 
     def test_strobe_limit(self):
-        """Wat de muziek ook doet: een lamp flitst nooit vaker dan de vaste grens, ook niet bij een razendsnelle roffel."""
+        """Whatever the music does: a lamp never flashes more often than the fixed limit, not even on a
+        lightning-fast roll."""
         for energie, gap in ((0.0, 0), (1.0, 0), (1.0, 0.08)):
             for sec in ("groove", "build", "drop"):
                 sh, out = Show(), []
@@ -606,7 +620,7 @@ class Licht(unittest.TestCase):
                 self.assertLessEqual(w, 5)
 
     def test_strobe_versnelt_op_de_beat(self):
-        """In het witte venster na de drop (ongeveer vier seconden) versnellen de flitsen op de maat."""
+        """In the white window after the drop (about four seconds) the flashes speed up on the bar."""
         for bpm in (128, 150, 174):
             sh, bps, stuk, last = Show(), bpm / 60, [0, 0, 0], -9
             duur = max(8, round(4.5 * bps / 4) * 4) / bps
@@ -624,11 +638,12 @@ class Licht(unittest.TestCase):
             self.assertGreater(stuk[2], 1.4 * stuk[0])
 
     def test_strobe_lamp_per_lamp(self):
-        """Een witte flits gebruikt een lamp of twee, en naar de drop toe steeds vaker twee. Gekleurde flitsen hoogstens de helft van de lampen."""
+        """A white flash uses one or two lamps, and two more and more often towards the drop. Coloured flashes use at
+        most half of the lamps."""
         for naam, kw in (("drop", dict(section="drop")), ("opbouw", dict(section="build")),
                 ("knop", dict(section="groove"))):
             sh, tel, volg, vorig, mee = Show(3), [], [], np.ones(6), np.zeros(6, bool)
-            for i in range(1200 if naam == "drop" else 300):  # bij de drop: twee keer, met een rustig stuk ertussen
+            for i in range(1200 if naam == "drop" else 300):  # at the drop: twice, with a calm part in between
                 b, k = i / 50 * 2.5, dict(kw)
                 if naam == "drop" and 400 <= i < 900:
                     k = dict(section="break", drive=0.0)
@@ -637,9 +652,9 @@ class Licht(unittest.TestCase):
                         progress=min(1, 0.4 + i / 500), **k)
                 o = sh.render(c, 6, {**SET, "energy": 1.0}, hold="white" if naam == "knop" else None)
                 on, wit = o.max(1) > 0.31, o.min(1) > 0.6
-                if naam == "opbouw":        # onder de flitsen dooft de zachte gloed nog uit: tel enkel wat opflitst
+                if naam == "opbouw":  # under the flashes the soft glow is still fading: count only what lights up
                     on, vorig = o.max(1) - vorig > 0.25, o.max(1)
-                # de gloed van daarvoor dooft in 0,15 s
+                # the glow from before fades out in 0.15 s
                 if k["section"] != "break" and not (naam == "drop" and c.since_drop < 0.2):
                     tel.append(on.sum())
                     self.assertLessEqual(wit.sum(), 1 if naam == "knop" else 2)
@@ -648,17 +663,17 @@ class Licht(unittest.TestCase):
                 if on.sum() < 4:
                     mee |= on
             print(naam, "meeste lampen tegelijk", max(tel), "volgorde", volg[:14])
-            if naam == "drop":              # bij het wisselen overlappen twee groepen hoogstens een oogwenk
+            if naam == "drop":  # when switching, two groups overlap for a blink at most
                 print("  meer dan de helft van de lampen: %.1f%% van de tijd" % (100 * np.mean(np.array(tel) > 3)))
                 self.assertLess(np.mean(np.array(tel) > 3), 0.03)
-            else:                           # de opbouw gaat vooral lamp per lamp, naar het einde toe vaker met twee
+            else:  # the build-up goes mostly lamp by lamp, towards the end more often with two
                 self.assertLessEqual(max(tel), 2 if naam == "opbouw" else 1)
                 if naam == "opbouw":
                     self.assertGreater((np.array(tel[:150]) == 1).sum(), (np.array(tel[:150]) == 2).sum())
-            self.assertTrue(mee.all())      # elke lamp komt aan de beurt
+            self.assertTrue(mee.all())  # every lamp gets a turn
 
     def speel(self, cues, seed=3, **kw):
-        """Laat de show een reeks lopen en geeft (licht per beeld, tijdstippen van de flitsen, wit per beeld)."""
+        """Runs the show over a series and returns (light per frame, times of the flashes, white per frame)."""
         sh, lum, fl, wit, last = Show(seed), [], [], [], -9.0
         for c in cues:
             o = sh.render(c, 6, {**SET, "energy": 1.0, "white": 1.0, **kw})
@@ -670,7 +685,7 @@ class Licht(unittest.TestCase):
         return np.array(lum), np.array(fl), np.array(wit)
 
     def aanloop(self):
-        """Een rustig stuk, dan 12 s aanloop naar een drop op 20 s, met de laatste 8 tellen als echte opbouw."""
+        """A calm part, then a 12 s run-up to a drop at 20 s, with the last 8 beats as a real build-up."""
         bps, eind = 2.5, 20.0
         for i in range(int(eind * 50)):
             t = i / 50
@@ -681,7 +696,8 @@ class Licht(unittest.TestCase):
                           progress=max(0.0, 1 - (eind - t) * bps / 8), tension=0.2, since_kick=5.0)
 
     def test_aanloop_is_zichtbaar(self):
-        """Voor de opbouw flikkert er niets, het licht groeit duidelijk, en daarna versnellen de flitsen tot aan de drop."""
+        """Before the build-up nothing flickers, the light grows clearly, and then the flashes speed up until the
+        drop."""
         for seed in range(4):
             lum, fl, wit = self.speel(self.aanloop(), seed)
             self.assertFalse(((fl > 1) & (fl < 16.7)).any(), fl)
@@ -693,13 +709,13 @@ class Licht(unittest.TestCase):
             self.assertGreaterEqual(a, 3)
 
     def test_opbouw_begint_in_kleur(self):
-        """Het begin van een breakdown krijgt geen wit; pas in de tweede helft van de opbouw worden de flitsen wit."""
+        """The start of a breakdown gets no white; the flashes only turn white in the second half of the build-up."""
         lum, fl, wit = self.speel(self.aanloop())
         self.assertFalse(wit[int(16.8 * 50):int(17.8 * 50)].any())
         self.assertTrue(wit[int(18.4 * 50):int(19.7 * 50)].any())
 
     def test_wit_stopt_zonder_kick(self):
-        """Valt de kick kort na de drop weg, dan houdt het wit meteen op."""
+        """If the kick drops away shortly after the drop, the white stops at once."""
         def cues(weg):
             for i in range(250):
                 t, b = i / 50, i / 50 * 2.5
@@ -710,8 +726,8 @@ class Licht(unittest.TestCase):
         self.assertFalse(self.speel(cues(True))[2][150:200].any())
 
     def test_stem_of_bas(self):
-        """Boven een harde beat volgt het licht de bas en niet een losse stem. Alleen een stem die stottert neemt het over."""
-        from show import voice_or_bass
+        """Over a hard beat the light follows the bass and not a single voice. Only a stuttering voice takes over."""
+        from tuning import voice_or_bass
         bas, los, stot = np.zeros((16, 4)), np.zeros((16, 4)), np.zeros((16, 4))
         for p in (bas, los, stot):
             p[[0, 4, 8], 0], p[[0, 4, 8], 1] = 1, 0.8
@@ -733,8 +749,9 @@ class Licht(unittest.TestCase):
         self.assertGreater(op(stot, [10, 12, 14]), 12)
 
     def test_contrast(self):
-        """Rustig = veel zacht licht zonder flitsen. Hard = flitsen met donker ertussen. De opbouw versnelt van het ene naar het andere."""
-        # zoals het gehoor het doorgeeft: de verwachting groeit naar het einde van elk blok van 16 tellen
+        """Calm = lots of soft light without flashes. Hard = flashes with dark in between. The build-up speeds up
+        from one to the other."""
+        # as the by-ear analysis passes it on: the expectation grows towards the end of each block of 16 beats
         def blok(x):
             x = (x - 2700 / 50 * 2.5) % 16
             return (x % 8) / 8 * (1.0 if x >= 8 else 0.75)
@@ -758,11 +775,11 @@ class Licht(unittest.TestCase):
         self.assertLess(np.diff(o[1000:1900], axis=0).max(), 0.08)
         self.assertGreater(o[1100:1900].mean(), 0.35)
         self.assertLess(o[200:900].mean(), 0.35)
-        self.assertGreater(((o[200:900] > 0.3).sum(1) == 0).mean(), 0.15)       # tussen de flitsen is het even donker
+        self.assertGreater(((o[200:900] > 0.3).sum(1) == 0).mean(), 0.15)  # between the flashes it is equally dark
         self.assertGreater(fl[2300:2700].sum(), 1.3 * fl[1900:2300].sum())
 
     def test_wisselt_vlot(self):
-        """Hard en rustig, opbouw en drop mogen op elk moment wisselen, ook midden in een maat."""
+        """Hard and calm, build-up and drop may change at any moment, also in the middle of a bar."""
         r = np.random.default_rng(1)
         for seed in range(6):
             sh, sec, drive, sd = Show(seed), "groove", 1.0, 0.0
@@ -777,7 +794,7 @@ class Licht(unittest.TestCase):
                 self.assertTrue(np.isfinite(o).all() and o.min() >= 0 and o.max() <= 1)
 
     def test_stil_staat_stil(self):
-        """Zonder muziek bewegen de lampen niet, ook niet in stijl Club."""
+        """Without music the lamps do not move, not even in the Club style."""
         sh = Show()
         o = np.array([sh.render(Cue(t=i / 50, section="stil"), 6, {**SET, "genre": 0.0}) for i in range(1500)])
         self.assertEqual(np.ptp(o[500:], axis=0).max(), 0)
@@ -790,20 +807,21 @@ class Licht(unittest.TestCase):
         self.assertLess(np.abs(np.diff(o, axis=0)).max(), 0.06)
 
     def test_felheid(self):
-        """De felheidsregelaar begrenst elke witte strobe, en elke strobe met de knop. Naar de drop toe wordt een flits feller, tot 1,6 keer."""
+        """The brightness slider limits every white strobe, and every strobe from the button. Towards the drop a
+        flash gets brighter, up to 1.6 times."""
         for hold in (None, "white", "color"):
             sh = Show()
             o = np.array([sh.render(Cue(t=i / 50, club=0.95, section="drop", since_drop=i / 50 % 5, beat=int(i / 20),
                                         phase=i / 20 % 1, bpm=150), 6, {**SET, "energy": 1.0, "strobe_level": 0.4},
                                             hold=hold)
                           for i in range(200)])
-            # gekleurde flitsen mogen voluit
+            # coloured flashes may go full
             wit = o.max(2)[o.min(2) > 0.9 * o.max(2)].max() if hold is None else o.max()
             self.assertLessEqual(wit, 0.401 if hold else 0.641)
             self.assertGreater(wit, 0.3 if hold else 0.45)
 
     def test_patronen(self):
-        """Lampen flitsen niet allemaal samen en elke lamp is ook een tijd uit."""
+        """Lamps do not all flash together and every lamp is also off for a while."""
         for sec in ("groove", "drop"):
             sh = Show()
             o = np.array([sh.render(Cue(t=i / 50, club=0.95, section=sec, since_drop=i / 50, beat=int(i / 50 * 2.5),
@@ -832,7 +850,7 @@ class Licht(unittest.TestCase):
     def test_ambient_is_smooth(self):
         sh = Show()
         o = np.array([sh.render(Cue(t=i / 50, club=0.05, level=0.5), 5, SET) for i in range(3000)])
-        # zwellen in minstens een kwart seconde, nooit flitsen
+        # swell in at least a quarter of a second, never flash
         self.assertLess(np.abs(np.diff(o, axis=0)).max(), 0.08)
 
     def test_blackout_before_drop(self):

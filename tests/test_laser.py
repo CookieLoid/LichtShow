@@ -1,4 +1,4 @@
-"""Lasers (enkel bij High), de lampen die ermee meedoen, en de beelden uit de songtekst."""
+"""Lasers (only at High), the lamps that join in, and the images from the lyrics."""
 import json
 import os
 import re
@@ -9,12 +9,14 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "server"))
-import analysis as A
+import structure
 import app
+import config
 import laser
 import lyrics
 from laserist import CALM, FIGURES, FIT, SOFT
-from show import Cue, Show
+from show import Show
+from tuning import Cue
 
 PAL = np.array([(0.1, 1, 0.45), (0.15, 0.3, 1), (1, 0.1, 0.6)])
 
@@ -29,8 +31,8 @@ def beat(kind="four"):
 
 
 def run(sec="drop", secs=8.0, n=6, intensity=1.3, bpm=130, heat=0.95, start=0.0, drop=None, pattern="four", **over):
-    """Speelt een stuk af: (lampen (t, n), laserbeelden, show)."""
-    s, sh, L, B = dict(app.DEFAULTS, intensity=intensity), Show(1), [], []
+    """Plays a part: (lamps (t, n), laser frames, show)."""
+    s, sh, L, B = dict(config.DEFAULTS, intensity=intensity), Show(1), [], []
     s.update(over.pop("settings", {}))
     for i in range(int(secs * 50)):
         t = i / 50
@@ -137,7 +139,7 @@ class Beweging(unittest.TestCase):
                     json.dumps(b)
 
     def test_stilte_in_de_opbouw_is_alles_uit(self):
-        """Vaste wens: valt de muziek in een opbouw echt even stil, dan gaan alle lampen en lasers uit."""
+        """Standing wish: if the music really goes silent for a moment in a build-up, all lamps and lasers go out."""
         L, B, _ = run("build", 3, drop=3.5, dark=True)
         self.assertFalse(any(B))
         self.assertLess(L[40:].max(), 0.05)
@@ -145,12 +147,12 @@ class Beweging(unittest.TestCase):
 
 class ValseDrop(unittest.TestCase):
     def na(self, drive):
-        """Twee seconden na een drop die uit een opbouw kwam: wat is het nu?"""
+        """Two seconds after a drop that came out of a build-up: what is it now?"""
         import analysis
         lv = analysis.Live()
         lv.F = np.zeros((600, 21), np.float32)
         lv.section, lv.last_drop, lv.mild_t, lv.calm_t = "drop", 98.0, 98.8 if drive < 0.45 else None, 99.0
-        lv.period, lv.style = 23.0, 0.9         # 130 bpm, clubmuziek
+        lv.period, lv.style = 23.0, 0.9  # 130 bpm, club music
         lv.back = dict(section="build", low_since=80.0, tension=0.7)
         lv._drive = lambda k, t: setattr(lv, "drive", drive)
         lv._kicking = lambda k, t: drive > 0.5
@@ -159,7 +161,8 @@ class ValseDrop(unittest.TestCase):
         return lv
 
     def test_beat_valt_meteen_weer_weg(self):
-        """Een uitschieter midden in de opbouw is geen drop: de opbouw loopt door met de spanning die er al was."""
+        """A spike in the middle of the build-up is not a drop: the build-up carries on with the tension that was
+        already there."""
         lv = self.na(0.0)
         self.assertNotEqual(lv.section, "drop")
         self.assertEqual(lv.tension, 0.7)
@@ -169,19 +172,20 @@ class ValseDrop(unittest.TestCase):
 
 
 class Echt(unittest.TestCase):
-    """Vaste wens: het hoeft niet realistisch te zijn, maar elke straal moet in het echt kunnen."""
+    """Standing wish: it need not be realistic, but every beam must be possible in real life."""
     def speel(self, kind, bpm, secs=10, sec="groove"):
-        """Een figuur alleen: na elk beeld de laser zelf."""
+        """One figure alone: after each frame the laser itself."""
         L = laser.Lasers()
         L.choose = lambda c, x, f: (kind, 1.0, 0.9, 1)
         for i in range(int(secs * 50)):
             x = 64 + i / 50 * bpm / 60
             c = Cue(t=i / 50, beat=int(x), phase=x % 1, bpm=bpm, section=sec, since_kick=x % 1 * 60 / bpm, song="x",
                     heat=1.0, pattern=lambda b: beat("riff"))
-            yield x, L, L.step(c, np.eye(3), {}, 0)
+            yield x, L, L.step(c, np.eye(3), 0)
 
     def test_stralen_glijden_traag(self):
-        """Een laser verandert traag van richting, ook aan de rand van zijn waaier. Enkel wat op dat moment donker is, mag verspringen."""
+        """A laser changes direction slowly, also at the edge of its fan. Only what is dark at that moment may jump.
+        """
         for kind in FIGURES:
             for bpm in (100, 130, 175):
                 old, fast, edge = None, [], []
@@ -193,12 +197,13 @@ class Echt(unittest.TestCase):
                         fast.append(v[:2].max())
                         edge.append(v[2:].max())
                     old = now
-                self.assertLess(max(fast), 2.6, f"{kind} {bpm}")          # radialen per seconde
+                self.assertLess(max(fast), 2.6, f"{kind} {bpm}")  # radians per second
                 self.assertLess(max(edge), 3.6, f"{kind} {bpm}")
                 self.assertLess(np.median(fast), 0.6, f"{kind} {bpm}")
 
     def test_hoeken_die_een_scanner_kan(self):
-        """Geen waaier breder dan een brede scanner aankan, geen straal voorbij de horizon of naar achteren, en elke laser binnen zijn grenzen."""
+        """No fan wider than a wide scanner can manage, no beam past the horizon or backwards, and every laser within
+        its limits."""
         for kind in list(FIGURES) + ["burst"]:
             for sec in ("groove", "build"):
                 seen = np.zeros(laser.N, bool)
@@ -215,7 +220,7 @@ class Echt(unittest.TestCase):
                 self.assertTrue(seen.any(), kind)
 
     def test_figuren_verschillen(self):
-        """Geen twee figuren geven hetzelfde beeld."""
+        """No two figures give the same image."""
         beeld = {k: np.array(
                 [np.r_[L.a * L.g, L.w * L.g, L.d * L.g, L.g, L.lines / 10, L.round, L.sheet]
                 for _, L, _ in self.speel(k, 130, 8)][5::20])
@@ -225,7 +230,7 @@ class Echt(unittest.TestCase):
                 self.assertGreater(np.abs(beeld[a] - beeld[b]).mean(), 0.04, f"{a} {b}")
 
     def test_wissel_gebeurt_in_het_donker(self):
-        """Een volgende figuur begint nooit met stralen die zichtbaar verspringen: tussen twee figuren zit een donker beeld."""
+        """A next figure never starts with beams that visibly jump: between two figures there is a dark frame."""
         for sec in ("groove", "break"):
             L, old, wissels = laser.Lasers(), None, 0
             names = list(FIGURES)
@@ -234,7 +239,7 @@ class Echt(unittest.TestCase):
                 x = i / 50 * 130 / 60
                 z = L.step(Cue(t=i / 50, beat=int(x), phase=x % 1, bpm=130, section=sec, song="x", heat=1.0,
                         pattern=lambda b: beat("riff")),
-                        np.eye(3), {}, 0)
+                        np.eye(3), 0)
                 now = (L.kind, L.a.copy(), L.g * (z[0] / 100 if z else 0))
                 if old and now[0] != old[0]:
                     wissels += 1
@@ -264,7 +269,7 @@ class Echt(unittest.TestCase):
                 self.assertGreater(n, 0, sec)
 
     def test_elke_figuur_komt_aan_bod(self):
-        """Over veel nummers heen gebruikt de laserist alles wat hij kan, en elke figuur kan getekend worden."""
+        """Over many songs the laser operator uses everything he can, and every figure can be drawn."""
         self.assertEqual(set(FIGURES), {k for v in FIT.values() for k in v})
         self.assertTrue(set(SOFT) | set(CALM) <= set(FIGURES))
         for k in FIGURES:
@@ -280,7 +285,7 @@ class Echt(unittest.TestCase):
         self.assertEqual(got, set(FIGURES))
 
     def test_vloer_of_truss(self):
-        """De twee rijen kruisen elkaar niet voortdurend: samen branden ze enkel op het einde van een opbouw."""
+        """The two rows do not cross each other all the time: they only burn together at the end of a build-up."""
         _, B, _ = run("groove", 60, pattern="riff")
         both = [any(b[33:38]) and any(b[38:43]) for b in B if b and b[0] > 15 and b[2] != 18 and b[3] == 0]
         self.assertLess(np.mean(both), 0.05)
@@ -288,7 +293,8 @@ class Echt(unittest.TestCase):
 
 class Lampen(unittest.TestCase):
     def test_lampen_volgen_elke_figuur(self):
-        """Voor elke figuur en elk aantal lampen: nooit alles samen, elke lamp doet mee, en geen lamp flitst te vlug."""
+        """For every figure and every number of lamps: never all together, every lamp takes part, and no lamp flashes
+        too fast."""
         for kind in FIGURES:
             many = (1, 2, 3, 4, 6, 12, 50)
             rows = [[L.light(n).max(1) for n in many] for _, L, z in Echt().speel(kind, 130, 30) if z]
@@ -326,17 +332,18 @@ class Lampen(unittest.TestCase):
 
 class Opbouw(unittest.TestCase):
     def test_klim_met_adem(self):
-        """Twintig seconden klimmen, zes seconden inhouden, dan de drop: de klim is de opbouw, niet enkel het laatste stuk."""
+        """Twenty seconds of climbing, six seconds of holding back, then the drop: the climb is the build-up, not
+        only the last part."""
         per, d = 0.375, 60.0
         raw = np.r_[np.full(340, 0.3), np.linspace(0.3, 0.75, 200), np.full(60, 0.45)].astype(np.float32)
         rate = np.r_[np.full(340, 6.0), np.linspace(6, 12, 200), np.full(60, 6.0)]
-        got = A.surge(raw, rate, np.full(600, 0.5), d, 600, 60 - 64 * per, per)
+        got = structure.surge(raw, rate, np.full(600, 0.5), d, 600, 60 - 64 * per, per)
         self.assertIsNotNone(got)
         self.assertGreater(got[0] * per, 18)
         self.assertGreaterEqual(got[1], d - 32 * per - 0.01)
-        self.assertIsNone(A.surge(raw, rate, np.full(600, 0.2), d, 600, 60 - 64 * per, per),
+        self.assertIsNone(structure.surge(raw, rate, np.full(600, 0.2), d, 600, 60 - 64 * per, per),
                 "een stil stuk is geen opbouw")
-        self.assertIsNone(A.surge(raw, np.full(600, 8.0), np.full(600, 0.5), d, 600, 60 - 64 * per, per),
+        self.assertIsNone(structure.surge(raw, np.full(600, 8.0), np.full(600, 0.5), d, 600, 60 - 64 * per, per),
                 "enkel luider ook niet")
 
     def test_eerste_flitsen_zijn_zacht(self):

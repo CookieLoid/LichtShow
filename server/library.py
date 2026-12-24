@@ -1,4 +1,4 @@
-"""Bibliotheek van geanalyseerde nummers. Bewaart alleen kenmerken, nooit audio."""
+"""Library of analysed songs. Stores only features, never audio."""
 import bisect
 import hashlib
 import json
@@ -14,7 +14,10 @@ from concurrent.futures import CancelledError, ProcessPoolExecutor
 import numpy as np
 
 import ahead
-import analysis as A
+import analysis
+import features
+import rhythm
+import structure
 import band
 import genre
 import hits
@@ -26,15 +29,15 @@ import tones
 import vibe
 
 EXT = (".mp3", ".flac", ".wav", ".m4a", ".ogg", ".opus", ".aac", ".wma", ".aif", ".aiff")
-VERSION = 2   # opbouw van de kenmerken; andere versies zijn onbruikbaar
-HEARD = 2     # alleen nummers die zeker van Spotify zelf kwamen
-# Rekenwijze: verandert vanzelf mee met elke wijziging aan de analyse of het genre. Alles wat met een andere versie
-# berekend is,
-# wordt herberekend uit de bewaarde kenmerken; opbouwen, spanning en plannen worden sowieso bij elk gebruik berekend.
-# Which version of the analysis made the stored songs. Raise it whenever a change in analysis.py, genre.py or genre.npz
-# should reach songs that were analysed before: the server then analyses them all again.
+VERSION = 2  # layout of the features; other versions are unusable
+HEARD = 2  # only songs that certainly came from Spotify itself
+# Calculation method: changes along automatically with every change to the analysis or the genre. Everything
+# calculated with another version is recalculated from the stored features; build-ups, tension and plans are
+# calculated at every use anyway. Which version of the analysis made the stored songs. Raise it whenever a change in
+# analysis.py, genre.py or genre.npz should reach songs that were analysed before: the server then analyses them all
+# again.
 REV = "faf8e43a1a23"
-# De naam van de genremap helpt om de stijl te kiezen: (minimum, maximum) van de clubscore
+# The name of the genre folder helps choose the style: (minimum, maximum) of the club score
 GENRES = {("techno", "house", "hardstyle", "hardcore", "drum", "dnb", "dubstep", "industrial", "trance",
         "rave"): (0.85, 1.0),
           ("carnaval", "foute"): (0.65, 1.0),
@@ -47,8 +50,9 @@ def genre_range(genre):
 
 
 def folder_genre(rel, tag=""):
-    """Welk genre bij een bestand hoort: de eerste map op zijn pad die een bekend genre noemt, anders het label in het bestand zelf, en
-    anders gewoon de eerste map. Muziek die los in de hoofdmap staat, krijgt enkel een genre als het label dat zegt."""
+    """Which genre belongs to a file: the first folder on its path that names a known genre, otherwise the tag in the
+    file itself, and otherwise simply the first folder. Music loose in the main folder only gets a genre if the
+    tag says so."""
     parts = re.split(r"[\\/]", rel)[:-1]
     return (next((p for p in parts if genre.named(p)), None) or (tag if tag and genre.named(tag) else None)
             or (parts[0] if parts else ""))
@@ -71,19 +75,19 @@ def av_decode(path):
     import av
     out, n = [], 0
     with av.open(path) as c:
-        r = av.AudioResampler(format="s16", layout="mono", rate=A.SR)
+        r = av.AudioResampler(format="s16", layout="mono", rate=features.SR)
         for f in c.decode(audio=0):
             for q in r.resample(f):
                 out.append(q.to_ndarray().ravel())
                 n += len(out[-1])
-            if n > 1200 * A.SR:
+            if n > 1200 * features.SR:
                 break
         out += [q.to_ndarray().ravel() for q in r.resample(None)]
-    return np.concatenate(out)[:1200 * A.SR].astype(np.float32) / 32768
+    return np.concatenate(out)[:1200 * features.SR].astype(np.float32) / 32768
 
 
 def probe(path):
-    """(titel, artiest, duur, genrelabel) van een muziekbestand."""
+    """(title, artist, duration, genre tag) of a music file."""
     name = os.path.splitext(os.path.basename(path))[0]
     if not FFMPEG:
         t, dur = av_probe(path)
@@ -97,8 +101,8 @@ def probe(path):
 
 
 def character(F, a, name=""):
-    """Hoe het algoritme een nummer ziet, voor de lijst met nummers: hoe energiek de show wordt, hoe dansbaar en hoe druk het is, en hoeveel
-    er hard, rustig of opbouw is."""
+    """How the algorithm sees a song, for the song list: how energetic the show gets, how danceable and how busy it
+    is, and how much of it is loud, calm or build-up."""
     e = Entry(dict(id="", title="", artist="", source="bestand", analysis=a, genre=name), None)
     e._F = F
     e.ready()
@@ -113,33 +117,33 @@ def character(F, a, name=""):
 
 
 def analyse(F, name=""):
-    """(analyse, karakter)"""
-    a = A.analyse_track(F)
+    """(analysis, character)"""
+    a = analysis.analyse_track(F)
     c = character(F, a, name)
-    a["half"] = bool(a.get("half")) and c["energy"] < A.HEAVY       # drum & bass telt wel op het volle tempo
+    a["half"] = bool(a.get("half")) and c["energy"] < rhythm.HEAVY  # drum & bass does count at full tempo
     return a, c
 
 
 def tempo(a):
-    """Het tempo zoals je het zou meetikken."""
+    """The tempo as you would tap it."""
     return a["bpm"] * (2 if a.get("fast") else 0.5 if a.get("half") else 1)
 
 
 def analyse_file(path, rel=""):
-    """Draait in een apart proces, zodat de lampen niet haperen. None = te kort (samples, effecten)."""
+    """Runs in a separate process, so the lamps do not stutter. None = too short (samples, effects)."""
     title, artist, dur, tag = probe(path)
     if dur < 60:
         return None
     if FFMPEG:
         r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-t", "1200", "-ac",
                 "1",
-                            "-ar", str(A.SR), "-f", "s16le", "-"], capture_output=True, timeout=180)
+                            "-ar", str(features.SR), "-f", "s16le", "-"], capture_output=True, timeout=180)
         if r.returncode:
             raise RuntimeError(r.stderr.decode(errors="replace")[-200:])
         x = np.frombuffer(r.stdout, "<i2").astype(np.float32) / 32768
     else:
         x = av_decode(path)
-    F = A.Extractor().feed(x)
+    F = features.Extractor().feed(x)
     name = folder_genre(rel, tag)
     return title, artist, F.astype(np.float16), *analyse(F, name), name
 
@@ -158,19 +162,21 @@ SAMPLE = re.compile(r"cymatics|sample.?pack|instrument collection|(^|[\\/])(loop
 
 
 def is_sample(meta):
-    """Losse loop of geluidseffect uit een samplepakket: geen nummer om op gehoor te herkennen, want het lijkt toevallig op alles."""
+    """Loose loop or sound effect from a sample pack: not a song to recognise by ear, because it matches everything
+    by chance."""
     return meta["source"] == "bestand" and bool(SAMPLE.search(meta["id"]) or SAMPLE.search(meta["title"]))
 
 
 def climbs(drive, drops, per):
-    """Lange, rustige aanlopen: [(begin, drop)]. Loopt vanaf elke drop terug zolang de muziek (op een korte uitschieter na) rustig is."""
+    """Long, calm run-ups: [(start, drop)]. Walks back from each drop as long as the music is calm (apart from a
+    short spike)."""
     out, q = [], np.convolve(np.asarray(drive, float), np.ones(40) / 40, "same")
     for d in drops:
         i = j = min(int(d * 10) - 25, len(q) - 1)
         low = out[-1][1] * 10 if out else 0
         while i > max(low, j - 1200) and q[i] < 0.45:
             i -= 1
-        if j - i >= 160 * per:              # minstens zestien tellen, anders is het een gewone korte break
+        if j - i >= 160 * per:  # at least sixteen beats, otherwise it is an ordinary short break
             out.append((i / 10, float(d)))
     return out
 
@@ -181,14 +187,14 @@ class Entry:
         self.gate = threading.RLock()
         self.top = self.drive = self.pace = self.wave = self.flow = self.trip = None
         self.energy, self.genres, self.like, self.riff = None, [], "", None
-        # de noten van riff of melodie, en hoe duidelijk die zijn
+        # the notes of riff or melody, and how clear they are
         self.notes, self.tune = np.zeros((0, 4)), np.zeros(1)
         self.bloom, self.drums, self.drum_t, self.wall, self.mid = None, [], [], None, None
-        self.fast = None        # tellen de lampen dubbel zo snel als het raster? (hardcore van 200 bpm)
-        self.might = np.full(1, 0.7)    # hoe krachtig dit moment is binnen het nummer, 0..1 per 0,5 s
-        self.lean = np.zeros(1) # gaat het de komende halve minuut omhoog of omlaag? Per 0,5 s
-        self.vibe, self.good = None, []         # de klank per halve seconde (zie vibe.py), en hoe goed elke opbouw is
-        self.teases = []        # valse toppen: het licht bouwt mee op, maar bewaart alles voor de echte drop
+        self.fast = None  # do the lamps count twice as fast as the grid? (200 bpm hardcore)
+        self.might = np.full(1, 0.7)  # how powerful this moment is within the song, 0..1 per 0.5 s
+        self.lean = np.zeros(1)  # will it go up or down in the coming half minute? Per 0.5 s
+        self.vibe, self.good = None, []  # the sound per half second (see vibe.py), and how good each build-up is
+        self.teases = []  # fake peaks: the light builds up along, but saves everything for the real drop
         self.climbs, self.lift, self.force, self.nature, self.traits = [], None, None, (0.0, 0.4, 0.0), None
         lo, hi = genre_range(meta.get("genre", ""))
         self.club = min(max(self.a["club"], lo), hi)
@@ -198,20 +204,20 @@ class Entry:
         return np.load(self.path, mmap_mode="r") if self._F is None else self._F
 
     def keep(self, on):
-        """Houdt de kenmerken in het geheugen zolang het nummer speelt."""
+        """Keeps the features in memory as long as the song plays."""
         self._F = np.array(np.load(self.path), np.float32) if on and self._F is None else self._F if on else None
         if on:
             self.ready()
         return self
 
     def ready(self):
-        with self.gate:                 # de heranalyse en het licht kunnen hetzelfde nummer tegelijk klaarmaken
+        with self.gate:  # the reanalysis and the light can prepare the same song at the same time
             return self._ready()
 
     def _ready(self):
-        """Berekent hoe hard en hoe gespannen het nummer op elk moment is."""
+        """Calculates how loud and how tense the song is at every moment."""
         if self.drive is None:
-            self.drive = A.settle(self.F, self.a, A.drive_curve(self.F))
+            self.drive = structure.settle(self.F, self.a, structure.drive_curve(self.F))
         if self.force is None:
             self.traits = X, w = genre.parts(self.F, self.drive)
             self.force = genre.power(self.F, self.drive)
@@ -222,17 +228,17 @@ class Entry:
             self.played = band.whole(self.F)
             self.energy, self.genres = genre.remade(self.energy, self.genres, self.traits[0], self.played[0],
                     len(self.a["drops"]))
-        # enkel als het ook zo klinkt: pop en losse samples kunnen hetzelfde patroon hebben
+        # only if it sounds like it too: pop and loose samples can have the same pattern
         if self.fast is None:
             self.fast = bool(self.a.get("fast")) and float(np.mean(np.asarray(self.drive) > 0.5)) >= 0.2 \
-                and genre.song(self.F, self.drive, "", done=self.traits)[0] >= A.HEAVY
+                and genre.song(self.F, self.drive, "", done=self.traits)[0] >= rhythm.HEAVY
         if self.riff is None:
             self.riff = genre.riff(self.F)
             self.notes = tones.notes(self.F) if self.meta["source"] != "plan" else np.zeros((0, 4))
             self.tune = tones.clear(self.notes, len(self.F))
         if self.lift is None:
             self.lift = genre.course(self.force)
-            # een plan van Spotify heeft geen echte klank
+            # a plan from Spotify has no real sound
             H = vibe.rows(self.F) if self.meta["source"] != "plan" else np.zeros((0, 5))
             self.vibe = vibe.place(H) if len(H) >= 8 else None
             e = ahead.course(self.F, self.force, len(self.drive),
@@ -247,17 +253,17 @@ class Entry:
             self.wall = moments.wall(self.F)
             self.air = moments.airy(self.F)
             self.toll = toll.song(self.F) if self.meta["source"] != "plan" else np.zeros(1)
-            self.mid = A.rolling(self.F)
+            self.mid = structure.rolling(self.F)
             self.bare = moments.bare(self.F, self.a["bpm"]) if self.meta["source"] != "plan" else np.zeros((2, 1))
-            self.drum_t = [i / A.FPS for i, w in self.drums]
-        if self.pace is None:  # een plan van Spotify telt minder losse aanslagen dan echt geluid
-            self.pace = A.pace_curve(self.F, 2.5 if self.meta["source"] == "plan" else 3.5)
+            self.drum_t = [i / features.FPS for i, w in self.drums]
+        if self.pace is None:  # a plan from Spotify counts fewer separate onsets than real sound
+            self.pace = structure.pace_curve(self.F, 2.5 if self.meta["source"] == "plan" else 3.5)
         if self.flow is None:
-            self.flow = A.flow(self.F, self.a, self.drive)
+            self.flow = structure.flow(self.F, self.a, self.drive)
             self.hits = hits.rolls(self.F, 60 / self.a["bpm"], self.flow[1], self.a["drops"])
             self.hit_t = [h[0] for h in self.hits]
             self.boom_t = [h[0] for h in self.a["boom"]]
-            self.teases = (tease.plan(self.F, self.a, self.drive, A.tension_parts(self.F), self.flow[1])
+            self.teases = (tease.plan(self.F, self.a, self.drive, structure.tension_parts(self.F), self.flow[1])
                     if self.dance() else [])
             self.climbs = climbs(self.drive, self.a["drops"], 60 / self.a["bpm"])
             self.good = [self.rate(stop) for stop, _ in self.flow[2]]
@@ -266,16 +272,17 @@ class Entry:
         return self
 
     def rate(self, end):
-        """Hoe goed de opbouw is die op `end` (s) eindigt, 0..1. Wat er in de laatste adem voor de drop gebeurt, telt niet mee."""
+        """How good the build-up ending at `end` (s) is, 0..1. What happens in the last breath before the drop does
+        not count."""
         return 0.5 if self.vibe is None else vibe.rate(self.vibe, end, 60 / self.a["bpm"])
 
     def dance(self):
-        """Dansmuziek waarin het licht mag flitsen? Enkel daar heeft doven voor de drop zin."""
+        """Dance music in which the light may flash? Only there does dimming before the drop make sense."""
         return (self.club > 0.35
                 and genre.heat(self.energy, genre.lively(self.genres, self.nature[2]), self.genres) >= 0.55)
 
     def cue(self, pos):
-        """Toestand van het nummer op positie `pos` (s)."""
+        """State of the song at position `pos` (s)."""
         a, b = self.a, self.a["beats"]
         per = 60 / a["bpm"]
         i = bisect.bisect_right(b, pos) - 1
@@ -290,7 +297,7 @@ class Entry:
             beat, ph = i + int(x), x % 1
         bpm = a["bpm"]
         self.ready()
-        # heel snelle muziek: de lampen tellen elke kick, het raster van de analyse blijft op de helft
+        # very fast music: the lamps count every kick, the analysis grid stays at half
         if self.fast:
             beat, ph, bpm = 2 * beat + (ph >= 0.5), ph * 2 % 1, 2 * bpm
         k = bisect.bisect_right(a["kicks"], pos) - 1
@@ -312,7 +319,7 @@ class Entry:
         for (s, e), r, first, q in zip(builds, a["run"], a["flash"], self.good):
             if s <= pos < e:
                 good = q
-            if r <= pos < e:  # vol op het moment dat de flitsen beginnen
+            if r <= pos < e:  # full at the moment the flashes start
                 good, run = q, float(np.clip((pos - r) / max(first - r, 0.1), 0.01, 1))
         lv, hit = a["level"], None
         q = bisect.bisect_right(self.boom_t, pos) - 1
@@ -323,9 +330,9 @@ class Entry:
         step = a["steps"][min(i, len(a["steps"]) - 1)] if a.get("steps") and sec == "build" and i >= 0 else 0
         held = None
         if run and any(q["d"] and pos < q["s"] < pos + 40 * per for q in self.teases):
-            run = 0.0                           # de aanloop begint pas waar de klim begint
+            run = 0.0  # the run-up only starts where the climb starts
         for q in self.teases:
-            # hetzelfde als voor een echte drop: niemand mag zien dat hij niet komt
+            # the same as for a real drop: nobody may see that it is not coming
             if q["s"] <= pos < q["top"]:
                 x, good = (pos - q["s"]) / (q["top"] - q["s"]), q["good"]
                 sec, to, flash, prog = "build", q["top"] - pos, pos >= q["first"], float(max(0.15 + 0.85 * x,
@@ -342,28 +349,30 @@ class Entry:
                     held = (pos - q["top"]) * a["bpm"] / 60
                     tension = 0.3
         F = self.F
-        if self.trip is None:  # het verloop van het hele nummer, op de maten die de show telt
+        if self.trip is None:  # the course of the whole song, on the bars the show counts
             num = np.asarray(getattr(self, "num", np.arange(len(b))))
             on1 = np.flatnonzero(num % 4 == 0)
             self.trip = journey.Journey(F, np.asarray(b, float)[on1], num[on1] // 4, a["drops"], builds, rest)
         story = self.trip.at(pos, per)
         drive = float(self.drive[min(max(int(pos * 10), 0), len(self.drive) - 1)])
         mid = float(self.mid[min(max(int(pos * 10), 0), len(self.mid) - 1)]) if len(self.mid) else 0.0
-        if run and sec != "build":  # de aanloop naar de drop: het licht groeit, flitsen komen pas in de opbouw zelf
+        # the run-up to the drop: the light grows, flashes only come in the build-up itself
+        if run and sec != "build":
             sec, drive, flash, hit = "break", min(drive, 0.3), False, None
         elif sec == "break" and story.get("part") in ("drop", "groove"):
-            # een korte dip binnen een hard deel: gewoon doorgaan
+            # a short dip within a loud part: just carry on
             sec, drive, flash = "groove", max(drive, 0.6), True
-        hi = F[int(np.clip(pos * A.FPS, 0, len(F) - 1)), 8] / a["hi"]
+        hi = F[int(np.clip(pos * features.FPS, 0, len(F) - 1)), 8] / a["hi"]
         pace = float(self.pace[min(max(int(pos * 10), 0), len(self.pace) - 1)])
         climb = next((float(np.clip((pos - s) / (e - s), 0, 1)) for s, e in self.climbs if s <= pos < e), 0.0)
         lift = float(self.lift[min(max(int(pos * 10), 0), len(self.lift) - 1)]) if len(self.lift) else 0.0
         force = float(self.force[min(max(int(pos * 10), 0), len(self.force) - 1)]) if len(self.force) else 0.0
-        bloom = float(self.bloom[min(max(int(pos * A.FPS), 0), len(self.bloom) - 1)]) if len(self.bloom) else 0.0
+        bloom = (float(self.bloom[min(max(int(pos * features.FPS), 0), len(self.bloom) - 1)]) if len(self.bloom)
+                else 0.0)
         j = bisect.bisect_right(self.drum_t, pos) - 1
         drum = ((self.drum_t[j], pos - self.drum_t[j], self.drums[j][1]) if j >= 0 and pos - self.drum_t[j] < 1
                 else None)
-        wall = float(self.wall[min(max(int(pos * A.FPS), 0), len(self.wall) - 1)]) if len(self.wall) else 0.0
+        wall = float(self.wall[min(max(int(pos * features.FPS), 0), len(self.wall) - 1)]) if len(self.wall) else 0.0
         kaal, gat = (float(q) for q in self.bare[:, min(max(int(pos * 10), 0), self.bare.shape[1] - 1)])
         note, tune = tones.at(self.notes, self.tune, pos)
         return dict(step=step if held is None and sec == "build" else 0, note=note, tune=tune,
@@ -382,10 +391,11 @@ class Entry:
                     progress=prog, run=run, flash=flash, pace=pace, hit=hit, boom=boom,
                         riff=float(self.riff[min(max(int(pos * 10), 0), len(self.riff) - 1)]),
                         high=float(np.clip(hi, 0, 1)), pattern=self.pattern,
-                    change=A.tonal_change(F[max(0, int(pos * A.FPS) - 85):max(0, int(pos * A.FPS) + 10)]))
+                    change=structure.tonal_change(
+                        F[max(0, int(pos * features.FPS) - 85):max(0, int(pos * features.FPS) + 10)]))
 
     def pattern(self, bar):
-        """De echte noten (kick, laag, snare, hihat) van deze maat, per 16e noot."""
+        """The real notes (kick, low, snare, hi-hat) of this bar, per 16th note."""
         b, F = self.a["beats"], self.F
         if self.top is None:
             self.top = np.percentile(np.asarray(F[::3, 5:9], np.float32), 97, axis=0) + 0.05
@@ -393,7 +403,7 @@ class Entry:
         for q in range(16):
             i = bar * 4 + q // 4
             if 0 <= i < len(b) - 1:
-                c = int(round((b[i] + (b[i + 1] - b[i]) * (q % 4) / 4) * A.FPS))
+                c = int(round((b[i] + (b[i + 1] - b[i]) * (q % 4) / 4) * features.FPS))
                 if 1 <= c < len(F) - 3:
                     out[q] = np.asarray(F[c - 1:c + 3, 5:9], np.float32).max(0) / self.top
         if not out.any():
@@ -402,7 +412,8 @@ class Entry:
 
 
 def words(t, every=False):
-    """Woorden van een titel zonder toevoegingen als (Radio Edit), feat. of remaster. Met every tellen haakjes mee, want daar staat vaak wie de remix maakte."""
+    """Words of a title without additions like (Radio Edit), feat. or remaster. With every, brackets count too,
+    because they often say who made the remix."""
     t = unicodedata.normalize("NFKD", t.lower()).encode("ascii", "ignore").decode()
     if not every:
         t = re.sub(r"[(\[].*?[)\]]", " ", t)
@@ -411,7 +422,7 @@ def words(t, every=False):
 
 
 def wave(F, have=None, bins=360):
-    """Golfvorm van het nummer zelf: per stukje [volume, bas, midden, hoog] van 0 tot 100, of None als het nog niet gehoord is."""
+    """Waveform of the song itself: per piece [volume, bass, mid, high] from 0 to 100, or None if not heard yet."""
     n = len(F)
     X = np.stack([F[:, 0], np.maximum(F[:, 1], F[:, 2]), F[:, 3], F[:, 4]], 1).astype(np.float32)
     ok = np.ones(n, bool) if have is None else have
@@ -428,16 +439,16 @@ def wave(F, have=None, bins=360):
 
 
 class Closed(Exception):
-    """De server stopt: het nummer blijft gewoon in de rij staan."""
+    """The server is stopping: the song simply stays in the queue."""
 
 
 def same(F, own):
-    """Is dit dezelfde opname? Vergelijkt stukken van 10 s verspreid over het hele nummer, op (bijna) dezelfde plek."""
-    n = 10 * A.FPS
+    """Is this the same recording? Compares 10 s pieces spread over the whole song, at (almost) the same spot."""
+    n = 10 * features.FPS
     if min(len(F), len(own)) < 3 * n:
         return False
     at = np.linspace(0, len(F) - n, 14)[1:-1].astype(int)
-    return bool(np.median([A.align(F[i:i + n], own, i - 200, i + 200)[1] for i in at]) > 0.5)
+    return bool(np.median([analysis.align(F[i:i + n], own, i - 200, i + 200)[1] for i in at]) > 0.5)
 
 
 class Library:
@@ -458,7 +469,7 @@ class Library:
                     with open(os.path.join(folder, f), encoding="utf8") as fh:
                         m = json.load(fh)
                     if m.get("source") == "spotify" and m.get("heard") != HEARD:
-                        continue  # geleerd toen het pc-programma nog een ander programma kon horen: opnieuw leren
+                        continue  # learned when the PC program could still hear another program: learn again
                     if m.get("version") == VERSION:
                         self.items[m["id"]] = Entry(m, os.path.join(folder, f[:-5] + ".npy"))
                 except (OSError, ValueError, KeyError) as e:
@@ -468,7 +479,7 @@ class Library:
         return os.path.join(self.dir, hashlib.sha256(tid.encode()).hexdigest()[:24])
 
     def work(self, fn, *args):
-        """Voert zwaar rekenwerk uit in een apart proces met lage prioriteit."""
+        """Runs heavy calculations in a separate low-priority process."""
         if self.closed:
             raise Closed
         if self.pool is None:
@@ -488,17 +499,17 @@ class Library:
         return self.show(Entry(m, p + ".npy"))
 
     def show(self, e):
-        self.items = {**self.items, e.meta["id"]: e}  # nieuwe dict: veilig tegenover andere threads
+        self.items = {**self.items, e.meta["id"]: e}  # new dict: safe towards other threads
         self.gen += 1
         return e
 
     def renew(self, e):
-        """Herberekent een opgeslagen nummer met de huidige rekenwijze. De kenmerken en alle andere gegevens blijven."""
+        """Recalculates a stored song with the current method. The features and all other data stay."""
         if e.meta.get("rev") == REV:
             return e
         a, seen = self.work(analyse_saved, e.path, e.meta.get("genre", ""))
         m = {**e.meta, "rev": REV, "analysis": a, "seen": seen}
-        if e.meta["id"] not in self.items:  # intussen verwijderd
+        if e.meta["id"] not in self.items:  # removed in the meantime
             return e
         p = e.path[:-4]
         with open(p + ".tmp", "w", encoding="utf8") as f:
@@ -517,7 +528,7 @@ class Library:
                     pass
 
     def clear(self, source):
-        """Wist alle analyses van een soort: "bestand" (eigen muziek) of "spotify" (geleerd door te luisteren)."""
+        """Deletes all analyses of one kind: "bestand" (own music) or "spotify" (learned by listening)."""
         for tid in [k for k, e in self.items.items() if e.meta["source"] == source]:
             self.remove(tid)
         if source == "bestand":
@@ -527,7 +538,7 @@ class Library:
                 pass
 
     def own(self, title, artist, dur):
-        """Eigen bestand dat bij dit Spotify-nummer hoort: zelfde titel, artiest en (bijna) dezelfde lengte."""
+        """Own file that belongs to this Spotify song: same title, artist and (almost) the same length."""
         t, a = words(title), words(artist)
         exact, best = words(title, True), None
         for e in self.items.values():
@@ -537,20 +548,21 @@ class Library:
             w = words(e.meta["title"])
             name = os.path.splitext(e.meta["id"].split(":")[1].replace("\\", "/").split("/")[-1])[0]
             w2 = w | words(e.meta["artist"]) | words(name)
-            # Spotify schrijft "Titel - X Remix", een bestand heet vaak "Titel (X Remix)"
+            # Spotify writes "Titel - X Remix", a file is often called "Titel (X Remix)"
             full = words(e.meta["title"], True)
             if (w == t or t <= w2 or t <= w2 | full | words(name, True)) and a & w2:
-                # dezelfde remix gaat voor op een andere versie met dezelfde lengte
+                # the same remix goes before another version with the same length
                 r = (full != exact, d)
                 if best is None or r < best[0]:
                     best = (r, e)
         return best and best[1]
 
     def alias(self, name, artist, dur, real=None):
-        """Onder welk id is dit Spotify-nummer al geleerd? Windows kent het id van Spotify niet, dus telt ook titel, artiest en lengte."""
+        """Under which id was this Spotify song already learned? Windows does not know Spotify's id, so title, artist
+        and length count too."""
         t, a = words(name), words(artist)
         known = self.items.get("spotify:" + real) if real else None
-        # een id van een ander nummer telt niet
+        # an id of another song does not count
         if known and (words(known.meta["title"]) & t if t else known.meta["title"] == name):
             return real
         for k, e in self.items.items():
@@ -567,15 +579,15 @@ class Library:
                          for q in ("level", "groove", "busy", "vim", "hard", "calm", "builds", "like")})
                 for k, e in sorted(self.items.items(), key=lambda x: x[1].meta["title"].lower())]
 
-    # --- eigen bestanden -------------------------------------------------
+    # --- own files -------------------------------------------------------
     def scan(self):
-        """Analyseert nieuwe muziekbestanden. Draait in een eigen thread."""
+        """Analyses new music files. Runs in its own thread."""
         if self.busy:
             return
         skipf = os.path.join(self.dir, "overgeslagen2.txt")
         try:
             old = [e for e in self.items.values() if e.meta.get("rev") != REV]
-            old.sort(key=lambda e: e.meta["source"] != "spotify")  # wat je op Spotify speelde eerst
+            old.sort(key=lambda e: e.meta["source"] != "spotify")  # what you played on Spotify first
             for i, e in enumerate(old):
                 self.busy = f"improving {i + 1} of {len(old)}"
                 try:
@@ -594,7 +606,7 @@ class Library:
                 with open(skipf, encoding="utf8") as f:
                     skip = set(f.read().splitlines())
             todo = []
-            # hetzelfde bestand in een verplaatste map niet opnieuw analyseren
+            # do not analyse the same file again in a moved folder
             tail = lambda tid, name: (name, *tid.rsplit(":", 2)[1:])
             have = {tail(k, re.split(r"[\\/]", k.rsplit(":", 2)[0])[-1].removeprefix("file:"))
                     for k in [*self.items, *skip] if k.startswith("file:")}
@@ -606,7 +618,7 @@ class Library:
                         tid = f"file:{rel}:{st.st_size}:{int(st.st_mtime)}"
                         if tail(tid, f) not in have:
                             todo.append((genre_range(rel)[0] == 0, tid, p, rel))
-            todo.sort()  # dansmuziek eerst
+            todo.sort()  # dance music first
             for i, (_, tid, p, rel) in enumerate(todo):
                 self.busy = f"analysing {i + 1} of {len(todo)}"
                 try:
@@ -615,7 +627,7 @@ class Library:
                         self.add(tid, r[0], r[1], "bestand", r[2], r[3], seen=r[4], genre=r[5])
                         continue
                 except (Exception, CancelledError) as e:
-                    if self.closed:  # herstart: niets overslaan, straks verder
+                    if self.closed:  # restart: skip nothing, continue later
                         return
                     print("Analysis failed:", os.path.basename(p), type(e).__name__, e)
                     if "Broken" in type(e).__name__:
@@ -629,7 +641,8 @@ class Library:
 
 
 class Heard(Entry):
-    """Een nummer dat nog niet helemaal gehoord is. Wie terugspoelt, krijgt voor het stuk dat al gehoord is meteen de geplande show."""
+    """A song that is not fully heard yet. If you rewind, you get the planned show right away for the part already
+    heard."""
 
     def __init__(self, track, F, a, until):
         super().__init__(dict(id="heard:" + track["id"], title=track["name"], artist=track["artist"],
@@ -642,44 +655,44 @@ class Heard(Entry):
 
 
 class Learner:
-    """Verzamelt kenmerken van Spotify-nummers terwijl ze spelen.
+    """Collects features of Spotify songs while they play.
 
-    Stukken worden samengevoegd: pauzeren, spoelen of later verder luisteren is geen probleem. Wordt een
-    nummer daarna vollediger gehoord, dan wordt de analyse opnieuw gemaakt."""
+    Pieces are merged: pausing, seeking or listening on later is no problem. When a song is later heard more
+    completely, the analysis is made again."""
 
     def __init__(self):
         self.track, self.rows, self.offs, self.skip = None, [], [], False
-        self.parts = {}  # id -> (track, F, gehoord-masker, dekking bij de laatste analyse)
+        self.parts = {}  # id -> (track, F, heard mask, coverage at the last analysis)
 
     def cover(self):
-        """Deel van het huidige nummer dat al gehoord is (0..1). Wat twee keer te horen was, telt maar een keer."""
+        """Part of the current song that has been heard (0..1). What was heard twice counts only once."""
         if not self.track:
             return 0.0
-        n = max(int(self.track["dur"] * A.FPS), 1)
+        n = max(int(self.track["dur"] * features.FPS), 1)
         p = self.parts.get(self.track["id"])
         have = p[2].copy() if p else np.zeros(n, bool)
         off = float(np.median(self.offs)) if self.offs else None
         for t0, rows in list(self.rows) if off is not None else []:
-            i = int(round((t0 + off) * A.FPS))
+            i = int(round((t0 + off) * features.FPS))
             have[max(0, i):max(0, i + len(rows))] = True
         return float(have.mean())
 
     def cut(self):
-        """Sluit het lopende stuk af, bv. als er van audiobron gewisseld wordt."""
+        """Closes the current piece, e.g. when switching audio source."""
         done = self.commit()
         self.rows, self.offs, self.skip = [], [], False
         return done
 
     def jumped(self, now):
-        """Er is gespoeld. Wat er rond de sprong te horen was, hoort op een andere plek: niet meenemen."""
+        """Someone seeked. What was heard around the jump belongs in another place: leave it out."""
         self.rows = [r for r in self.rows if r[0] < now - 2]
         self.skip = True
 
     def spotify(self, track, pos, now, known=None):
-        """Nieuwe meting van Spotify. Geeft (track, F) als er genoeg gehoord is voor een (betere) analyse."""
+        """New measurement from Spotify. Returns (track, F) when enough has been heard for a (better) analysis."""
         done, off = None, pos - now
         if self.track and track and track["id"] == self.track["id"] and track.get("name") != self.track.get("name"):
-            # hetzelfde id bij een andere titel: wat er gehoord is, hoort misschien bij een ander nummer
+            # same id with another title: what was heard may belong to another song
             self.rows, self.offs, self.track = [], [], None
         other = self.track is None or track is None or track["id"] != self.track["id"]
         if other or (self.offs and abs(off - float(np.median(self.offs))) > 1.0):
@@ -690,9 +703,9 @@ class Learner:
             self.offs.append(off)
             if (done is None and self.rows and self.cover() >= 0.9
                     and (self.parts.get(track["id"]) or (0, 0, 0, 0.0))[3] < 0.9):
-                done = self.commit()        # genoeg gehoord: meteen leren, niet pas als het nummer gedaan is
+                done = self.commit()  # enough heard: learn right away, not only when the song is over
                 self.rows = []
-            if known is not None and track["id"] not in self.parts and len(known) == int(track["dur"] * A.FPS):
+            if known is not None and track["id"] not in self.parts and len(known) == int(track["dur"] * features.FPS):
                 F = np.array(known, np.float32)
                 self.parts[track["id"]] = (track, F, have := F.any(1), float(have.mean()))
         return done
@@ -702,28 +715,30 @@ class Learner:
             self.rows.append((t0, rows))
 
     def view(self):
-        """(F, gehoord) van het lopende nummer tot nu toe, zonder iets te veranderen."""
+        """(F, heard) of the current song so far, without changing anything."""
         if not self.track or not self.offs:
             return None
-        n = int(self.track["dur"] * A.FPS)
+        n = int(self.track["dur"] * features.FPS)
         p = self.parts.get(self.track["id"])
-        F, have = (p[1].copy(), p[2].copy()) if p else (np.zeros((n, A.NF), np.float32), np.zeros(n, bool))
+        F, have = (p[1].copy(), p[2].copy()) if p else (np.zeros((n, features.NF), np.float32), np.zeros(n, bool))
         off = float(np.median(self.offs))
         for t0, rows in list(self.rows):
-            i = int(round((t0 + off) * A.FPS))
+            i = int(round((t0 + off) * features.FPS))
             a, b = max(0, -i), min(len(rows), n - i)
             if b > a:
                 F[i + a:i + b], have[i + a:i + b] = rows[a:b], True
         return F, have
 
     def ahead(self, pos):
-        """(F, dekking, tot waar) als het stuk na `pos` al eens gehoord is. Een gaatje van hoogstens een seconde telt niet."""
+        """(F, coverage, up to where) if the part after `pos` has been heard before. A gap of at most one second does
+        not count."""
         v = self.view()
         if v is None or pos < 0:
             return None
         F, have = v
-        i, n = int(pos * A.FPS), 0
-        blok = (have[i:i + (len(have) - i) // A.FPS * A.FPS].reshape(-1, A.FPS).mean(1) if i < len(have)
+        i, n = int(pos * features.FPS), 0
+        blok = (have[i:i + (len(have) - i) // features.FPS * features.FPS].reshape(-1, features.FPS).mean(
+                1) if i < len(have)
                 else np.zeros(0))
         while n < len(blok) and blok[n:n + 2].max() >= 0.5:
             n += 1
@@ -732,13 +747,14 @@ class Learner:
     def commit(self):
         if not self.track or len(self.offs) < 3 or not self.rows:
             return None
-        tid, n = self.track["id"], int(self.track["dur"] * A.FPS)
-        if n < 30 * A.FPS or n > 1200 * A.FPS:
+        tid, n = self.track["id"], int(self.track["dur"] * features.FPS)
+        if n < 30 * features.FPS or n > 1200 * features.FPS:
             return None
-        _, F, have, last = self.parts.pop(tid, None) or (0, np.zeros((n, A.NF), np.float32), np.zeros(n, bool), 0.0)
+        _, F, have, last = (self.parts.pop(tid, None)
+                or (0, np.zeros((n, features.NF), np.float32), np.zeros(n, bool), 0.0))
         off = float(np.median(self.offs))
         for t0, rows in self.rows:
-            i = int(round((t0 + off) * A.FPS))
+            i = int(round((t0 + off) * features.FPS))
             a, b = max(0, -i), min(len(rows), n - i)
             if b > a:
                 F[i + a:i + b], have[i + a:i + b] = rows[a:b], True

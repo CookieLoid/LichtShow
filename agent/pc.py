@@ -22,7 +22,7 @@ import aiohttp
 from aiohttp import web
 import numpy as np
 import psutil
-import soundcard as sc  # moet voor comtypes: zet COM zelf klaar voor meerdere threads
+import soundcard as sc  # must come before comtypes: sets up COM itself for multiple threads
 
 sys.coinit_flags = 0  # comtypes in dezelfde stand
 import comtypes
@@ -33,14 +33,14 @@ from video import Video
 
 CFG = os.environ.get("LICHTSHOW_PC") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "pc-config.json")
 RATE = 44100
-MODS = 0x0001 | 0x0002 | 0x4000  # Alt + Ctrl, zonder herhaling
+MODS = 0x0001 | 0x0002 | 0x4000  # Alt + Ctrl, without repeat
 KEYS = {ord(str(n)): dict(cmd="preset_nr", nr=n - 1) for n in range(1, 10)}
 KEYS.update({ord("L"): dict(cmd="toggle"), ord("0"): dict(cmd="panic"),
              ord("W"): dict(cmd="hold", kind="white"), ord("C"): dict(cmd="hold", kind="color")})
 
 
 def post(host, cert, data):
-    """Kleine https-aanvraag die alleen met het vastgezette certificaat praat."""
+    """Small https request that only talks to the pinned certificate."""
     ctx = ssl.create_default_context()
     ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
     name, _, port = host.partition(":")
@@ -88,7 +88,7 @@ def setup():
 
 
 def hotkeys(put):
-    """Ctrl+Alt+1..9 presets, L aan/uit, 0 rustig licht, W en C ingedrukt houden voor strobe."""
+    """Ctrl+Alt+1..9 presets, L on/off, 0 calm light, hold W and C for strobe."""
     u = ctypes.windll.user32
     for i, vk in enumerate(KEYS):
         if not u.RegisterHotKey(None, i + 1, MODS, vk):
@@ -106,20 +106,20 @@ def hotkeys(put):
 
 
 def candidates(name):
-    """Geluidsbronnen op volgorde: je voorkeur, de standaarduitvoer, dan de andere uitgangen."""
+    """Sound sources in order: your preference, the default output, then the other outputs."""
     mics = sc.all_microphones(include_loopback=True)
     first = [m for m in mics if name and name.lower() in m.name.lower()]
     first.sort(key=lambda m: not m.isloopback)
     std = [m for m in mics if m.isloopback and m.id == sc.default_speaker().id]
     out = []
-    for m in first[:1] + std + [m for m in mics if m.isloopback]:  # microfoons alleen als je ze zelf kiest
+    for m in first[:1] + std + [m for m in mics if m.isloopback]:  # microphones only if you choose them yourself
         if all(m.id != o.id for o in out):
             out.append(m)
     return out
 
 
 def players():
-    """{uitgang (id): {programma: niveau}} van wat er nu speelt, zoals Windows het per uitgang bijhoudt."""
+    """{output (id): {program: level}} of what is playing now, as Windows tracks it per output."""
     out = {}
     en = comtypes.CoCreateInstance(CLSID_MMDeviceEnumerator, IMMDeviceEnumerator, comtypes.CLSCTX_INPROC_SERVER)
     col = en.EnumAudioEndpoints(0, 1)
@@ -129,7 +129,7 @@ def players():
                 IAudioSessionManager2).GetSessionEnumerator()
         for k in range(ses.GetCount()):
             c = ses.GetSession(k).QueryInterface(IAudioSessionControl2)
-            if c.GetState() != 1:  # 1 = speelt
+            if c.GetState() != 1:  # 1 = playing
                 continue
             try:
                 name = psutil.Process(c.GetProcessId()).name().lower().removesuffix(".exe")
@@ -145,15 +145,15 @@ def loopbacks():
 
 
 def outputs():
-    """Alles waar je zelf voor kan kiezen. Voicemeeters B-uitgangen horen erbij: die geven ook een kopie als het geluid via ASIO speelt.
-    Daar kan ook een microfoon op staan, dus ze worden nooit vanzelf gekozen."""
+    """Everything you can choose yourself. Voicemeeter's B outputs are included: they also give a copy when the sound
+    plays via ASIO. A microphone can be on those too, so they are never chosen automatically."""
     return [m
             for m in sc.all_microphones(include_loopback=True) if m.isloopback
             or m.name.startswith("Voicemeeter Out B")]
 
 
 def can_open(dev):
-    """False als een ander programma de uitgang exclusief bezet houdt."""
+    """False if another program holds the output in exclusive mode."""
     try:
         with dev.recorder(samplerate=RATE, blocksize=882):
             return True
@@ -165,19 +165,19 @@ def has_sound(dev):
     try:
         with dev.recorder(samplerate=RATE, blocksize=2205) as r:
             return max(float(np.abs(r.record(numframes=2205)).max()) for _ in range(6)) > 1e-3
-    except (RuntimeError, OSError):  # bv. bezet door een programma met exclusieve toegang
+    except (RuntimeError, OSError):  # e.g. in use by a program with exclusive access
         return False
 
 
 class Gain:
-    """Trekt een zacht signaal op (bv. een speaker die in Voicemeeter stil staat) zonder de opbouw van het nummer plat te drukken."""
+    """Boosts a soft signal (e.g. a speaker turned down in Voicemeeter) without flattening the song's build-up."""
 
     def __init__(self):
         self.peak, self.quiet = 0.003, 99
 
     def __call__(self, x):
         p = float(np.abs(x).max())
-        self.peak = max(p, self.peak * 0.9998, 0.003)  # zakt pas na een minuut tot de helft
+        self.peak = max(p, self.peak * 0.9998, 0.003)  # only drops to half after a minute
         self.quiet = 0 if p > 5e-4 else self.quiet + 1
         return x if self.quiet > 50 else x * min(max(0.3 / self.peak, 1), 100)
 
@@ -187,21 +187,21 @@ CHAT = ("discord", "ms-teams", "teams", "zoom", "slack", "whatsapp", "telegram",
 
 
 class Source:
-    """Welke bron nu gebruikt wordt. Een eigen thread zoekt een betere als het stil wordt."""
+    """Which source is used now. A separate thread looks for a better one when it goes silent."""
 
     def __init__(self, name):
         self.name, self.dev, self.loud_t = name, candidates(name)[0], time.monotonic()
         self.app, self.state, self.busy_dev = "", "ok", ""
-        self.pick, self.now = "", {}  # zelf gekozen uitgang (leeg = automatisch), en wat er nu waar speelt
-        self.spotify = None  # speelt Spotify volgens de server? None = onbekend
+        self.pick, self.now = "", {}  # output chosen by yourself (empty = automatic), and what is playing where now
+        self.spotify = None  # is Spotify playing according to the server? None = unknown
 
     def follow_spotify(self):
-        """Speelt Spotify, dan volgen we Spotify: rechtstreeks, of via de speaker als Spotify zijn uitgang voor zich alleen houdt."""
+        """If Spotify plays, we follow Spotify: directly, or via the speaker if Spotify keeps its output to itself."""
         now = self.now = players()
         rest = {n: v for p in now.values()
                 for n, v in p.items() if v > 1e-3 and n != "spotify" and not n.startswith(("voicemeeter", "python"))}
         want = next((k for k, p in now.items() if "spotify" in p), None)
-        if want is None or self.spotify is False:  # op pauze: volg wat er wel speelt, bv. YouTube
+        if want is None or self.spotify is False:  # paused: follow what is playing, e.g. YouTube
             self.app = max(rest, key=rest.get) if rest else ""
             return False
         devs = {m.id: m for m in loopbacks()}
@@ -213,9 +213,9 @@ class Source:
         if want in devs and can_open(devs[want]):
             self.dev, self.app = devs[want], "spotify"
         else:
-            # een mengpaneel als Voicemeeter stuurt Spotify door naar de echte speaker: daar mag iedereen meeluisteren
+            # a mixer like Voicemeeter passes Spotify on to the real speaker: anyone may listen there
             mix = [k for k, p in now.items() if k in devs and any(n.startswith("voicemeeter") for n in p)]
-            self.app = "mix" if rest else "spotify"  # speelt er nog iets, dan is het niet zeker Spotify
+            self.app = "mix" if rest else "spotify"  # if something else is playing too, it is not certainly Spotify
             if self.dev is None or self.dev.id not in mix or time.monotonic() - self.loud_t > 4:
                 self.dev = next((devs[k] for k in mix if has_sound(devs[k])), None)
                 self.loud_t = time.monotonic()
@@ -227,8 +227,9 @@ class Source:
         return True
 
     def follow_app(self):
-        """Een ander programma dat speelt, zoals Firefox: luister op de uitgang waar het zelf op speelt. Daar is het geluid zuiver; een
-        mengpaneel zoals Voicemeeter stuurt het vaak zachter door, samen met alles wat er nog speelt."""
+        """Another program that is playing, such as Firefox: listen on the output it plays on itself. The sound is
+        clean there; a mixer like Voicemeeter often passes it on more quietly, together with everything else that
+        is playing."""
         real = {}
         for k, p in self.now.items():
             for n, v in p.items():
@@ -236,7 +237,7 @@ class Source:
                     real[k] = max(real.get(k, (False, 0.0)), (n in BROWSERS, v))
         if not real:
             return False
-        # een voorkeur uit de instellingen gaat voor zolang daar geluid is
+        # a preference from the settings goes first as long as there is sound there
         named = self.dev is not None and self.name and self.name.lower() in self.dev.name.lower()
         if self.dev is not None and (self.dev.id in real or named) and time.monotonic() - self.loud_t < 4:
             return True
@@ -248,7 +249,7 @@ class Source:
         return False
 
     def follow_pick(self):
-        """Een zelf gekozen uitgang: alleen die, nooit stiekem een andere."""
+        """An output you chose yourself: only that one, never secretly another."""
         m = next((m for m in outputs() if m.name == self.pick), None)
         if m is None or not (self.dev is not None and self.dev.id == m.id or can_open(m)):
             self.dev, self.state, self.busy_dev = None, "bezet" if m else "weg", self.pick
@@ -282,12 +283,12 @@ class Source:
                     continue
                 if spot or self.follow_app():
                     continue
-                if self.dev is None:  # Spotify is gestopt: terug naar de gewone keuze
+                if self.dev is None:  # Spotify stopped: back to the normal choice
                     self.dev, self.state, self.busy_dev = candidates(self.name)[0], "ok", ""
                 for m in candidates(self.name):
                     if m.id == self.dev.id:
                         if time.monotonic() - self.loud_t < 4:
-                            break  # huidige bron speelt, en niets met voorrang doet dat
+                            break  # current source is playing, and nothing with priority is
                     elif has_sound(m):
                         self.dev = m
                         self.loud_t = time.monotonic()
@@ -313,7 +314,7 @@ def capture(src, put):
                     x = r.record(numframes=882).mean(axis=1)
                     if np.abs(x).max() > 1e-3:
                         src.loud_t = time.monotonic()
-                    x = gain((x[::2] + x[1::2]) / 2)  # 44100 naar 22050 Hz
+                    x = gain((x[::2] + x[1::2]) / 2)  # 44100 to 22050 Hz
                     put((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
         except (RuntimeError, OSError) as e:
             msg = ("Another program has exclusive use of this output. Turn off exclusive mode in Spotify."
@@ -331,11 +332,12 @@ SPICE_ORIGIN = "https://xpui.app.spotify.com"
 SPICE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spotify-analyse")
 
 
-KEEP = os.environ.get("LICHTSHOW_BEWAAR") == "1"  # ruwe analyses bewaren om bij te stellen
+KEEP = os.environ.get("LICHTSHOW_BEWAAR") == "1"  # keep raw analyses for tuning
 
 
 async def spicetify(put, plans):
-    """Ontvangt positie en analyse van de Spotify-extensie. Alleen Spotify op deze pc mag verbinden, geen gewone webpagina."""
+    """Receives position and analysis from the Spotify extension. Only Spotify on this PC may connect, no ordinary
+    web page."""
     async def handler(req):
         if req.headers.get("Origin") != SPICE_ORIGIN or req.host != f"127.0.0.1:{SPICE_PORT}":
             raise web.HTTPForbidden
@@ -396,13 +398,13 @@ async def main():
 
     def put(x):
         def add():
-            if not isinstance(x, bytes) or q.qsize() < 25:  # oud geluid is waardeloos, opdrachten niet
+            if not isinstance(x, bytes) or q.qsize() < 25:  # old sound is worthless, commands are not
                 q.put_nowait(x)
         loop.call_soon_threadsafe(add)
     threading.Thread(target=capture, args=(src, put), daemon=True).start()
     threading.Thread(target=src.watch, args=(put,), daemon=True).start()
     threading.Thread(target=hotkeys, args=(put,), daemon=True).start()
-    plans = {}  # laatste analyses, om na een herstart van de server opnieuw te sturen
+    plans = {}  # latest analyses, to send again after a server restart
     await spicetify(put, plans)
     vid = Video(src)
     looking = asyncio.create_task(vid.run(put))
@@ -417,7 +419,7 @@ async def main():
                         q.get_nowait()
                     for tid in plans:
                         q.put_nowait(("plan", tid))
-                    vid.sent = vid.dress = None  # een herstarte server kent het beeld nog niet
+                    vid.sent = vid.dress = None  # a restarted server does not know the picture yet
 
                     async def give(tid):
                         try:

@@ -1,4 +1,4 @@
-"""Philips Hue: koppelen en streamen via de Entertainment API (DTLS via openssl)."""
+"""Philips Hue: linking and streaming via the Entertainment API (DTLS via openssl)."""
 import asyncio
 import hashlib
 import os
@@ -14,7 +14,7 @@ class HueError(Exception):
 
 
 def packet(seq, area, colours):
-    """HueStream v2-pakket. `colours` = [(kanaal-id, (r, g, b))] met waarden 0..1."""
+    """HueStream v2 packet. `colours` = [(channel id, (r, g, b))] with values 0..1."""
     out = b"HueStream\x02\x00" + bytes([seq & 255]) + b"\x00\x00\x00\x00" + area.encode()
     for cid, c in colours[:20]:
         out += struct.pack(">BHHH", cid, *(int(max(0.0, min(1.0, float(v))) * 65535) for v in c))
@@ -22,17 +22,17 @@ def packet(seq, area, colours):
 
 
 class Hue:
-    """cfg: ip, user, clientkey, app_id, cert (sha256), area. Alles wordt door de server bewaard."""
+    """cfg: ip, user, clientkey, app_id, cert (sha256), area. The server stores everything."""
 
     def __init__(self, cfg, save, port=2100, https=443):
         self.cfg, self.save, self.port, self.https = cfg, save, port, https
         self.channels, self.areas, self.lamps, self.names = [], [], [], {}
-        self.lock, self.checked = asyncio.Lock(), 0.0       # starten, stoppen en wisselen nooit door elkaar
+        self.lock, self.checked = asyncio.Lock(), 0.0  # starting, stopping and switching never get mixed up
         self.proc, self.seq, self.retry_at = None, 0, 0.0
         self.status = "not paired" if not cfg.get("user") else "klaar"
 
     async def _req(self, method, path, body=None):
-        fp = aiohttp.Fingerprint(bytes.fromhex(self.cfg["cert"]))  # vastgezet bij het koppelen
+        fp = aiohttp.Fingerprint(bytes.fromhex(self.cfg["cert"]))  # pinned when linking
         hdr = {"hue-application-key": self.cfg["user"]} if self.cfg.get("user") else {}
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6)) as s:
             async with s.request(method, f"https://{self.cfg['ip']}:{self.https}{path}", json=body, headers=hdr,
@@ -65,7 +65,7 @@ class Hue:
 
     async def load(self):
         data, _ = await self._req("GET", "/clip/v2/resource/entertainment_configuration")
-        try:            # hoe de lampen heten; lukt dat niet, dan krijgen ze een nummer
+        try:  # what the lamps are called; if that fails, they get a number
             dev, _ = await self._req("GET", "/clip/v2/resource/device")
             self.names = {s["rid"]: d["metadata"]["name"] for d in dev["data"] for s in d.get("services", [])}
         except (aiohttp.ClientError, HueError, OSError, asyncio.TimeoutError, KeyError, TypeError, ValueError):
@@ -83,7 +83,7 @@ class Hue:
         self.lamps = []
         for i, c in enumerate(a["channels"] if a else []):
             m = c.get("members") or []
-            # een ledstrip met meer kanalen blijft een lamp
+            # an LED strip with more channels stays one lamp
             rid = m[0].get("service", {}).get("rid") if m else None
             self.lamps.append({"id": rid or f"{a['id']}:{c['channel_id']}",
                     "name": self.names.get(rid) or f"Light {i + 1}"})
@@ -97,7 +97,7 @@ class Hue:
         return self.proc is not None and self.proc.returncode is None
 
     async def switch(self, area):
-        """Naar een andere zone: de pagina toont die meteen, en de oude wordt netjes gestopt."""
+        """To another zone: the page shows it right away, and the old one is stopped cleanly."""
         async with self.lock:
             if area not in [a["id"] for a in self.areas]:
                 await self.load()
@@ -117,7 +117,8 @@ class Hue:
             self.retry_at = 0
 
     async def check(self):
-        """Nam een andere app de lampen over? Dan luistert de bridge niet meer naar ons: opnieuw verbinden in plaats van te doen alsof."""
+        """Did another app take over the lamps? Then the bridge no longer listens to us: reconnect instead of
+        pretending."""
         if not self.streaming or time.monotonic() < self.checked:
             return
         self.checked = time.monotonic() + 4
@@ -126,7 +127,7 @@ class Hue:
             lost = data["data"][0].get("status", "active") != "active"
         except (aiohttp.ClientError, HueError, OSError, asyncio.TimeoutError, KeyError, IndexError, TypeError,
             ValueError):
-            return                              # even geen antwoord zegt niets over de lampen
+            return  # no answer for a moment says nothing about the lamps
         if lost:
             async with self.lock:
                 await self._kill()
@@ -137,7 +138,7 @@ class Hue:
             await self._start()
 
     async def _start(self):
-        """Start de stream; bij een fout volgt na 4 s een nieuwe poging."""
+        """Starts the stream; on an error a new attempt follows after 4 s."""
         if self.streaming or time.monotonic() < self.retry_at or not self.cfg.get("user"):
             return
         self.retry_at = time.monotonic() + 4
@@ -168,7 +169,7 @@ class Hue:
             "-psk_identity", self.cfg["app_id"], "-psk", self.cfg["clientkey"],
             "-cipher", "PSK-AES128-GCM-SHA256",
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-        try:  # pas verder als de versleuteling echt bevestigd is
+        try:  # only continue once the encryption is really confirmed
             async with asyncio.timeout(4):
                 async for line in self.proc.stdout:
                     if b"Cipher is PSK" in line:
@@ -180,14 +181,14 @@ class Hue:
 
     @staticmethod
     async def _drain(out):
-        while await out.read(4096):  # anders loopt de uitvoer van openssl vol
+        while await out.read(4096):  # otherwise the openssl output fills up
             pass
 
     def send(self, colours):
         if not self.streaming:
             return
         w = self.proc.stdin
-        if w.transport.get_write_buffer_size():  # nooit pakketten laten samenklonteren
+        if w.transport.get_write_buffer_size():  # never let packets bunch up
             return
         self.seq += 1
         try:

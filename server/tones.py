@@ -1,19 +1,20 @@
-"""Welke noten speelt de riff of melodie? Zolang de beat leidt, volgen de lampen die. Valt ze weg of is ze er nog niet, dan is er vaak een
-loopje, een baslijn of een melodie die de aandacht krijgt. Deze laag zoekt die noten op, met hun toonhoogte: dezelfde noot krijgt straks dezelfde
-lamp, zodat je een riff die terugkomt ook ziet terugkomen. Doorlopende klanken zonder duidelijke aanzet geven niets."""
+"""Which notes does the riff or melody play? While the beat leads, the lamps follow that. When it falls away or is
+not there yet, there is often a run, a bass line or a melody that gets the attention. This layer finds those
+notes, with their pitch: the same note will get the same lamp, so a riff that comes back is also seen coming back.
+Continuous sounds without a clear start give nothing."""
 import numpy as np
 
-FPS, GAP = 50, 0.17                      # noten dichter bij elkaar dan 0,17 s horen samen
+FPS, GAP = 50, 0.17  # notes closer together than 0.17 s belong together
 
 
 def onset(F, top):
-    """Per rij hoe sterk er een nieuwe noot begint: iets wordt plots luider, of de klank springt naar een andere toon."""
+    """Per row how strongly a new note starts: something suddenly gets louder, or the sound jumps to another note."""
     F = np.asarray(F, np.float32)
     lv = np.minimum(F[:, 1:4] / top, 1.3)
     up = np.zeros(len(F))
     if len(F) < 12:
         return up
-    rise = np.maximum(lv[6:] - np.minimum(lv[:-6], lv[3:-3]), 0)                # over 0,12 s
+    rise = np.maximum(lv[6:] - np.minimum(lv[:-6], lv[3:-3]), 0)  # over 0.12 s
     c = F[:, 9:21] / (np.linalg.norm(F[:, 9:21], axis=1, keepdims=True) + 0.15)
     turn = np.clip(1 - (c[6:] * c[:-6]).sum(1), 0, 1) * lv[6:].max(1)
     up[6:] = 0.8 * rise.max(1) + 0.4 * rise.mean(1) + 0.5 * turn
@@ -22,7 +23,7 @@ def onset(F, top):
 
 
 def key(F, i):
-    """Toon van de noot die op rij i begint: (toonklasse 0..11, hoogte 0..1)."""
+    """Note of the note that starts on row i: (pitch class 0..11, height 0..1)."""
     f = F[i + 1:i + 9]
     if len(f) < 3:
         return 0, 0.5
@@ -31,7 +32,7 @@ def key(F, i):
 
 
 def notes(F, top=None):
-    """Alle noten: rijen (rij in F, gewicht 0..1, toonklasse, hoogte)."""
+    """All notes: rows (row in F, weight 0..1, pitch class, height)."""
     F = np.asarray(F, np.float32)
     if len(F) < 2 * FPS:
         return np.zeros((0, 4))
@@ -54,7 +55,8 @@ def notes(F, top=None):
 
 
 def clear(N, n, hop=5):
-    """Hoe duidelijk er noten te volgen zijn, 0..1, tien keer per seconde: genoeg stevige aanzetten, maar geen roffel of muur van klank."""
+    """How clearly there are notes to follow, 0..1, ten times a second: enough firm attacks, but no drum roll or wall
+    of sound."""
     m = n // hop + 1
     if not len(N):
         return np.zeros(m)
@@ -62,12 +64,12 @@ def clear(N, n, hop=5):
     np.add.at(c, np.minimum(t.astype(int), m - 1), N[:, 1])
     k = np.hanning(43)[1:-1]
     k /= k.sum()
-    sum1 = np.convolve(np.pad(c, 20), k, "valid")[:m] * 10                      # gewogen noten per seconde
+    sum1 = np.convolve(np.pad(c, 20), k, "valid")[:m] * 10  # weighted notes per second
     return np.clip((sum1 - 0.4) / 0.7, 0, 1)
 
 
 def at(N, C, pos, hop=5):
-    """((welke, leeftijd, gewicht, toon, hoogte) of None, duidelijkheid) op seconde `pos`, uit de noten van een heel nummer."""
+    """((which, age, weight, note, height) or None, clarity) at second `pos`, from the notes of a whole song."""
     i = int(np.searchsorted(N[:, 0], pos * FPS, "right")) - 1 if len(N) else -1
     c = float(C[min(max(int(pos * FPS / hop), 0), len(C) - 1)]) if len(C) else 0.0
     if i < 0 or pos - N[i, 0] / FPS > 1.5:
@@ -76,13 +78,13 @@ def at(N, C, pos, hop=5):
 
 
 class Ear:
-    """Hetzelfde terwijl de muziek speelt: elke noot is drie rijen na haar begin bekend."""
+    """The same while the music plays: every note is known three rows after its start."""
 
     def __init__(self):
         self.n, self.top, self.last, self.got = 0, None, None, []
 
     def frame(self, F, count):
-        """Roep dit op voor elke nieuwe rij; `count` is het nummer van de laatste rij van F."""
+        """Call this for every new row; `count` is the number of the last row of F."""
         if len(F) < 2 * FPS:
             return
         self.n += 1
@@ -92,7 +94,7 @@ class Ear:
         x = s[-4:] - np.median(s[6:])
         if not (x[1] > x[0] and x[1] >= x[2] and x[1] > 0.16):
             return
-        # de top viel twee rijen geleden, de noot begon twee rijen eerder
+        # the peak fell two rows ago, the note started two rows earlier
         at, v = count - 4, float(min(1.0, x[1] / 0.6))
         if self.last and at - self.last[0] < GAP * FPS:
             return
@@ -100,7 +102,7 @@ class Ear:
         self.got = [q for q in self.got if at - q[0] < 4 * FPS] + [(at, v)]
 
     def at(self, count):
-        """Zoals at() hierboven, voor de noot van nu."""
+        """Like at() above, for the note of now."""
         c = float(np.clip((sum(v for i, v in self.got if count - i < 4 * FPS) / 4 - 0.4) / 0.7, 0, 1))
         if not self.last or count - self.last[0] > 1.5 * FPS:
             return None, c

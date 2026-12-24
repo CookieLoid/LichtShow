@@ -1,6 +1,6 @@
-"""Zoekt het genre van een nummer op in open databanken. Staat uit tot de gebruiker het aanzet.
-iTunes antwoordt snel maar grof (Rock, Techno); MusicBrainz is preciezer (nu metal, peak time techno), per album en per artiest.
-Alleen titel, album en artiest gaan naar buiten, elk een keer; het antwoord wordt bewaard."""
+"""Looks up the genre of a song in open databases. Off until the user turns it on. iTunes answers fast but coarsely
+(Rock, Techno); MusicBrainz is more precise (nu metal, peak time techno), per album and per artist. Only title,
+album and artist are sent out, each once; the answer is stored."""
 import asyncio
 import json
 import os
@@ -34,9 +34,10 @@ class Names:
             pass
 
     def of(self, artist, album="", title="", heard=None):
-        """Genres met hun aantal stemmen, het best passende eerst, of [] als er niets bekend is. Het album telt mee naarmate er stemmen
-        voor zijn, het snelle antwoord van de winkel alleen zolang de rest weinig zegt. `heard` is de energie die de app zelf hoort: een
-        artiest maakt soms iets heel anders, dus wat niet bij de klank past telt niet mee."""
+        """Genres with their vote counts, best fitting first, or [] if nothing is known. The album counts more the
+        more votes it has, the store's quick answer only as long as the rest says little. `heard` is the energy
+        the app hears itself: an artist sometimes makes something very different, so what does not match the sound
+        does not count."""
         a, out, said = genre.norm(artist or ""), {}, 0
         for key, most in ((a, 1.0), (a + "|" + genre.norm(clean(album)), 1.5),
                 (a + "||" + genre.norm(clean(title)), 0.0)):
@@ -61,7 +62,7 @@ class Names:
 
     @classmethod
     def pick(cls, artist, d):
-        """De genres van de juiste artiest uit het antwoord: de naam moet echt dezelfde zijn."""
+        """The genres of the right artist from the answer: the name must really be the same."""
         for a in d.get("artists") or []:
             names = [a.get("name", "")] + [q.get("name", "") for q in a.get("aliases") or []]
             if a.get("score", 0) >= 90 and genre.norm(artist) in [genre.norm(n) for n in names]:
@@ -70,7 +71,7 @@ class Names:
 
     @classmethod
     def pick_album(cls, artist, album, d):
-        """Alle uitgaven met precies deze titel van deze artiest samen."""
+        """All releases with exactly this title by this artist together."""
         out = {}
         for g in d.get("release-groups") or []:
             who = [genre.norm(c.get("name", "")) for c in g.get("artist-credit") or [] if isinstance(c, dict)]
@@ -81,7 +82,7 @@ class Names:
 
     @staticmethod
     def pick_song(artist, title, d):
-        """Het genre dat de winkel aan dit nummer geeft; artiest en titel moeten kloppen."""
+        """The genre the store gives this song; artist and title must match."""
         a, t = genre.norm(artist), genre.norm(clean(title))
         for x in d.get("results") or []:
             if (a in genre.norm(x.get("artistName", "")) and genre.norm(clean(x.get("trackName", ""))) == t
@@ -90,7 +91,7 @@ class Names:
         return []
 
     async def look(self, artist, now, album="", title=""):
-        """Een vraag tegelijk, het snelle antwoord eerst. MusicBrainz is vaak druk; dan proberen we het later opnieuw."""
+        """One query at a time, the quick answer first. MusicBrainz is often busy; then we try again later."""
         a, say = genre.norm(artist), lambda s: '"' + s.replace("\\", " ").replace('"', " ") + '"'
         if not a:
             return

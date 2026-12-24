@@ -1,4 +1,5 @@
-"""Wat er in versie 0.1 bijkwam: de vier standen, elk aantal lampen, vanzelf starten, de muziekmap, de lijst met nummers en de reservekopie."""
+"""What version 0.1 added: the four modes, any number of lamps, starting by itself, the music folder, the song list
+and the backup."""
 import asyncio
 import json
 import os
@@ -12,20 +13,24 @@ from aiohttp.test_utils import TestClient, TestServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 import app
+import config
+import preview
 import genre
 import library
 import moments
-from show import GENTLE, MODES, TUNE, Cue, Show, allowed, many
+from lamps import many
+from show import Show
+from tuning import GENTLE, MODES, TUNE, Cue, allowed
 
 
 def core(d):
-    app.DATA = d
+    config.DATA = d
     app.core = app.Core()
     return app.core
 
 
 class Standen(unittest.TestCase):
-    """Het ingebouwde demonummer, met een rustig stuk, een opbouw en een drop."""
+    """The built-in demo song, with a calm part, a build-up and a drop."""
 
     @classmethod
     def setUpClass(cls):
@@ -34,7 +39,7 @@ class Standen(unittest.TestCase):
         cls.demo = app.Demo()
 
     def speel(self, n=6, heat=0.95, van=0.0, tot=None, **kw):
-        """(licht per lamp, kleuren, deel, wat de show zegt te doen) per beeld van 20 ms."""
+        """(light per lamp, colours, part, what the show says it is doing) per 20 ms frame."""
         sh, o, delen, zin = Show(5), [], [], []
         for i in range(int(van * 50), int((tot or self.demo.dur) * 50)):
             c = Cue(t=i / 50, **self.demo.song.cue(i / 50 % self.demo.dur))
@@ -51,7 +56,7 @@ class Standen(unittest.TestCase):
         return (u[k:] - u[:-k]).max()
 
     def test_vier_standen(self):
-        """Calm gloeit, Soft zwelt aan zonder schok, Default geeft de volle show en High doet daar nog iets bovenop."""
+        """Calm glows, Soft swells without a jolt, Default gives the full show and High adds something on top."""
         r = {}
         for naam, v in MODES.items():
             u, o, delen, zin = self.speel(intensity=v)
@@ -71,18 +76,20 @@ class Standen(unittest.TestCase):
         self.assertGreater(r["high"][1], 1.1 * r["default"][1])
 
     def test_balk_loopt_op(self):
-        """Elke stap naar rechts op de balk geeft meer, of minstens evenveel, en nooit meer dan bij het nummer past."""
+        """Every step to the right on the slider gives more, or at least as much, and never more than suits the song.
+        """
         for heat in (0.12, 0.4, 0.62, 0.95):
             v = [allowed(heat, x) for x in np.linspace(0, 1, 21)]
             self.assertTrue(all(b >= a - 1e-9 for a, b in zip(v, v[1:])))
             self.assertAlmostEqual(v[-1], heat)
             top = allowed(heat, 1.3)
             self.assertGreaterEqual(top, heat)
-            self.assertEqual(top < GENTLE, heat < GENTLE)           # ook High laat rustige muziek nooit flitsen
-        self.assertEqual(allowed(0.12, 1.0, genre=0.0), 1.0)        # genre uit: elk nummer de volle show
+            self.assertEqual(top < GENTLE, heat < GENTLE)  # High never lets calm music flash either
+        self.assertEqual(allowed(0.12, 1.0, genre=0.0), 1.0)  # genre off: every song the full show
 
     def test_zachtheid(self):
-        """Het algoritme kiest zelf hoe zacht een flits is: een harde drop slaat in, dezelfde muziek op halve kracht golft."""
+        """The algorithm chooses by itself how soft a flash is: a hard drop hits, the same music at half power waves.
+        """
         s = {**self.S, "intensity": 1.0}
         def zacht(heat, **kw):
             sh = Show(5); sh.reset(6)
@@ -99,12 +106,13 @@ class Standen(unittest.TestCase):
         self.assertLess(warm, 0.5 * hard)
 
     def test_strobes_uit(self):
-        """Wie flitsen uitzet, krijgt er geen enkele, ook niet in de drop."""
+        """Whoever turns flashes off gets none at all, not even in the drop."""
         u = self.speel(strobe=False)[0]
         self.assertLess(self.sprong(u), 0.5)
 
     def test_elk_aantal_lampen(self):
-        """Van een tot twintig lampen: elke lamp doet mee, en behalve bij de eerste seconde flitst nooit meer dan de helft samen."""
+        """From one to twenty lamps: every lamp takes part, and except in the first second never more than half flash
+        together."""
         for n in (1, 2, 3, 4, 6, 10, 20):
             u = self.speel(n)[0]
             self.assertTrue((u.max(0) > 0.4).all(), n)
@@ -115,10 +123,10 @@ class Standen(unittest.TestCase):
         self.assertTrue(all(many(n, k) <= n // 2 for n in range(7, 40) for k in (1, 2, 3)))
 
     def test_podium(self):
-        """Wat de pagina over de muziek krijgt, is altijd kort en leesbaar."""
+        """What the page gets about the music is always short and readable."""
         for i in range(0, int(self.demo.dur * 50), 25):
             c = Cue(t=i / 50, **self.demo.song.cue(i / 50))
-            f = app.scene(c)
+            f = preview.scene(c)
             self.assertEqual(len(f), 10)
             self.assertIn(f[0], range(5))
             self.assertTrue(0 <= f[1] <= 100 and 0 <= f[4] <= 100 and 0 <= f[8] <= 100)
@@ -137,14 +145,14 @@ class Vanzelf(unittest.TestCase):
             c.quiet_t = c.loud_t = 0.0
             c.cue = spel
             c.auto(1.0)
-            self.assertFalse(c.s["running"])        # een kort geluidje telt nog niet
+            self.assertFalse(c.s["running"])  # a short little sound does not count yet
             c.auto(2.0)
             self.assertTrue(c.s["running"])
             c.s["running"], c.by_hand = False, True     # zelf gestopt in hetzelfde nummer
             for t in (3.0, 10.0, 60.0):
                 c.auto(t)
             self.assertFalse(c.s["running"])
-            c.cue = stil                            # de muziek houdt op: daarna mag het weer vanzelf
+            c.cue = stil  # the music stops: after that it may happen by itself again
             c.auto(70.0)
             c.cue = spel
             c.auto(75.0)
@@ -152,7 +160,7 @@ class Vanzelf(unittest.TestCase):
             c.cue = stil
             c.auto(75.0 + 119)
             self.assertTrue(c.s["running"])
-            c.auto(75.0 + 121)                      # twee minuten stil
+            c.auto(75.0 + 121)  # two minutes silent
             self.assertFalse(c.s["running"])
             c.lib.close()
 
@@ -171,14 +179,15 @@ class Muziek(unittest.TestCase):
         g = library.folder_genre
         self.assertEqual(g("Techno/lied.mp3"), "Techno")
         self.assertEqual(g("Mijn muziek/Hardstyle/album/lied.mp3"), "Hardstyle")
-        # een map zonder genre: dan het label in het bestand
+        # a folder without a genre: then the label in the file
         self.assertEqual(g("Kevin/lied.mp3", "House"), "House")
         self.assertEqual(g("lied.mp3", "Techno"), "Techno")
         self.assertEqual(g("lied.mp3"), "")
         self.assertEqual(g("Kevin\\lied.mp3"), "Kevin")
 
     def test_remix_aan_de_titel(self):
-        """Spotify schrijft "Titel - X Remix", je bestand heet "Titel (X Remix)": dat is hetzelfde nummer, vanaf de eerste seconde."""
+        """Spotify writes "Titel - X Remix", your file is called "Titel (X Remix)": that is the same song, from the
+        first second."""
         class Item:
             def __init__(self, title, artist, dur, name):
                 self.meta, self.a = dict(source="bestand", title=title, artist=artist,
@@ -208,11 +217,11 @@ class Muziek(unittest.TestCase):
             r = app.browse(d)
             self.assertEqual((r["folders"], r["songs"]), (["pop", "Techno"], 2))
             self.assertEqual(os.path.normpath(r["parent"]), os.path.dirname(os.path.normpath(d)))
-            # verdwenen map: de eerste die er wel is
+            # folder gone: the first one that does exist
             self.assertEqual(app.browse(os.path.join(d, "weg", "nog verder"))["path"], os.path.normpath(d))
 
     def test_karakter(self):
-        """De lijst toont een hard nummer als energiek en een stille synth als rustig."""
+        """The list shows a hard song as energetic and a silent synth as calm."""
         F = app.Demo().song._F
         a, hard = library.analyse(F, "Techno")
         r = np.random.default_rng(1)
@@ -227,18 +236,19 @@ class Muziek(unittest.TestCase):
         self.assertEqual(zacht["builds"], 0)
 
     def test_woord_voor_energie(self):
-        """Een stampend rocknummer zonder flitsen heet niet 'Gentle', een ballad wel."""
+        """A stomping rock song without flashes is not called 'Gentle', a ballad is."""
         self.assertGreater(genre.level(genre.heat(0.62, 0.85), 0.85, 1.0), 0.42)
         self.assertLess(genre.level(genre.heat(0.49, 0.05), 0.05, 0.0), 0.25)
 
 
 class Zuinig(unittest.TestCase):
     def test_zelfde_drumslagen(self):
-        """Tijdens het spelen rekent de app enkel waar er iets gebeurt. De drumslagen blijven precies dezelfde als bij alles narekenen."""
+        """While playing, the app only calculates where something happens. The drum hits stay exactly the same as
+        when calculating everything."""
         r, n = np.random.default_rng(2), 2600
         F = np.zeros((n, 21), np.float32)
         F[:, 0], F[:, 1:5], F[:, 5:9] = 0.2, 0.1, 0.02 * r.random((n, 4))
-        for i in np.r_[700:900:14, 1500:1800:19]:       # twee korte drumsolo's
+        for i in np.r_[700:900:14, 1500:1800:19]:  # two short drum solos
             F[i, 5:7] += 0.7
             F[i:i + 10, 1:3] += 0.5
         w, slagen = moments.Watch(), 0
@@ -255,7 +265,7 @@ class Zuinig(unittest.TestCase):
 
 class Lampen(unittest.TestCase):
     def test_strip_met_meer_stukken(self):
-        """Een ledstrip heeft meer kanalen maar is een lamp: een tik zet ze helemaal uit, en de rest speelt verder."""
+        """An LED strip has more channels but is one lamp: one tap turns it off completely, and the rest plays on."""
         with tempfile.TemporaryDirectory() as d:
             c = core(d)
             c.hue.lamps = [dict(id="a", name="Spot"), *[dict(id="s", name="Strip")] * 4, dict(id="b", name="Bol")]
@@ -339,7 +349,7 @@ class Pagina(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.web.post("/api/music", json=dict(path=m), headers=self.ik)).status, 200)
         self.assertEqual(os.path.normpath(self.c.lib.music), os.path.normpath(m))
         with open(self.c.path, encoding="utf8") as f:
-            self.assertEqual(os.path.normpath(json.load(f)["music"]), os.path.normpath(m))      # ook na een herstart
+            self.assertEqual(os.path.normpath(json.load(f)["music"]), os.path.normpath(m))  # also after a restart
 
     async def test_lijst_en_verloop(self):
         F = app.Demo().song._F
@@ -354,7 +364,8 @@ class Pagina(unittest.IsolatedAsyncioTestCase):
                 404)
 
     async def test_volledige_kopie(self):
-        """Export heeft nooit sleutels, tenzij je erom vraagt; een volledige kopie zet alles terug en een beschadigde verandert niets."""
+        """Export never contains keys, unless you ask for them; a full copy restores everything and a damaged one
+        changes nothing."""
         c = self.c
         for p in ("/api/export", "/api/backup"):
             self.assertEqual((await self.web.post(p, json=dict(what="keys"))).status, 401)
@@ -376,7 +387,7 @@ class Pagina(unittest.IsolatedAsyncioTestCase):
                 ("no-store", hue, sp, code))
         self.assertNotIn(c.cfg["cookie"], json.dumps(vol))
         self.assertEqual((await self.web.post("/api/export", json=dict(what="alles"), headers=self.ik)).status, 400)
-        c.cfg["hue"].clear(), c.cfg["spotify"].clear()                        # een nieuwe server
+        c.cfg["hue"].clear(), c.cfg["spotify"].clear()  # a new server
         c.cfg["key"] = "andere-code"
         for waar, wat in (("ip", "8.8.8.8"), ("clientkey", "kort"), ("user", "a b\r\nc"), ("cert", None)):
             fout = json.loads(json.dumps(vol))
@@ -386,27 +397,27 @@ class Pagina(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.web.post("/api/backup", json=vol, headers=self.ik)).status, 200)
         self.assertEqual((c.cfg["hue"], c.cfg["spotify"], c.cfg["key"]), (hue, sp, code))
         self.assertIs(c.hue.cfg, c.cfg["hue"])
-        # een werkende koppeling wordt niet vervangen door een oudere sleutel
+        # a working pairing is not replaced by an older key
         c.cfg["spotify"]["refresh"] = "nieuwer" * 5
         self.assertEqual((await self.web.post("/api/backup", json=vol, headers=self.ik)).status, 200)
         self.assertEqual(c.cfg["spotify"]["refresh"], "nieuwer" * 5)
 
     async def test_eigen_kleuren_bewaren(self):
-        """Eigen kleuren krijgen een naam, blijven bewaard, gaan mee in de reservekopie en er zijn er nooit meer dan twaalf."""
+        """Own colours get a name, stay saved, go into the backup and there are never more than twelve."""
         c = self.c
         c.command(dict(cmd="set", values=dict(custom=["#ff0040", "#00ff80"], palette="custom")), "ik")
         c.command(dict(cmd="save_palette", name="  Zonsondergang  "), "ik")
         self.assertEqual(c.state()["palettes"], [dict(name="Zonsondergang", colors=["#ff0040", "#00ff80"])])
         c.command(dict(cmd="set", values=dict(custom=["#123456"])), "ik")
-        # later wijzigen raakt het bewaarde niet
+        # changing later does not affect what was saved
         self.assertEqual(c.cfg["palettes"]["Zonsondergang"], ["#ff0040", "#00ff80"])
         c.command(dict(cmd="save_palette", name="Zonsondergang"), "ik")
-        self.assertEqual(c.cfg["palettes"], {"Zonsondergang": ["#123456"]})                   # dezelfde naam vervangt
+        self.assertEqual(c.cfg["palettes"], {"Zonsondergang": ["#123456"]})  # the same name replaces
         for name in ("", "   ", None, 5):
             c.command(dict(cmd="save_palette", name=name), "ik")
         for i in range(20):
             c.command(dict(cmd="save_palette", name=f"Reeks {i}"), "ik")
-        self.assertEqual(len(c.cfg["palettes"]), app.PALETTES)
+        self.assertEqual(len(c.cfg["palettes"]), config.PALETTES)
         st, d = await self.get("/api/backup")
         c.command(dict(cmd="del_palette", name="Zonsondergang"), "ik")
         self.assertNotIn("Zonsondergang", c.cfg["palettes"])
@@ -418,7 +429,7 @@ class Pagina(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(json.load(f)["palettes"], c.cfg["palettes"])
 
     async def test_analyses_wissen(self):
-        """Wissen raakt enkel de gekozen soort, en de technische gegevens verklappen geen sleutels."""
+        """Erasing only touches the chosen kind, and the technical data gives away no keys."""
         c, F = self.c, app.Demo().song._F
         a = app.Demo.song.a
         c.lib.add("file:a.mp3:1:1", "Eigen", "", "bestand", F, a)
@@ -433,7 +444,7 @@ class Pagina(unittest.IsolatedAsyncioTestCase):
             r = await self.web.post("/api/clear", json=dict(what=what), headers=self.ik)
             self.assertEqual(r.status, 200)
             self.assertEqual({e.meta["source"] for e in c.lib.items.values()}, rest)
-        self.assertIn("iemand", c.names.tags)            # opgezochte genres blijven altijd bewaard
+        self.assertIn("iemand", c.names.tags)  # looked-up genres are always kept
         self.assertFalse([f for f in os.listdir(c.lib.dir) if f.endswith((".json", ".npy"))])
         for what in ("alles", "genres", "lyrics"):
             self.assertEqual((await self.web.post("/api/clear", json=dict(what=what), headers=self.ik)).status, 400)
@@ -500,8 +511,9 @@ class Blijft(unittest.IsolatedAsyncioTestCase):
 
 class Zachtheid(unittest.TestCase):
     def test_eigen_schuif(self):
-        """In het midden kiest het algoritme alleen; links worden flitsen scherper, rechts zachter, ook in een drop."""
-        from show import TUNE
+        """In the middle the algorithm chooses alone; to the left flashes get sharper, to the right softer, also in a
+        drop."""
+        from tuning import TUNE
         sh = Show()
         sh.reset(6)
         for q in (Cue(t=9, section="groove", heat=0.4, drive=0.5),
@@ -514,12 +526,13 @@ class Zachtheid(unittest.TestCase):
 
 class Voorbeelden(unittest.TestCase):
     def test_vier_standen_op_dezelfde_muziek(self):
-        """De knoppen tonen het echte algoritme: Calm beweegt het minst, High het meest, en zonder muziek speelt het demonummer."""
+        """The buttons show the real algorithm: Calm moves the least, High the most, and without music the demo song
+        plays."""
         with tempfile.TemporaryDirectory() as d:
             c = core(d)
             demo, S = app.Demo(), dict(c.s, running=True)
             for muziek in (True, False):
-                E, L = app.Examples(), []
+                E, L = preview.Examples(), []
                 for i in range(40 * 25):
                     cue = Cue(t=i / 25, **demo.song.cue(i / 25)) if muziek else Cue(t=i / 25, section="stil")
                     if muziek:
@@ -535,7 +548,7 @@ class Voorbeelden(unittest.TestCase):
             c.lib.close()
 
     def test_stilte_tussen_nummers(self):
-        """Een korte stilte tussen twee nummers is geen fout: de melding komt pas als het echt blijft duren."""
+        """A short silence between two songs is not an error: the message only comes if it really lasts."""
         with tempfile.TemporaryDirectory() as d:
             c = core(d)
             c.sp.playing = True
@@ -552,7 +565,7 @@ class Voorbeelden(unittest.TestCase):
         self.assertEqual(app.clean(dict(lang="xx", debug="ja")), {})
 
     def test_vertalingen(self):
-        """Elke tekst bestaat in vier talen, met dezelfde plaatshouders, en geen enkele staat er dubbel in."""
+        """Every text exists in four languages, with the same placeholders, and none is in there twice."""
         with open(os.path.join(app.HERE, "static", "words.js"), encoding="utf8") as f:
             s = f.read()
         s = re.sub(r"^\s*//.*$", "", s[s.index("["):s.rindex("]") + 1], flags=re.M)

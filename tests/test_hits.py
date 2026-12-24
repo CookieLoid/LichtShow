@@ -1,4 +1,4 @@
-"""Snelle slagen, tempo en meters."""
+"""Fast hits, tempo and meters."""
 import json
 import os
 import sys
@@ -8,13 +8,16 @@ import unittest
 import numpy as np
 
 sys.path[:0] = [os.path.join(os.path.dirname(__file__), "..", "server"), os.path.dirname(__file__)]
-import analysis as A
+import analysis
+import features
+import hearing
 import hits
 import journey
 import meters
 import plans
 from library import Library
-from show import Cue, Show
+from show import Show
+from tuning import Cue
 from synth import techno
 from test_analysis import SET, feats
 
@@ -22,8 +25,8 @@ PER = 0.375  # 160 bpm
 
 
 def drums(extra=(), bars=20):
-    """Kick op elke tel en een doorlopende hihat, met extra slagen in midden en hoog."""
-    F = np.zeros((int(bars * 4 * PER * 50) + 50, A.NF), np.float32)
+    """Kick on every beat and a continuous hi-hat, with extra hits in mid and high."""
+    F = np.zeros((int(bars * 4 * PER * 50) + 50, features.NF), np.float32)
     F[:, 0] = 0.3
     for q in range(bars * 16):
         k = int(round(q * PER / 4 * 50))
@@ -56,7 +59,8 @@ class Hits(unittest.TestCase):
         self.assertGreaterEqual(len(seen), 7)
 
     def test_licht_volgt_zonder_te_knipperen(self):
-        """Bij een roffel van tien slagen per seconde springt het licht telkens naar een andere lamp, maar de kamer als geheel blijft gelijk."""
+        """On a roll of ten hits per second the light jumps to another lamp each time, but the room as a whole stays
+        the same."""
         sh, o = Show(1), []
         for i in range(200):
             t = i / 50
@@ -72,13 +76,13 @@ class Hits(unittest.TestCase):
 
 class Verloop(unittest.TestCase):
     def test_zelfde_muziek_zelfde_aanblik(self):
-        """Een lied met twee keer dezelfde groove: herkend, en de lampen krijgen dezelfde kleuren terug."""
+        """A song with the same groove twice: recognised, and the lamps get the same colours back."""
         r = np.random.default_rng(1)
-        a, b, c = (np.abs(r.normal(0.3, 0.2, A.NF)) for _ in range(3))
+        a, b, c = (np.abs(r.normal(0.3, 0.2, features.NF)) for _ in range(3))
         a[:9], c[:9], b[:9] = 0.8, 0.8, 0.1
         a[3:5], c[7:9] = 0.1, 0.05
         F = (np.concatenate([np.tile(v, (16 * 100, 1)) for v in (b, a, b, c, b, a)]).astype(np.float32)
-                + r.normal(0, 0.01, (9600, A.NF)).astype(np.float32))
+                + r.normal(0, 0.01, (9600, features.NF)).astype(np.float32))
         s = 16 * 2.0
         J = journey.Journey(F, np.arange(96) * 2.0, np.arange(96), [s, 3 * s, 5 * s], [],
                 [(0, s), (2 * s, 3 * s), (4 * s, 5 * s)])
@@ -96,7 +100,7 @@ class Verloop(unittest.TestCase):
         self.assertNotEqual(seen[1], seen[3])
 
     def test_drop_toont_de_slagen(self):
-        """Volgt de muziek in een drop haar eigen slagen, dan zijn die ook echt te zien."""
+        """If the music in a drop follows its own hits, those are also really visible."""
         sh, o = Show(1), []
         for i in range(500):
             t = i / 50
@@ -108,7 +112,7 @@ class Verloop(unittest.TestCase):
         self.assertGreater(up.sum(), 30)
 
     def test_zwelt_naar_blokgrens(self):
-        lv = A.Live()
+        lv = hearing.Live()
         lv.base, lv.period, lv.beat0, lv.beat_no, lv.hard0 = 0, 25, 0, 0, 1
         self.assertGreater(lv.swell(7.9), 0.9)
         self.assertLess(lv.swell(8.1), 0.1)
@@ -116,7 +120,7 @@ class Verloop(unittest.TestCase):
 
 class Rest(unittest.TestCase):
     def test_half_tempo(self):
-        """Spotify telt soms op halve snelheid; de app meet het tempo zelf."""
+        """Spotify sometimes counts at half speed; the app measures the tempo itself."""
         x, _ = techno(150)
         bpm, sure = plans.own_tempo(feats(x))
         self.assertAlmostEqual(bpm, 150, delta=1)
@@ -126,7 +130,8 @@ class Rest(unittest.TestCase):
         self.assertEqual(plans.set_tempo(nb, bars, 150)[2], 1.0)
 
     def test_meters(self):
-        """De kick slaat uit op de slag en valt terug; een aangehouden bas doet dat niet. Elke toon staat in haar eigen balkje."""
+        """The kick jumps out on the hit and falls back; a held bass does not. Every tone is in its own bar of the
+        meter."""
         t = np.arange(22050 * 8) / 22050
         ph = t % 0.5
         x = 0.5 * np.sin(2 * np.pi * 60 * t) * np.exp(-ph / 0.05) + 0.2 * np.sin(2 * np.pi * 130 * t)
@@ -144,10 +149,10 @@ class Rest(unittest.TestCase):
         self.assertTrue(len(b) == meters.N and max(b) > 50 and 0 <= k <= 100)
 
     def test_nieuwe_versie_op_oude_nummers(self):
-        """Een nieuwe versie van het algoritme wordt vanzelf toegepast op wat al bewaard is, zonder gegevens te verliezen."""
+        """A new version of the algorithm is applied automatically to what is already saved, without losing data."""
         with tempfile.TemporaryDirectory() as d:
             L, F = Library(d), feats(techno(130)[0])
-            a = dict(A.analyse_track(F), bpm=87.0)
+            a = dict(analysis.analyse_track(F), bpm=87.0)
             L.add("spotify:x", "T", "A", "spotify", F, a, heard=2)
             L.items["spotify:x"].meta["rev"] = "oud"
             L.scan()

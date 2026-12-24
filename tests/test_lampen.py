@@ -1,4 +1,4 @@
-"""Elke lamp apart aan of uit, wisselen van zone, en een andere app die de lampen overneemt."""
+"""Each lamp on or off separately, switching zones, and another app that takes over the lamps."""
 import asyncio
 import os
 import sys
@@ -10,6 +10,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 import app
+import config
 from hue import Hue
 
 
@@ -30,7 +31,7 @@ class Proc:
 
 
 class Bridge(Hue):
-    """Hue zonder echte bridge: onthoudt wat er gevraagd wordt."""
+    """Hue without a real bridge: remembers what is asked."""
 
     def __init__(self):
         super().__init__(dict(user="u", ip="x", area="A"), lambda: None)
@@ -64,7 +65,7 @@ class Zones(unittest.IsolatedAsyncioTestCase):
         await h.start()
         h.slow, h.log = 0.05, []
 
-        async def loop():               # wat de server intussen de hele tijd doet
+        async def loop():  # what the server does all the time meanwhile
             for _ in range(60):
                 await h.start()
                 await asyncio.sleep(0.01)
@@ -87,16 +88,16 @@ class Zones(unittest.IsolatedAsyncioTestCase):
         await h.check()
         self.assertFalse(h.streaming)
         self.assertIn("reconnecting", h.status)
-        await h.start()                 # en meteen terug, zonder te wachten
+        await h.start()  # and back at once, without waiting
         self.assertEqual(h.status, "streamt")
 
 
 class Lampen(unittest.TestCase):
     def test_lamp_uit(self):
         with tempfile.TemporaryDirectory() as d:
-            app.DATA = d
+            config.DATA = d
             c = app.Core()
-            c.hue.lamps = [{"id": r, "name": r} for r in "abcdee"]           # de laatste twee zijn een ledstrip
+            c.hue.lamps = [{"id": r, "name": r} for r in "abcdee"]  # the last two are an LED strip
             c.command(dict(cmd="lamp", id="b", on=False), 1)
             c.command(dict(cmd="lamp", id="e", on=False), 1)
             c.command(dict(cmd="lamp", id="onbekend", on=False), 1)
@@ -105,7 +106,7 @@ class Lampen(unittest.TestCase):
             self.assertEqual([q["on"] for q in c.lamps()], [True, False, True, True, False, False])
             out = np.array([c.render(100 + i / 50, 6) for i in range(100)]).max((0, 2))
             self.assertEqual(list(out > 0), [True, False, True, True, False, False])
-            self.assertEqual(app.Core().cfg["hue"]["off"], ["b", "e"])       # blijft bewaard
+            self.assertEqual(app.Core().cfg["hue"]["off"], ["b", "e"])  # stays saved
             self.assertEqual(len(c.state()["hue"]["lamps"]), 6)
             c.command(dict(cmd="lamp", id="all", on=False), 1)
             self.assertEqual(c.render(time.monotonic(), 6).max(), 0)
@@ -114,10 +115,11 @@ class Lampen(unittest.TestCase):
 
 
 class Aantal(unittest.TestCase):
-    """De show schikt zich naar het aantal lampen dat aan staat."""
+    """The show adapts to the number of lamps that are on."""
 
     def speel(self, n, **kw):
-        from show import Cue, Show
+        from show import Show
+        from tuning import Cue
         from test_moments import S
         sh, out, beat = Show(2), [], 0.5
         for i in range(20 * 50):
@@ -134,7 +136,7 @@ class Aantal(unittest.TestCase):
         per_lamp = {n: np.abs(np.diff(self.speel(n, **pop), axis=0)).sum() / n for n in (1, 2, 3, 4, 6)}
         self.assertLess(per_lamp[1], 2.6 * per_lamp[6])
         self.assertLess(per_lamp[4], 1.8 * per_lamp[6])
-        self.assertGreater(per_lamp[1], 0.5 * per_lamp[6])             # maar ook met een lamp gebeurt er iets
+        self.assertGreater(per_lamp[1], 0.5 * per_lamp[6])  # but with one lamp something happens too
 
     def test_drumsolo_met_een_lamp_is_geen_strobe(self):
         def drum(t):

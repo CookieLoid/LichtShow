@@ -1,4 +1,4 @@
-"""Hue met een nagebootste bridge (echte DTLS via openssl), leren van nummers en de server zelf."""
+"""Hue with an imitated bridge (real DTLS via openssl), learning songs and the server itself."""
 import asyncio
 import io
 import json
@@ -20,13 +20,14 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRV = os.path.join(HERE, "..", "server")
 sys.path[:0] = [SRV, HERE]
-import analysis as A
+import analysis
+import features
 from hue import Hue, HueError
 from library import HEARD, Learner, Library, wave
 from spotify import art_palette
 from synth import SR, techno
 
-# De native Windows-build van "openssl s_server" beantwoordt geen DTLS; de versie van Git Bash wel.
+# The native Windows build of "openssl s_server" does not answer DTLS; the Git Bash version does.
 GIT = r"C:\Program Files\Git\usr\bin\openssl.exe"
 SSL_SERVER = GIT if os.path.exists(GIT) else "openssl"
 AREA = "12345678-1234-1234-1234-123456789abc"
@@ -80,7 +81,7 @@ class HueTest(unittest.IsolatedAsyncioTestCase):
                     await h.pair("127.0.0.1")
                 pressed[0] = True
                 await h.pair("127.0.0.1")
-                self.assertEqual(h.channels, [1, 2, 0])  # van links naar rechts
+                self.assertEqual(h.channels, [1, 2, 0])  # from left to right
                 h.retry_at = 0
                 await h.start()
                 self.assertEqual(h.status, "streamt")
@@ -93,17 +94,17 @@ class HueTest(unittest.IsolatedAsyncioTestCase):
                 good = [p for p in pk if len(p) == 43 + 3 * 7]
                 print("Hue-pakketten ontvangen:", len(pk), "correct:", len(good))
                 self.assertEqual(len(good), len(pk))
-                self.assertGreater(len(good), 50)  # de bridge verwerkt er 25 per seconde, dit duurt 2 s
+                self.assertGreater(len(good), 50)  # the bridge processes 25 of them per second, this takes 2 s
                 self.assertEqual(good[0][:2], b"\x02\x00")
                 self.assertEqual(good[0][7:43].decode(), AREA)
                 self.assertEqual(struct.unpack(">BHHH", good[0][43:50]), (1, 65535, 0, 0))
                 await h.stop()
-                h.cfg["clientkey"] = "ff" * 16  # verkeerde sleutel mag nooit "streamt" melden
+                h.cfg["clientkey"] = "ff" * 16  # a wrong key must never report "streamt"
                 with self.assertRaises(HueError):
                     await h.connect()
                 await h._kill()
                 self.assertEqual(acts, ["start", "stop"])
-                h.cfg["cert"] = "00" * 32  # andere bridge die zich voordoet als de onze
+                h.cfg["cert"] = "00" * 32  # another bridge posing as ours
                 with self.assertRaises(aiohttp.ServerFingerprintMismatch):
                     await h.load()
             finally:
@@ -116,43 +117,43 @@ class HueTest(unittest.IsolatedAsyncioTestCase):
 
 class LearnTest(unittest.TestCase):
     def test_learn_and_reload(self):
-        """Een nummer in twee stukken, met een pauze ertussen, wordt toch volledig geleerd."""
+        """A song in two pieces, with a pause in between, is still learned completely."""
         x, drop = techno(130, seed=4)
-        F = A.Extractor().feed(x)
+        F = features.Extractor().feed(x)
         tr, rng, L, t, done = dict(id="abc", name="Test", artist="Ik",
                 dur=len(F) / 50), np.random.default_rng(0), Learner(), 1000.0, None
         for a, b in ((0, 1800), (1700, len(F))):
             for i in range(a, b, 50):
                 if (i - a) % 150 == 0:
                     r = L.spotify(tr, i / 50 + rng.normal(0, 0.05), t)
-                    if r:                       # meteen geleerd zodra er 90% gehoord is, niet pas op het einde
+                    if r:  # learned as soon as 90% has been heard, not only at the end
                         self.assertIsNone(done)
                         self.assertGreater(i, 0.88 * len(F))
                         done = r
                 L.audio(t, F[i:min(i + 50, b)])
                 t += 1
-            t += 20  # pauze
+            t += 20  # pause
         self.assertIsNotNone(done)
         self.assertGreater(L.cover(), 0.95)
-        done = L.spotify(None, 0, t) or done    # en op het einde nog eens met het hele nummer
+        done = L.spotify(None, 0, t) or done  # and at the end once more with the whole song
         self.assertGreater(np.asarray(done[1]).any(1).mean(), 0.97 * F.any(1).mean())
         with tempfile.TemporaryDirectory() as d:
-            a = A.analyse_track(done[1])
+            a = analysis.analyse_track(done[1])
             Library(d).add("spotify:abc", "Test", "Ik", "spotify", done[1], a)
-            # zonder zekerheid dat het van Spotify kwam telt het niet
+            # without certainty that it came from Spotify it does not count
             self.assertNotIn("spotify:abc", Library(d).items)
             Library(d).add("spotify:abc", "Test", "Ik", "spotify", done[1], a, heard=HEARD)
-            e = Library(d).items["spotify:abc"].keep(True)  # opnieuw van schijf
+            e = Library(d).items["spotify:abc"].keep(True)  # from disk again
             print("geleerde drop:", e.a["drops"], "echt:", drop)
             self.assertAlmostEqual(e.a["drops"][0], drop, delta=0.12)
             self.assertEqual(e.cue(drop - 0.3)["section"], "build")
             self.assertEqual(e.cue(drop + 0.3)["section"], "drop")
 
     def test_dubbel_gehoord_telt_een_keer(self):
-        """Terugspoelen en hetzelfde stuk opnieuw horen brengt het leren niet verder."""
-        L, F = Learner(), np.ones((100 * 50, A.NF), np.float32)
+        """Rewinding and hearing the same part again does not move the learning forward."""
+        L, F = Learner(), np.ones((100 * 50, features.NF), np.float32)
         tr = dict(id="q", name="N", artist="b", dur=100.0)
-        for start, t in ((0, 0.0), (0, 60.0)):          # twee keer de eerste 50 s
+        for start, t in ((0, 0.0), (0, 60.0)):  # the first 50 s twice
             for i in range(start, 2500, 50):
                 if i % 150 == 0:
                     self.assertIsNone(L.spotify(tr, i / 50, t + i / 50))
@@ -160,7 +161,7 @@ class LearnTest(unittest.TestCase):
         self.assertAlmostEqual(L.cover(), 0.5, delta=0.02)
 
     def test_herstart_tijdens_scan(self):
-        """Stopt de server tijdens de scan, dan mag geen enkel nummer op de overslaan-lijst komen."""
+        """If the server stops during the scan, not a single song may end up on the skip list."""
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as m:
             for i in range(5):
                 open(os.path.join(m, f"{i}.mp3"), "wb").close()
@@ -172,7 +173,7 @@ class LearnTest(unittest.TestCase):
                 if len(keer) == 3:
                     L.close()
                     raise RuntimeError("cannot schedule new futures after shutdown")
-                return None  # te kort
+                return None  # too short
             L.work = work
             L.scan()
             self.assertEqual(len(keer), 3)
@@ -181,15 +182,17 @@ class LearnTest(unittest.TestCase):
             L = Library(d, m)
             L.work = lambda fn, *a: keer.append(a)
             L.scan()
-            self.assertEqual(len(keer), 6)  # de drie overige komen gewoon opnieuw aan de beurt
+            self.assertEqual(len(keer), 6)  # the other three simply get their turn again
 
     def test_eigen_bestand_gaat_voor(self):
-        """Een nummer dat ook geleerd is, houdt je eigen bestand met zijn genre, tenzij dat een andere versie is."""
+        """A song that has also been learned keeps your own file with its genre, unless that is a different version.
+        """
         import app
-        F = A.Extractor().feed(techno(130, seed=4)[0])
-        a = A.analyse_track(F)
+        import config
+        F = features.Extractor().feed(techno(130, seed=4)[0])
+        a = analysis.analyse_track(F)
         with tempfile.TemporaryDirectory() as d:
-            app.DATA = d
+            config.DATA = d
             c = app.Core()
             c.sp.track = dict(id="q" * 22, name="The Door", artist="Space 92", dur=a["dur"], art=None)
             c.lib.add("spotify:" + "q" * 22, "The Door", "Space 92", "spotify", F, a, heard=HEARD)
@@ -203,17 +206,19 @@ class LearnTest(unittest.TestCase):
             self.assertEqual(c.entry().meta["source"], "spotify")
 
     def test_ander_geluid_verdringt_eigen_bestand_niet(self):
-        """Muziek die even door ander geluid gestoord wordt, blijft je eigen bestand volgen. Een echt andere versie niet."""
+        """Music that is briefly disturbed by other sound keeps following your own file. A really different version
+        does not."""
         import app
+        import config
         from library import same
-        F, G = (A.Extractor().feed(techno(b, seed=s)[0]) for b, s in ((130, 4), (127, 9)))
+        F, G = (features.Extractor().feed(techno(b, seed=s)[0]) for b, s in ((130, 4), (127, 9)))
         self.assertTrue(same(F[12:], F))
         self.assertFalse(same(G, F))
-        a = dict(A.analyse_track(F))
-        tid, ruis = "q" * 22, np.random.default_rng(0).random((len(F), A.NF)).astype(np.float32)
+        a = dict(analysis.analyse_track(F))
+        tid, ruis = "q" * 22, np.random.default_rng(0).random((len(F), features.NF)).astype(np.float32)
 
         async def play(d, stukken):
-            app.DATA = d
+            config.DATA = d
             c = app.Core()
             c.lib.add("file:Techno/x.mp3:1:1", "The Door", "Space 92", "bestand", F, a, genre="Techno")
             c.sp.track, c.sp.playing = dict(id=tid, name="The Door", artist="Space 92", dur=a["dur"], art=None), True
@@ -223,7 +228,7 @@ class LearnTest(unittest.TestCase):
             c.source = lambda now: "pc"
             lv = c.live["pc"]
             lv.silent = lambda now: False
-            lv.time_of = lambda i: 1000.0 + i / A.FPS
+            lv.time_of = lambda i: 1000.0 + i / features.FPS
             real, echt, wacht = app.time.monotonic, asyncio.sleep, asyncio.wait_for
             out = []
 
@@ -232,14 +237,14 @@ class LearnTest(unittest.TestCase):
                 if klok[0] > 1000:
                     out.append(tid in c.other)
                 klok[0] += 1.5
-                p = int((klok[0] - 1000.0) * A.FPS)
+                p = int((klok[0] - 1000.0) * features.FPS)
                 if p >= len(F) - 100:
                     raise asyncio.CancelledError
-                X = next(x for e, x in stukken if p < e * A.FPS)
+                X = next(x for e, x in stukken if p < e * features.FPS)
                 buf.extend(X[len(buf):p])
                 lv.F, lv.count, c.agent["t"], c.jump_t = np.array(buf, np.float32), p, klok[0], 0
 
-            # niemand wisselt van nummer: de volgende ronde begint na anderhalve seconde
+            # nobody changes song: the next round starts after one and a half seconds
             async def ronde(coro, _):
                 coro.close()
                 await stap(_)
@@ -253,21 +258,21 @@ class LearnTest(unittest.TestCase):
             finally:
                 app.time.monotonic, app.asyncio.sleep, app.asyncio.wait_for = real, echt, wacht
             return out
-        n = len(F) / A.FPS
+        n = len(F) / features.FPS
         with tempfile.TemporaryDirectory() as d:
             self.assertFalse(any(asyncio.run(play(d, [(30, F), (60, ruis), (n, F)]))))
         with tempfile.TemporaryDirectory() as d:
             o = asyncio.run(play(d, [(n, ruis)]))
             self.assertTrue(o[-1])
-        with tempfile.TemporaryDirectory() as d:        # meteen gestoord: hij oordeelt te snel, maar komt erop terug
+        with tempfile.TemporaryDirectory() as d:  # disturbed at once: it judges too fast, but comes back on it
             o = asyncio.run(play(d, [(35, ruis), (n, F)]))
             self.assertTrue(any(o))
             self.assertFalse(o[-1])
 
     def test_eigen_bestand(self):
-        """Een Spotify-nummer krijgt de analyse van je eigen bestand, maar alleen bij dezelfde titel, artiest en lengte."""
-        F = np.random.default_rng(0).random((5000, A.NF)).astype(np.float32)
-        a = dict(A.analyse_track(F), dur=144.0)
+        """A Spotify song gets the analysis of your own file, but only with the same title, artist and length."""
+        F = np.random.default_rng(0).random((5000, features.NF)).astype(np.float32)
+        a = dict(analysis.analyse_track(F), dur=144.0)
         with tempfile.TemporaryDirectory() as d:
             L = Library(d)
             L.add("file:Industrial\\So Juice - On Fire.flac:1:2", "So Juice - On Fire", "", "bestand", F, a)
@@ -283,7 +288,7 @@ class LearnTest(unittest.TestCase):
             self.assertIsNone(wave(F, have)[-1])
 
     def test_half_is_not_enough(self):
-        L, tr, R = Learner(), dict(id="a", dur=100), np.ones((50, A.NF), np.float32)
+        L, tr, R = Learner(), dict(id="a", dur=100), np.ones((50, features.NF), np.float32)
         for i in range(50):
             if i % 3 == 0:
                 L.spotify(tr, i, 1000 + i)
@@ -291,12 +296,12 @@ class LearnTest(unittest.TestCase):
         self.assertIsNone(L.spotify(None, 0, 1100))
 
     def test_verbeteren(self):
-        """Een oude analyse wordt herberekend uit de bewaarde kenmerken, met behoud van het genre."""
-        F = A.Extractor().feed(techno(130, seed=4)[0])
+        """An old analysis is recalculated from the saved features, keeping the genre."""
+        F = features.Extractor().feed(techno(130, seed=4)[0])
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as m:
             L = Library(d, m)
             L.work = lambda fn, *a: fn(*a)
-            e = L.add("file:x", "T", "A", "bestand", F, dict(A.analyse_track(F), bpm=87.0), genre="Techno")
+            e = L.add("file:x", "T", "A", "bestand", F, dict(analysis.analyse_track(F), bpm=87.0), genre="Techno")
             e.meta["rev"] = 1
             L.scan()
             self.assertAlmostEqual(L.items["file:x"].a["bpm"], 130, delta=1)
@@ -324,7 +329,7 @@ class LearnTest(unittest.TestCase):
 
 
 def spotify_analyse(per=0.4, fout=False):
-    """Nagebootste analyse: rustige intro, drop, break, opbouw, drop. De maten verspringen na de break met een tel."""
+    """Imitated analysis: calm intro, drop, break, build-up, drop. The bars shift by one beat after the break."""
     seg, beats, bars, t, n = [], [], [], 0.2, 0
     plan = [(32, -18, 4), (64, -3, 14), (33, -16, 4), (64, -3, 14), (16, -20, 3)]
     drops, luid = [], 0
@@ -354,7 +359,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(len(p.a["drops"]), 2, p.a["drops"])
         np.testing.assert_allclose(p.a["drops"], drops, atol=0.02)
         self.assertAlmostEqual(p.a["bpm"], 150, delta=1)
-        for d in drops:  # de drop valt op de eerste tel van een maat, en is hard
+        for d in drops:  # the drop falls on the first beat of a bar, and is hard
             c = p.cue(d + 0.05)
             self.assertEqual((c["section"], c["beat"] % 4), ("drop", 0))
             self.assertGreater(c["drive"], 0.6)
@@ -377,16 +382,17 @@ class PlanTest(unittest.TestCase):
 
 class ServerTest(unittest.IsolatedAsyncioTestCase):
     async def play(self, known):
-        """Speelt in echte tijd een stuk techno rond de drop af via de echte server (https)."""
-        with socket.socket() as q:              # een vrije poort, want er kan nog een andere proef draaien
+        """Plays a piece of techno around the drop in real time through the real server (https)."""
+        with socket.socket() as q:  # a free port, because another test may still be running
             q.bind(("127.0.0.1", 0))
             port = q.getsockname()[1]
         x, drop = techno(130, seed=4)
         begin = 18.0 if known else 26.0
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             if known:
-                F = A.Extractor().feed(x)
-                Library(os.path.join(d, "tracks")).add("file:t", "Testnummer", "Ik", "bestand", F, A.analyse_track(F))
+                F = features.Extractor().feed(x)
+                Library(os.path.join(d, "tracks")).add("file:t", "Testnummer", "Ik", "bestand", F,
+                        analysis.analyse_track(F))
             env = {**os.environ, "DATA_DIR": d, "PORT": str(port), "SIMULATE": "1", "MUSIC_DIR": d + "/geen"}
             p = subprocess.Popen([sys.executable, "-u", os.path.join(SRV, "app.py")], env=env, stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT, text=True)
@@ -417,7 +423,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                             ({"id": "../x", "a": {}}, 400), ([], 400)):
                         async with s.post(u + "/api/plan", json=lijf, ssl=False) as r:
                             self.assertEqual(r.status, goed)
-                    async with aiohttp.ClientSession() as pc:  # pc koppelen zonder code te typen
+                    async with aiohttp.ClientSession() as pc:  # pair a PC without typing a code
                         ask = lambda j: pc.post(u + "/pair", json=j, ssl=False)
                         async with ask({}) as r:
                             q = await r.json()
@@ -430,7 +436,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                         async with pc.post(u + "/api/plan", json={}, ssl=False) as r:
                             self.assertEqual(r.status, 401)
                         async with pc.post(u + "/api/pair", json={"ok": True}, ssl=False) as r:
-                            self.assertEqual(r.status, 401)  # zichzelf goedkeuren kan niet
+                            self.assertEqual(r.status, 401)  # approving itself is not possible
                         async with s.post(u + "/api/pair", json={"ok": True}, ssl=False) as r:
                             self.assertEqual(r.status, 200)
                         async with ask({"id": q["id"]}) as r:
@@ -473,16 +479,16 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         pre = [l for t, l, _ in log if drop - 0.32 < t < drop - 0.12]
         print(f"bekend: herkend na {rec - 18:.1f}s, drop op {seen:.2f} (echt {drop:.2f}), licht vlak voor drop {pre}")
         self.assertLess(rec - 18, 15)
-        self.assertLess(abs(seen - drop), 0.45)  # status komt maar 3x per seconde
+        self.assertLess(abs(seen - drop), 0.45)  # status only arrives 3x per second
         self.assertLess(max(pre), 30)
 
     async def test_unknown(self):
         drop, log, st = await self.play(False)
-        # nagemaakte muziek telt niet altijd als drop, maar het licht gaat wel vol aan
+        # synthetic music does not always count as a drop, but the light does go fully on
         seen = next(t for t, q in st if q["section"] in ("drop", "groove") and t > drop - 1)
         print(f"onbekend: drop op {seen:.2f} (echt {drop:.2f}), club={st[-1][1]['club']}")
         self.assertTrue(all(q["known"] is None for _, q in st))
-        self.assertLess(abs(seen - drop), 2.2)      # in echte tijd, met de vertraging van de hele server erbij
+        self.assertLess(abs(seen - drop), 2.2)  # in real time, with the delay of the whole server included
 
 
 if __name__ == "__main__":

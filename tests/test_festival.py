@@ -1,4 +1,5 @@
-"""De lichtstijl Festival: een kleurwereld per nummer, groepen die een beeld vormen, en alles gespaard voor de drop."""
+"""The Festival light style: a colour world per song, groups that form a picture, and everything saved for the drop.
+"""
 import colorsys
 import os
 import sys
@@ -8,15 +9,17 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 import app
+import config
 import festival
-from show import Cue, Show
+from show import Show
+from tuning import Cue
 
-HOES = [(0.1, 0.3, 1.0), (1.0, 0.45, 0.05), (0.1, 0.8, 1.0)]       # blauw, oranje, cyaan
+HOES = [(0.1, 0.3, 1.0), (1.0, 0.45, 0.05), (0.1, 0.8, 1.0)]  # blue, orange, cyan
 
 
 def speel(delen, n=6, heat=0.95, bpm=128, song="a", art=HOES, sh=None, t0=100.0, beat0=0, **s):
-    """Speelt delen (naam, tellen) af en geeft per beeld het licht, het deel en de tel erin."""
-    sh, S, out, wat, x = sh or Show(3), dict(app.DEFAULTS, running=True, lighting="festival", **s), [], [], 0.0
+    """Plays parts (name, beats) and returns per frame the light, the part and the beat within it."""
+    sh, S, out, wat, x = sh or Show(3), dict(config.DEFAULTS, running=True, lighting="festival", **s), [], [], 0.0
     dt, start = 1 / 50, 0.0
     for naam, tellen in delen:
         while x < start + tellen:
@@ -47,13 +50,14 @@ def tinten(o):
 
 class Kleur(unittest.TestCase):
     def test_een_kleurwereld_per_nummer(self):
-        """Buiten de drop is alles familie van de hoofdkleur; de tegenkleur van de hoes hoort bij de drop."""
+        """Outside the drop everything is family of the main colour; the cover's opposite colour belongs to the drop.
+        """
         out, wat, sh = speel([("break", 32), ("groove", 96), ("build", 16), ("drop", 32), ("groove", 32)])
         for naam in ("break", "groove"):
             h = tinten(deel(out, wat, naam, 2))
             self.assertLess(np.abs((h - 0.62 + 0.5) % 1 - 0.5).max(), 0.16, naam)
         h = tinten(deel(out, wat, "drop", 8))
-        self.assertGreater((np.abs(h - 0.08) < 0.05).mean(), 0.1)          # oranje staat in de drop aan de buitenkant
+        self.assertGreater((np.abs(h - 0.08) < 0.05).mean(), 0.1)  # in the drop orange is on the outside
         self.assertGreater((np.abs(h - 0.62) < 0.1).mean(), 0.1)
 
     def test_nieuw_nummer_nieuwe_kleur_zonder_sprong(self):
@@ -65,7 +69,8 @@ class Kleur(unittest.TestCase):
         self.assertTrue(((h < 0.12) | (h > 0.88)).all())
 
     def test_lange_set_zonder_titels(self):
-        """In een dj-set blijft de titel dezelfde: na twee drops en drie minuten krijgt een nieuw rustig stuk een andere wereld, en niet eerder."""
+        """In a DJ set the title stays the same: after two drops and three minutes a new calm part gets another
+        world, and not sooner."""
         stuk = [("break", 32), ("groove", 64), ("build", 16), ("drop", 64), ("groove", 32)]
         _, _, sh = speel(stuk + stuk[:4])
         self.assertEqual(sh.fest.step, 0)
@@ -75,7 +80,7 @@ class Kleur(unittest.TestCase):
     def test_buurkleur_nooit_groen(self):
         for h in np.linspace(0, 1, 49):
             if 0.2 < h < 0.45:
-                continue                        # de hoes is zelf groen
+                continue  # the cover itself is green
             q = colorsys.rgb_to_hsv(*festival.beside(colorsys.hsv_to_rgb(h, 1, 1)))[0]
             self.assertFalse(0.21 < q < 0.44, h)
 
@@ -89,7 +94,7 @@ class Beeld(unittest.TestCase):
         self.assertLess(licht[0].max(), 0.75)
 
     def test_nooit_alles_in_een_klap(self):
-        """Ook de grote klap op het einde van een zin rolt vanuit het midden naar buiten."""
+        """The big hit at the end of a phrase also rolls from the middle outwards."""
         for heat in (0.6, 0.8, 0.98):
             for n in (3, 4, 6, 10):
                 out, _, _ = speel([("groove", 64), ("build", 16), ("drop", 64), ("groove", 64)], n=n, heat=heat)
@@ -102,7 +107,8 @@ class Beeld(unittest.TestCase):
             self.assertGreater(np.ptp(deel(out, wat, naam, 8).max(2), axis=0).min(), 0.1, naam)
 
     def test_groepen(self):
-        """In harde muziek slaan lampen samen in groepen: er zijn telkens lampen die precies hetzelfde doen, en nooit allemaal."""
+        """In hard music lamps hit together in groups: there are always lamps doing exactly the same, and never all
+        of them."""
         out, wat, _ = speel([("groove", 128)])
         v = deel(out, wat, "groove", 8).max(2)
         gelijk = np.array([len(np.unique(np.round(q, 2))) for q in v])
@@ -115,7 +121,7 @@ class Beeld(unittest.TestCase):
             self.assertLess(np.abs(np.diff(out.max(2), axis=0)).max(), 0.12, heat)
             c = out.reshape(-1, 3)
             c = c[c.max(1) > 0.3]
-            self.assertLess((c.min(1) > 0.6 * c.max(1)).mean(), 0.01)            # en geen wit
+            self.assertLess((c.min(1) > 0.6 * c.max(1)).mean(), 0.01)  # and no white
 
     def test_elk_aantal_lampen(self):
         for n in (1, 2, 3, 5, 6, 12, 30):
@@ -124,8 +130,8 @@ class Beeld(unittest.TestCase):
             self.assertGreater(deel(out, wat, "drop").max(2).max(0).min(), 0.3, n)
 
     def test_stilte_blijft_donker(self):
-        """Houdt de muziek de adem in voor de drop, dan gaat alles uit, ook in deze stijl."""
-        S, sh = dict(app.DEFAULTS, running=True, lighting="festival"), Show(3)
+        """If the music holds its breath before the drop, everything goes out, in this style too."""
+        S, sh = dict(config.DEFAULTS, running=True, lighting="festival"), Show(3)
         for i in range(500):
             c = Cue(t=i / 50, club=1.0, section="build", beat=int(i / 25), phase=i / 25 % 1, heat=0.95,
                     progress=min(1.0, i / 450), dark=i > 450)
@@ -140,9 +146,9 @@ class Keuze(unittest.TestCase):
         self.assertEqual(app.clean(dict(lighting="iets")), {})
 
     def test_vrij_blijft_wat_het_was(self):
-        """De eigen stijl merkt niets van deze laag."""
+        """The own style notices nothing of this layer."""
         a, _, _ = speel([("groove", 32), ("build", 8), ("drop", 16)])
-        S = dict(app.DEFAULTS, running=True)
+        S = dict(config.DEFAULTS, running=True)
         self.assertEqual(S["lighting"], "own")
         sh, uit = Show(3), []
         for i in range(400):
@@ -151,7 +157,7 @@ class Keuze(unittest.TestCase):
         self.assertIsNone(sh.fest.new)
 
     def test_focus_gaat_voor(self):
-        S, sh = dict(app.DEFAULTS, running=True, lighting="festival", focus=True, intensity=0.1), Show(3)
+        S, sh = dict(config.DEFAULTS, running=True, lighting="festival", focus=True, intensity=0.1), Show(3)
         for i in range(200):
             sh.render(Cue(t=i / 50, club=1.0, beat=int(i / 25), phase=i / 25 % 1, heat=0.95), 6, S, HOES)
         self.assertIsNone(sh.fest.new)
