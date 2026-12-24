@@ -78,6 +78,18 @@ class Controle(unittest.TestCase):
         d = tidy(podium(floor=0.6, back=0.93))
         self.assertLess(d["back"], d["floor"])
 
+    def test_lasers_op_hun_eigen_plaats(self):
+        """Vijf lasers mogen elk ergens anders staan; iets onleesbaars valt weg en de rij blijft gewoon recht."""
+        five = [[-0.5, 0], [-0.1, 0.1], [0, 5], [0.1, -0.1], [0.5, 0]]
+        d = stages.tidy(dict(items=[], low=dict(x=0.5, y=0.6, w=0.7, spread=five), high=dict(x=0.5, y=0.2, w=0.7, stand=True)))
+        self.assertEqual(d["low"]["spread"][2], [0, 1])                 # binnen de grenzen
+        self.assertEqual(d["low"]["spread"][1], [-0.1, 0.1])
+        self.assertNotIn("stand", d["low"])
+        self.assertTrue(d["high"]["stand"])
+        self.assertEqual(stages.tidy(d), d)
+        for wrong in (five[:4], "abcde", [[0, 0]] * 4 + [[0]], None):
+            self.assertNotIn("spread", stages.tidy(dict(items=[], low=dict(x=0.5, y=0.6, w=0.7, spread=wrong)))["low"])
+
     def test_alleen_wat_de_app_kent(self):
         d = tidy(podium(deel(onclick="alert(1)", src="http://kwaad.example/x.png", html="<b>"), script="x", rev=5, __proto__={}))
         self.assertEqual(set(d), {"name", "author", "ground", "floor", "back", "items"})

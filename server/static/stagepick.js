@@ -1,12 +1,12 @@
 // The choice of a stage under Look: the stages of the app and your own, each with a picture of it, and what you can do with them.
 import {$, el, api, live, msg, raw, say, set, t} from "./core.js";
 import {Stage, dress, view} from "./stage.js";
-import {STAGES, PARTS, mine, design} from "./stages.js";
+import {STAGES, PARTS, mine, design, later} from "./stages.js";
 import * as builder from "./builder.js";
 
 const BUILT = [["club", "Club"], ...Object.entries(STAGES).map(([id, d]) => [id, d.name])];
 const LOOKS = [[255, 72, 120], [255, 130, 60], [255, 190, 90], [120, 120, 255], [80, 170, 255], [190, 90, 255]].map((c, i) => c.map(v => v * [.8, .95, .6, .9, .7, .9][i]));
-let grid, acts, rev = "", max = 20, line = [], shotStage = null;
+let grid, acts, rev = "", max = 20, debug = false, line = [], shotStage = null;
 
 // A picture of a stage, drawn by the stage itself with six fixed lights
 function shot(D, c) {
@@ -20,15 +20,17 @@ export function draw() { if (line.length && grid.offsetParent) { const [D, c] = 
 const choose = id => { const s = live.S && live.S.settings; if (!s || s.focus) return; set({stage: {...s.stage, set: id}}); dress(live.S.settings); mark(); };
 const now = () => design(view.set) ? view.set : "club", own = () => mine.has(now());
 function mark() {
-  const id = now(), D = design(id); [...grid.children].forEach(b => b.setAttribute("aria-pressed", b.id2 === id));
+  const id = now(), D = design(id); [...grid.children].forEach(b => b.setAttribute("aria-pressed", b.id2 === (debug ? id : id.replace(/later$/, ""))));
   $("#stgedit").textContent = t(own() ? "Edit this stage" : "Build your own from this one"); ["#stgout", "#stgdel"].forEach(q => $(q).hidden = !own());
   $("#stgby").textContent = own() && D.author ? t(`Made by ${D.author}`) : "";
 }
 function fill() {
   const card = (id, name, D) => { const c = el("canvas"), b = el("button.pal.stg", {type: "button", onclick: () => choose(id)}, c, el("b", {}, name)); b.id2 = id; line.push([D, c]); return b; };
-  line = []; grid.replaceChildren(...BUILT.map(([id, name]) => card(id, name, design(id))), ...[...mine].map(([id, d]) => card(id, raw(d.name), d))); mark();
+  line = []; grid.replaceChildren(...BUILT.map(([id, name]) => card(id, name, design(id))), ...[...mine].map(([id, d]) => card(id, raw(d.name), d)),
+    ...(debug ? [...Object.entries(STAGES), ...mine].map(([id, d]) => later(id, d)).filter(Boolean).map(([id, d]) => card(id, raw(d.name), d)) : [])); mark();       // Debug also shows what comes out of the fire
 }
 export async function state(st) {          // the server tells when the own stages changed, on this device or another
+  if (debug !== !!st.settings.debug) { debug = !!st.settings.debug; if (grid.children.length) fill(); }
   if (grid.children.length && st.stages === rev) return mark();
   if (!grid.children.length) fill();
   if (!st.stages || st.stages === rev) return;

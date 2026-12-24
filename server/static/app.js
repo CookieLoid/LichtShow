@@ -152,12 +152,22 @@ function player(st) {
     fetch("/api/wave").then(r => r.json()).then(w => { if (S.track && w.id === S.track.id) W = w; }).catch(() => {}).finally(() => waveBusy = false);
   }
 }
+let F = null;                            // the expected course of an unknown song, that glides along instead of jumping
+function expect() {
+  const n = S.ahead; if (!n || dragTo !== null) return F = null;
+  if (!F || F.song !== S.track.id) return F = {song: S.track.id, power: [...n.power], drop: n.drop, sure: n.sure, from: n, at: performance.now()};
+  if (F.from !== n) { F.from = n; F.at = performance.now(); if (n.drop === null || F.drop === null) F.drop = n.drop; }
+  const past = S.playing ? (performance.now() - F.at) / 1000 : 0;
+  n.power.forEach((v, i) => F.power[i] += (v - F.power[i]) * .06); F.sure += (n.sure - F.sure) * .06;
+  if (n.drop !== null) { const to = Math.max(0, n.drop - past); F.drop += (to - F.drop) * .08; }
+  return F;
+}
 function wave() {
   if (!S || !S.track) return;
-  const c = $("#wave"), d = dur(), at = here(), ok = W.id === S.track.id, [g, w, h] = fit(c), px = drawWave(g, w, h, ok ? W : {}, d, at);
+  const c = $("#wave"), d = dur(), at = here(), ok = W.id === S.track.id, [g, w, h] = fit(c), px = drawWave(g, w, h, ok ? W : {}, d, at, ok && !W.full ? expect() : null);
   g.fillStyle = "#fff"; g.beginPath(); g.roundRect(Math.min(w - 2, px), 8, 2, h - 8, 1); g.fill();
   const a = mmss(at); if ($("#t0").textContent !== a) { name("#t0", a); c.setAttribute("aria-valuenow", Math.floor(at)); c.setAttribute("aria-valuemax", Math.floor(d)); c.setAttribute("aria-valuetext", `${a} of ${mmss(d)}`); }
-  name("#t1", mmss(d)); put("#tinfo", ok && !W.full ? "The wave grows while you listen" : "");
+  name("#t1", mmss(d)); put("#tinfo", ok && !W.full ? F ? "New to me: grey is what I expect next" : "The wave grows while you listen" : "");
 }
 const ctl = (action, value) => api("/api/player", {action, value}).catch(() => {});
 const jump = to => { to = Math.min(Math.max(0, to), dur() - 1); pos0 = to; posAt = performance.now(); ctl("seek", to); };

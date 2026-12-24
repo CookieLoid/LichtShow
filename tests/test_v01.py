@@ -404,15 +404,17 @@ class Pagina(unittest.IsolatedAsyncioTestCase):
         c.names.tags["iemand"] = [("techno", 3)]
         st, d = await self.get("/api/about")
         self.assertEqual((st, d["files"], d["heard"], d["genres"], d["version"]), (200, 1, 1, 1, app.VERSION))
-        self.assertGreater(d["size"], 1000)
+        self.assertGreater(min(d["size"]["files"], d["size"]["heard"]), 1000)
+        self.assertGreaterEqual(d["size"]["all"], d["size"]["files"] + d["size"]["heard"])
         self.assertFalse(any(q in json.dumps(d) for q in ("geheim", c.cfg["key"], c.cfg["cookie"])))
-        for what, rest in (("heard", {"bestand"}), ("genres", {"bestand"}), ("files", set())):
+        for what, rest in (("heard", {"bestand"}), ("files", set())):
             r = await self.web.post("/api/clear", json=dict(what=what), headers=self.ik)
             self.assertEqual(r.status, 200)
             self.assertEqual({e.meta["source"] for e in c.lib.items.values()}, rest)
-        self.assertEqual(c.names.tags, {})
+        self.assertIn("iemand", c.names.tags)            # opgezochte genres blijven altijd bewaard
         self.assertFalse([f for f in os.listdir(c.lib.dir) if f.endswith((".json", ".npy"))])
-        self.assertEqual((await self.web.post("/api/clear", json=dict(what="alles"), headers=self.ik)).status, 400)
+        for what in ("alles", "genres", "lyrics"):
+            self.assertEqual((await self.web.post("/api/clear", json=dict(what=what), headers=self.ik)).status, 400)
 
 
 class Blijft(unittest.IsolatedAsyncioTestCase):

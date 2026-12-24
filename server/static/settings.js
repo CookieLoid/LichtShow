@@ -124,9 +124,7 @@ export function build(box, rerun) {
           language("lang"),
           el("div.item", {}, el("b", {}, "Saved analyses"), el("p.mut", {id: "store"}),
             el("div.row", {}, wipe("files", "Clear my music files", "Clear the analyses of your own music files? Your music stays where it is, and the app starts analysing it again right away. With many songs that takes a while."),
-              wipe("heard", "Clear learned songs", "Clear everything the app learned while you listened? It learns a song again the next time you play it."),
-              wipe("genres", "Clear genres", "Clear the genres that were looked up online? The app looks them up again when a song plays."),
-              wipe("lyrics", "Clear lyric pictures", "Clear the pictures that were found in lyrics? The app looks them up again when a song plays."))),
+              wipe("heard", "Clear learned songs", "Clear everything the app learned while you listened? It learns a song again the next time you play it."))),
           el("div.item", {}, el("b", {}, "Back up"), el("p.mut", {}, "Export saves your settings, moods and colours in one file, without keys or passwords. Import puts them back."), backup())))),
     ...advanced(card("Technical",
       el("div.tech", {},
@@ -148,11 +146,11 @@ const wipe = (what, title, ask) => el("button.small", {type: "button", onclick: 
 // --- technical details ------------------------------------------------------
 let facts = [];
 const span = s => s < 3600 ? Math.round(s / 60) + " min" : s < 172800 ? Math.floor(s / 3600) + " h " + Math.round(s % 3600 / 60) + " min" : Math.round(s / 86400) + " " + t("days");
-const size = b => b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
+const size = b => b >= 5e6 ? (b / 1e9).toFixed(2) + " GB" : (b / 1e6).toFixed(1) + " MB";
 export async function about() {
   const a = await api("/api/about").catch(() => null), st = live.S;
   if (!a || !st) return;
-  $("#store").textContent = [t(a.files + " music files"), t(a.heard + " learned songs"), t(a.genres + " genres looked up"), t((a.lyrics || 0) + " songs with lyric pictures"), size(a.size)].join(", ");
+  $("#store").textContent = [`${t(a.files + " music files")} (${size(a.size.files)})`, `${t(a.heard + " learned songs")} (${size(a.size.heard)})`, t(a.genres + " genres looked up"), t((a.lyrics || 0) + " songs with lyric pictures")].join(", ") + ". " + t(`Everything together takes up ${size(a.size.all)}.`);
   facts = [["Version", a.version], ["Analysis", a.analysis], ["Address", location.origin], ["Server IP", location.hostname], ["Hue Bridge IP", a.bridge || "-"], ["Lights in the show", st.hue.lamps.filter(l => l.on).length + " / " + st.hue.lamps.length],
     ["PC program", st.agent ? st.agent.dev || t("connected") : t("not running")], ["Running for", span(a.uptime)], ["Data folder", a.data], ["Python", a.python]];
   $("#about").replaceChildren(...facts.map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, raw(v)))));

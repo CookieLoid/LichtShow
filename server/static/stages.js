@@ -131,4 +131,6 @@ export const PARTS = {"name": "Club", "author": "Licht Show", "ground": "gloss",
 
 // The stages somebody made or imported here live on the server; they come in once and again when something changed.
 export const mine = new Map();
-export const design = id => mine.get(id) || (Object.hasOwn(STAGES, id) ? STAGES[id] : null);
+const LATER = "later";                    // the stage that comes after another one has burnt down, see blaze.js; with Debug on you can pick it right away
+export const later = (id, d) => d && d.after ? [id + LATER, {...d.after.stage, rev: d.rev + LATER}] : null;
+export const design = (id, debug = true) => { if (mine.has(id)) return mine.get(id); if (Object.hasOwn(STAGES, id)) return STAGES[id]; const a = id.endsWith(LATER) ? id.slice(0, -LATER.length) : "", d = mine.get(a) || STAGES[a]; return d ? debug ? (later(a, d) || [0, d])[1] : d : null; };

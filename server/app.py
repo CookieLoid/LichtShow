@@ -945,6 +945,7 @@ class Core:
             source=src, connected={k: now - v.last_rx < 1.5 for k, v in self.live.items()},
             section=c.section, club=round(c.club * (0.1 + 0.9 * c.drive), 2), style=round(c.club, 2), bpm=round(c.bpm),
             tempo=round(c.bpm * (0.5 if self.lock[0].a.get("half") else 1)) if self.known and self.lock else self.live[src].bpm() if src else None,      # None zolang het niet zeker is
+            ahead=self.live[src].ahead.sketch() if src and (md.cur["playing"] if md else sp.playing) and (not self.known or self.lock and self.lock[0].meta["source"] == "gehoord") else None,      # enkel bij wat nog niet helemaal gekend is
             to_drop=c.to_drop and round(c.to_drop, 1), genre=self.genre_text(),
             hue=dict(status="simulatie" if SIM else self.hue.status, ip=self.cfg["hue"].get("ip"), paired=bool(self.cfg["hue"].get("user")),
                      areas=[{k: a[k] for k in ("id", "name", "n")} for a in self.hue.areas], area=self.cfg["hue"].get("area"), lamps=self.lamps()),
@@ -1546,25 +1547,29 @@ def weight(path):
     return sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(path) for f in fs if os.path.exists(os.path.join(r, f)))
 
 
+def stored():
+    """Hoeveel plaats alles inneemt, in bytes: de analyses van eigen bestanden, wat al luisterend geleerd is, en de hele datamap."""
+    out = dict(files=0, heard=0)
+    for e in list(core.lib.items.values()):
+        k = {"bestand": "files", "spotify": "heard"}.get(e.meta["source"])
+        for f in (e.path, e.path[:-4] + ".json") if k and e.path else ():
+            out[k] += os.path.getsize(f) if os.path.exists(f) else 0
+    return dict(out, all=weight(DATA))
+
+
 @routes.get("/api/about")
 async def about(req):
     """Technische gegevens voor onderaan de instellingen. Geen sleutels."""
     n = collections.Counter(e.meta["source"] for e in core.lib.items.values())
     return web.json_response(dict(version=VERSION, analysis=REV, python=sys.version.split()[0], port=PORT, bridge=core.cfg["hue"].get("ip"), uptime=int(time.time() - core.t0),
-                                  data=DATA, size=await asyncio.to_thread(weight, DATA), files=n["bestand"], heard=n["spotify"], genres=len(core.names.tags), lyrics=len(core.lyrics.songs)))
+                                  data=DATA, size=await asyncio.to_thread(stored), files=n["bestand"], heard=n["spotify"], genres=len(core.names.tags), lyrics=len(core.lyrics.songs)))
 
 
 @routes.post("/api/clear")
 async def clear(req):
     """Wist opgeslagen analyses. Eigen bestanden worden meteen opnieuw geanalyseerd; wat je beluisterde, leert de app opnieuw als je het speelt."""
     what = (await req.json()).get("what")
-    if what == "genres":
-        core.names.tags, core.names.wait = {}, {}
-        core.names.save()
-    elif what == "lyrics":
-        core.lyrics.songs, core.lyrics.wait = {}, {}
-        core.lyrics.save()
-    elif what in ("files", "heard"):
+    if what in ("files", "heard"):
         await asyncio.to_thread(core.lib.clear, "bestand" if what == "files" else "spotify")
         if what == "files":
             async def again():

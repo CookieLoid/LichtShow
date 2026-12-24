@@ -19,7 +19,7 @@ STYLES = ("club", "festival", "bloom", "concert", "forest", "lines")        # ho
 # Elk onderdeel dat decor.js kan tekenen, met hoeveel er van iets in zit (minste, meeste). "lamp": het geeft licht en kan dus voor een lamp staan.
 KINDS = dict(sky=(0, 30), hills=(1, 4), woods=(3, 30), curtain=(4, 60), drape=(1, 20), arch=(1, 3), gothic=(1, 3), tower=(0, 8), column=None, castle=(1, 20), dome=(2, 12), roof=(2, 30),
              stairs=(2, 16), riser=(1, 20), book=(0, 14), panel=(1, 5), balcony=(2, 14), tree=(4, 16), pine=(2, 9), petal=None, leaf=None, flower=(4, 18), vine=(2, 24), mushroom=(0, 12),
-             waterfall=None, tusk=None, fountain=None, ruin=(2, 8), digger=None, torch=None, rock=(1, 10), screen=None, archscreen=None, roundscreen=None, truss=None, mast=None, speakers=(2, 16), subs=(1, 8), wheel=(4, 20), ring=(1, 5),
+             waterfall=None, tusk=None, fountain=None, ruin=(2, 8), digger=None, shell=None, ferris=(8, 36), hall=(3, 40), spire=(2, 14), torch=None, rock=(1, 10), screen=None, archscreen=None, roundscreen=None, truss=None, mast=None, speakers=(2, 16), subs=(1, 8), wheel=(4, 20), ring=(1, 5),
              vault=(0, 6), passage=None, terrace=(0, 12), flight=(4, 24), minaret=(0, 6), kiosk=(3, 9), canopy=None, face=(1, 5), statue=None, cloud=(1, 8), cliff=(2, 10), dove=None, butterfly=None, balloon=None, lily=(3, 8), hoist=None, array=(6, 30),
              spot=None, window=None, rose=(5, 16), gem=None, crystal=None, lantern=None, orb=None, star=(4, 12), tube=None, bulbs=(3, 40), chandelier=(6, 26), moon=None)
 LAMPS = ("spot", "window", "rose", "gem", "crystal", "lantern", "orb", "star", "tube", "bulbs", "chandelier", "moon")
@@ -118,6 +118,11 @@ def tidy(d, inner=False):
             if not isinstance(q, dict):
                 raise StageError(DAMAGED)
             out[k] = dict(x=number(q.get("x"), 0, 1), y=number(q.get("y"), 0, 1), **{a: number(q.get(a), 0.05, 1) for a in size})
+            if k in ("low", "high"):                # lasers mogen elk hun eigen plaats hebben, ten opzichte van het midden van hun rij, en ergens op staan in plaats van hangen
+                if isinstance(q.get("spread"), list) and len(q["spread"]) == 5 and all(isinstance(p, list) and len(p) == 2 for p in q["spread"]):
+                    out[k]["spread"] = [[number(p[0], -1, 1), number(p[1], -1, 1)] for p in q["spread"]]
+                if q.get("stand") is True:
+                    out[k]["stand"] = True
     q = d.get("after")
     if q is not None and not inner:             # na zoveel uur show maakt dit podium plaats voor een ander; zie blaze.js
         if not isinstance(q, dict):

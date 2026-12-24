@@ -94,7 +94,7 @@ instruments are a guess from the genre.
 the intensity, which moves more but still never flashes. Flashes, lasers and the stage are locked as long as it is on, for every device and hotkey. Switch it off and everything is back as it was.
 
 Look and Settings each have a **Simple** and an **Advanced** view. Under **This app** in Settings you choose the language (English, Dutch, French or German), clear saved analyses and
-make a backup. **Technical**, in the Advanced view, has the access code for your phone, the addresses and version of the app, and **Debug**: it shows everything the algorithm measures and decides, as it happens.
+make a backup. **Technical**, in the Advanced view, has the access code for your phone, the addresses and version of the app, and **Debug**: it shows everything the algorithm measures and decides, as it happens. With Debug on, a stage that takes over after another one has burnt down is also in the list of stages.
 
 ### Making and sharing stages
 
@@ -181,7 +181,7 @@ A song inside a DJ set that is also in your music folder is recognised by its so
 
 - **A song it knows** is mapped beforehand: intro, calm part, build-up, drop, groove and ending, each with its own energy. Music that returns gets its colours back.
 - **A song it hears for the first time** starts calm. A small neural network listens to the last sixteen seconds, ten times per second, and estimates how hard the music is and whether a drop is coming. It can't know the future: a drop is judged on the spot and again after 0.3 and 0.6 seconds, and taken back if it was a single hit.
-- **Looking ahead:** a second small network estimates what the next thirty seconds will bring, from what it hears and from what this song did before. Build-ups and lasers use it to start in time. It is an estimate, not a certainty.
+- **Looking ahead:** a second small network estimates what the next thirty seconds will bring, from what it hears and from what this song did before. Build-ups and lasers use it to start in time. It is an estimate, not a certainty. While the app does not know a song yet, the play bar shows it in grey: how strong the next half minute will be, with an open mark where a drop is expected.
 - **Calm music** never flashes. One light at a time slowly swells, and the room opens up when a voice or a long note takes over.
 - **Floating, ethereal music** drifts: slow waves glide through the room and melt into each other. The more powerful the music, the higher the waves, but the room is never fully lit.
 - **A riff or melody without a beat** in dance music plays the lights: each note gets its own light, and when the riff returns, so does the pattern.
@@ -190,7 +190,7 @@ A song inside a DJ set that is also in your music folder is recognised by its so
 - **Dance music** flashes on the hits that matter. For every sixteenth note the app weighs kick, bass, snare, voice and hi-hat, and only what stands out counts. Fast rolls jump from light to light.
 - **Build-ups** start in colour, about once per beat, get faster and whiter, and use two lights at a time more and more often. Just before a known drop the room goes dark.
 - **Drops** start with one or two bright lights, then white strobes on the beat for a few seconds, then colour.
-- **Lasers (High only):** five lasers on the floor and five in the truss, with a layer of their own in the algorithm. For every part of a song it weighs what the music asks for: a riff, a flowing melody, floating sounds, a roll or a climb. Build-ups, breakdowns and grooves get lasers most easily, a drop only when the song really calls for it, and the longer they have been on, the more reason it takes. Floating parts get wide, thin, slow fans. When the music holds its breath before a drop, every light and laser goes out. While the lasers lead, the same movement rolls through your room. You can switch them off under Look.
+- **Lasers (High only):** five lasers on the stage and five up high, whose beams come over the heads of the crowd and never into them, with a layer of their own in the algorithm. For every part of a song it weighs what the music asks for: a riff, a flowing melody, floating sounds, a roll or a climb. Build-ups, breakdowns and grooves get lasers most easily, a drop only when the song really calls for it, and the longer they have been on, the more reason it takes. Floating parts get wide, thin, slow fans. When the music holds its breath before a drop, every light and laser goes out. While the lasers lead, the same movement rolls through your room. You can switch them off under Look.
 - **Moving spots:** the server decides where every spot points, with the speed and the braking of a real moving head. On High your lights follow along: when a spot whips past or turns on the beat, its light takes the flash.
 - **Never everything at once:** a flash uses about a third of the lights, and never more than half.
 - **Genre and energy:** the sound itself decides how energetic a song is. A name (your folder, or *Look up genres online*) only corrects it a little. Looking up sends only the song, album and artist name to iTunes and [MusicBrainz](https://musicbrainz.org).

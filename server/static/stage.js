@@ -17,7 +17,7 @@ export const ages = age => { clock = {age, at: performance.now()}; };           
 export function dress(s) {
   view = s.focus ? {...EMPTY, wall: true, motion: "still", focus: true, set: (s.stage || view).set} : {...view, focus: false, ...s.stage};
   if (calmMotion.matches && view.motion === "full" && !own()) view.motion = "gentle";
-  const D = design(view.set); dressed = JSON.stringify([view, D && D.rev]); view.design = D;      // which stage: the club that is built in here, or one made of parts
+  const D = design(view.set, !!s.debug); dressed = JSON.stringify([view, D && D.rev]); view.design = D;      // which stage: the club that is built in here, or one made of parts
 }
 
 export function fit(c) {                  // sharp on every screen; returns [context, width, height]
@@ -116,7 +116,7 @@ export class Stage {
     const F = i => this.heads[i].ex;
     const la = this.lasers; la.step(dt, !laser); la.place(w, top, floor, edge, gap, s, small);
     if (P) {
-      P.beams(la, s); P.lz = laser ? la : null; P.lamps = L; P.step(dt, e, this.soft, hang && !still ? .4 : move);
+      P.beams(la, s, V.crowd); P.lz = laser ? la : null; P.lamps = L; P.step(dt, e, this.soft, hang && !still ? .4 : move);
       g.fillStyle = "#05060a"; g.fillRect(0, 0, w, h); if (P.wall) e.wall(g, w, 0, 0, s, false, P.wall); P.draw(g, e, false); if (fire && this.fire < SWAP) fire.under(g, this.fire);
     } else e.decor(g, w, top - (small ? 10 : 16), back, L.map((q, i) => ({...q, v: Math.min(1, q.v * (1 - .75 * this.heads[i].out) * (V.wall ? 1 : 1.7))})), F, gap * (V.wall ? 1 : 1.6), !small && V.decor);
     if (V.wall && !P) e.wall(g, w, top + (small ? 5 : 15 * s), back - (small ? 2 : 4 * s), s, small);

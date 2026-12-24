@@ -69,7 +69,7 @@ function boxes() {                        // what is selected, as boxes on the s
   return sel ? [special(sel)] : [];
 }
 const place = k => ({...BASE[k], ...D[k]});
-function special(k) { const G = stage.podium.G, o = place(k), W = o.w * G.W; return k === "band" ? {k, X: G.X(o.x), Y: G.Y(o.y) - o.h * G.U / 2, W, H: o.h * G.U, R: 0} : {k, X: G.X(o.x), Y: G.Y(o.y), W, H: 16, R: 0}; }
+function special(k) { const G = stage.podium.G, o = place(k), W = o.w * G.W; return k === "band" ? {k, X: G.X(o.x), Y: G.Y(o.y) - o.h * G.U / 2, W, H: o.h * G.U, R: 0} : {k, X: G.X(o.x), Y: G.Y(o.y), W, H: 16 + 2 * G.H * Math.max(0, ...(o.spread || []).map(q => Math.abs(q[1]))), R: 0}; }
 const knobs = b => {                      // only the handles that fit: a truss is made longer, a tiny lamp larger; for a finger they stay well clear of the middle
   const c = Math.cos(b.R), s = Math.sin(b.R), at = (x, y) => [b.X + x * c - y * s, b.Y + x * s + y * c], a = Math.max(b.W, 14) / 2, h = Math.max(b.H, 14) / 2, L = {}, thin = b.W < 36, low = b.H < 36, z = finger ? 30 : 0, x = Math.max(a + 5, z), y = Math.max(h + 5, z), up = Math.max(h + 26, z * 1.7);
   if (b.k && b.k !== "band") L.w = at(x, 0); else { if (!thin && !low || thin && low) L.wh = at(x, y); if (!thin) L.w = at(Math.max(x, z * 1.3), 0); if (!low) L.h = at(0, Math.max(y, z * 1.3)); } if (!b.k) { L.turn = at(0, -up); if (L.turn[1] < 10) L.turn = at(0, up + 4); }

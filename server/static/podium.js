@@ -59,7 +59,7 @@ export class Podium {
     this.size = [w, h, k, V.crowd, D.floor, D.back].join(); const had = new Map(this.runs.map(r => [r.sig, r])); this.had = had;        // what did not change is not drawn again: building stays smooth
     Object.assign(this, {D, rev: D.rev, key, k, q}); const G = this.G = this.frame(D, w, h, V.crowd);
     Object.assign(this, {floor: G.floor, back: G.back, w, h, lip: GROUND[D.ground || "gloss"][2]});
-    const b = {...BASE.band, ...D.band}, row = (a, d) => { const o = {...d, ...a}; return {x: G.X(o.x), y: G.Y(o.y), w: o.w * G.W}; }; this.rows = [row(D.low, BASE.low), row(D.high, BASE.high)];
+    const b = {...BASE.band, ...D.band}, row = (a, d) => { const o = {...d, ...a}; return {x: G.X(o.x), y: G.Y(o.y), w: o.w * G.W, spread: o.spread, stand: !!o.stand}; }; this.rows = [row(D.low, BASE.low), row(D.high, BASE.high)];
     let all = []; const gone = []; (D.items || []).forEach((o, i) => { if (!has(o.type)) return; const K = KINDS[o.type]; if (K.screen && !V.wall) return; const to = bare && !(K.screen || K.spot || o.lamp || o.type === "truss" || o.type === "sky") ? gone : all; for (const m of o.pair ? [false, true] : [false]) to.push(Object.assign(this.spot(o, m, G), {i, K, layer: depth(o)})); });
     this.ropes = null; if (bare) { all = this.plain(all, gone, G, V.lasers && this.rows[1]); b.y = Math.max(b.y, ((D.back || BASE.back) + G.line) / 2); }        // whoever plays stands on the floor when the platform is gone
     all.sort((a, b) => a.layer - b.layer); this.all = all;
@@ -207,7 +207,11 @@ export class Podium {
       g.restore();
     }
   }
-  beams(la, s) {                          // the two rows of lasers: five that shine up, five that hang
-    la.at.forEach((q, i) => { const up = i < 5, r = this.rows[up ? 0 : 1], y = up ? Math.max(r.y, Math.abs(this.box.y - r.y) < 15 * s ? this.box.y + 15 * s : 0) : r.y, x = r.x + ((i % 5) / 4 - .5) * r.w, oy = up ? y - 9.5 * s : y + 9.5 * s; Object.assign(q, {x, y, ox: x, oy, X: (x - la.cx) / la.H, Y: .45 + (la.eye - oy) / la.H}); });
+  beams(la, s, crowd) {                   // the two rows of lasers: five that stand, five that hang
+    la.at.forEach((q, i) => {
+      const low = i < 5, r = this.rows[low ? 0 : 1], up = low || r.stand, [dx, dy] = r.spread ? r.spread[i % 5] : [(i % 5) / 4 - .5, 0];
+      let y = r.y + dy * this.G.H; if (low && !r.spread && Math.abs(this.box.y - y) < 15 * s) y = Math.max(y, this.box.y + 15 * s); if (low && crowd) y = Math.min(y, this.h - 54 * s);      // never down among the people: it stands on something just above their heads
+      const x = r.x + dx * r.w, oy = up ? y - 9.5 * s : y + 9.5 * s; Object.assign(q, {x, y, up, ox: x, oy, X: (x - la.cx) / la.H, Y: .45 + (la.eye - oy) / la.H});
+    });
   }
 }

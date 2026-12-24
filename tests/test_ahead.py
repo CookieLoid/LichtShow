@@ -53,6 +53,21 @@ class Vooruit(unittest.TestCase):
             self.assertTrue(0 <= lv.ahead.power() <= 1)
             self.assertTrue(lv.ahead.omen() is None or 0 <= lv.ahead.omen() <= 1)
 
+    def test_schets_voor_de_balk(self):
+        """Wat de afspeelbalk in grijs toont: altijd dertig hoogtes binnen de grenzen, en een drop die nooit in het verleden ligt."""
+        self.assertIsNone(ahead.Ahead().sketch())
+        seen = 0
+        for _, lv in listen(self.F, 100):
+            q = lv.ahead.sketch()
+            if q is None:
+                continue
+            seen += 1
+            self.assertEqual(len(q["power"]), 30)
+            self.assertTrue(all(isinstance(v, int) and 0 <= v <= 100 for v in q["power"]))
+            self.assertTrue(q["drop"] is None or 0 <= q["drop"] <= 31)
+            self.assertTrue(0 <= q["sure"] <= 1)
+        self.assertGreater(seen, 20)
+
     def test_new_song_forgets(self):
         for _, lv in listen(self.F):
             pass
