@@ -69,13 +69,13 @@ class Motion:
         self.zoom, self.meet, self.near = 1.0, 0.0, 0.0          # breedte van de bundel, hoezeer alles op de dj mikt, hoe ver de opbouw is
         self.t, self.x, self.key, self.song, self.sec = None, 0.0, None, None, None
         self.start, self.from_, self.dur, self.wait = self.p.copy(), 0.0, 1.0, np.zeros(n)
-        self.last, self.used, self.loud, self.hard, self.quiet, self.still = [], {}, 0.5, 0.5, False, False
+        self.last, self.used, self.loud, self.level, self.hard, self.quiet, self.still = [], {}, 0.5, 0.5, 0.5, False, False
         self.k, self.dir, self.size, self.base, self.alt = 1.0, 1, 1.0, 0.0, 0.5
         self.top, self.ran, self.hits, self.speed = np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n)
 
     # --- wat hoort er bij dit moment -------------------------------------------
     def part(self, cue):
-        if cue.section == "stil" or self.quiet and cue.section not in ("build", "drop") and not cue.run:
+        if cue.section == "stil" or self.quiet and self.level < (0.15 if cue.heat >= 0.5 else 0.22) and cue.section not in ("build", "drop") and not cue.run:      # enkel als het echt stil is: een gewone break zwaait traag door
             return "park"
         if cue.heat < 0.5:                  # geen dansmuziek: alles blijft traag, en een refrein mag wat ruimer
             return "rise" if cue.section == "build" else "warm" if cue.power > 0.55 and self.hard > 0.4 or self.name_of("warm") and cue.power > 0.4 else "calm"
@@ -125,6 +125,7 @@ class Motion:
             self.song, self.last, self.used, self.key, self.near = cue.song, [], {}, None, 0.0
         x, self.k = self.x, cue.bpm
         self.loud += (0.6 * cue.power + 0.4 * cue.level - self.loud) * (1 - math.exp(-dt / 2.0))
+        self.level += (cue.level - self.level) * (1 - math.exp(-dt / 1.5))
         self.hard += (cue.drive - self.hard) * (1 - math.exp(-dt / 1.5))
         self.quiet = self.loud < (0.42 if self.quiet else 0.3)
         left = cue.to_drop * cue.bpm / 60 if cue.to_drop is not None else None

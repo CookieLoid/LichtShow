@@ -147,7 +147,11 @@ class Lampen(unittest.TestCase):
             o = [np.mean([self.lamps(g, known=known, seed=s).mean() for s in range(3)]) for g in (0.1, 0.5, 0.95)]
             self.assertLess(o[1] * 1.03, o[2])
             f = [sum(self.flashes(self.lamps(g, known=known, seed=s)) for s in range(3)) for g in (0.1, 0.5, 0.95)]
-            self.assertLess(f[0], 0.1 * f[1] + 1)           # een zwakke blijft een zachte zwelling
+            self.assertLess(f[0], f[1])
+            if known:
+                self.assertGreater(f[0], 5)                 # komt de drop er zeker, dan flitst elke opbouw, ook een zwakke
+            else:
+                self.assertLess(f[0], 0.1 * f[1] + 1)       # op gehoor blijft een zwakke een zachte zwelling
             self.assertLess(f[1], f[2])
 
     def test_count_from_numpy(self):
@@ -160,7 +164,7 @@ class Lampen(unittest.TestCase):
                 sh.render(Cue(t=t, song="x", club=0.95, drive=0.9, level=0.8, section="groove" if groove else "build", beat=np.int64(t * 2), phase=t * 2 % 1, bpm=120, progress=0.8, run=0.0 if groove else 1.0, heat=1.0), 6, SET)
 
     def test_weak_one_still_grows(self):
-        o = self.lamps(0.05)
+        o = self.lamps(0.05, known=False)
         self.assertGreater(o[275:350].mean(), 1.3 * o[25:100].mean())
 
     def test_calm_music_never_flashes(self):

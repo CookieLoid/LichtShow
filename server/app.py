@@ -966,7 +966,7 @@ class Core:
     def message(self, i):
         bars, kick = self.meters()
         late = time.monotonic() - (self.s["delay_ms"] / 1000 if self.queue else 0)
-        then = [q for q in list(self.scenes)[-60:] if q[0] <= late][-2:]
+        then = [q for q in self.scenes if q[0] <= late][-2:]       # de hele lijst: met een trage speaker ligt dit tot 1,5 s terug
         m = {"lamps": self.frames, "sp": bars, "k": kick, "fx": then[-1][1] if then else None}      # de laatste twee beelden: zo toont de pagina elke flits
         if any(q[2] for q in then):         # twee laserbeelden, zoals van de lampen
             m["lz"] = [q[2] for q in then]

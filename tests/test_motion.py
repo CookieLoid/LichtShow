@@ -90,6 +90,19 @@ class Grenzen(unittest.TestCase):
             self.assertTrue(((q >= 0) & (q < HEADS)).all() and (np.diff(q) >= 0).all(), n)
 
 
+class Zwaaien(unittest.TestCase):
+    def test_een_gewone_break_hangt_niet_stil(self):
+        """Zolang er muziek klinkt, zwaaien de spots traag door; enkel echte stilte parkeert ze."""
+        for level, stil in ((0.35, False), (0.02, True)):
+            sh, still, best = Show(3), 0, 0
+            for i in range(50 * 60):
+                t = i / 50
+                sh.render(Cue(t=t, song="x", section="break", beat=int(t * 2), phase=t * 2 % 1, bpm=120, heat=1.0, club=1.0, level=level, power=0.05, drive=0.0), 6, {**app.DEFAULTS, "running": True})
+                still = still + 1 if np.abs(sh.motion.v).max() < 1 else 0
+                best = max(best, still)
+            self.assertEqual(best > 50 * 20, stil)
+
+
 class Verloop(unittest.TestCase):
     def test_zelfde_zaad_zelfde_beweging(self):
         a, b = follow(WHOLE)[0], follow(WHOLE)[0]
@@ -199,7 +212,7 @@ class Laserstralen(unittest.TestCase):
             x = i / 50 * 2.1
             run = run + 2.1 / 50 if m.decide(Cue(t=i / 50, section="break", song="x", bpm=126, heat=0.9), x, 0) else 0.0
             best = max(best, run)
-        self.assertLess(best, LONG + 9)
+        self.assertLess(best, LONG["break"] + 9)
 
 
 def lamps(intensity, n=6, heat=0.95, seed=3, swap=None, parts=SHORT, **s):

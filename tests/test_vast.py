@@ -1,6 +1,8 @@
 """Fouten die ooit de lampen stillegden of iets stil lieten verdwijnen, en niet mogen terugkomen."""
 import os
 import sys
+import tempfile
+import time
 import unittest
 
 import numpy as np
@@ -44,6 +46,21 @@ class TweeLampen(unittest.TestCase):
             op = np.diff(np.array(uit), axis=0)
             self.assertEqual(int((op.min(1) > 0.35).sum()), 0)
             self.assertGreater(int((op.max(1) > 0.35).sum()), 10)        # het flitst wel degelijk
+
+
+class TrageSpeaker(unittest.TestCase):
+    def test_podium_wacht_mee(self):
+        """Ook met de langste vertraging krijgt de pagina het deel van het nummer, de lasers en de beweging van de spots."""
+        with tempfile.TemporaryDirectory() as d:
+            app.DATA = d
+            c, now = app.Core(), time.monotonic()
+            for ms in (0, 600, 1500):
+                c.s["delay_ms"], c.queue, c.frames = ms, [1] if ms else [], [[0] * 18]
+                c.scenes.clear()
+                c.scenes.extend((now - (99 - i) / 50, [i], [i], [i]) for i in range(100))
+                m = c.message(0)
+                self.assertTrue(m["fx"] and m["lz"] and m["mv"], ms)
+                self.assertAlmostEqual(99 - m["fx"][0], ms / 20, delta=6)
 
 
 if __name__ == "__main__":

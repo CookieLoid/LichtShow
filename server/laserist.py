@@ -31,7 +31,7 @@ SIZE = {"build": 8, "break": 32, "groove": 16, "drop": 8}          # tellen per 
 WAIT = {"build": 0, "break": 4, "groove": 8, "drop": 8}           # zoveel tellen heeft elk deel eerst voor de gewone lampen
 BASE = {"build": 0.62, "break": 0.58, "groove": 0.25, "drop": 0.08}
 ENOUGH = 0.6
-LONG, PAUSE = 56, {"build": 4, "break": 8, "soft": 8}      # zo lang (tellen) branden ze hoogstens zonder pauze, en zo lang duurt die dan
+LONG, PAUSE = {"build": 56, "break": 32, "soft": 32}, {"build": 4, "break": 16, "soft": 16}      # zo lang (tellen) branden ze hoogstens zonder pauze, en zo lang duurt die dan
 
 
 def seed(cue, n):
@@ -115,7 +115,7 @@ class Laserist:
         kind = "soft" if soft else self.block[0] if self.block else ""
         if out is None or cue.to_drop is not None and cue.to_drop * cue.bpm < 60 * 20 or cue.to_drop is None and cue.progress > 0.85 and cue.flash:
             self.rest = None                    # het laatste stuk voor de drop loopt altijd door
-        elif self.rest is None and self.on >= LONG and kind in PAUSE and x % 8 < 1:
+        elif self.rest is None and kind in PAUSE and self.on >= LONG[kind] and x % 8 < 1:
             self.rest = x - x % 8 + PAUSE[kind]
         elif self.rest is not None and self.off > PAUSE[kind if kind in PAUSE else "break"] - 1.5 and x >= self.rest:
             self.rest = None

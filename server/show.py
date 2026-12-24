@@ -267,7 +267,7 @@ class Show:
         self.pw = 0.7                                                          # hoe krachtig het moment is binnen het nummer
         self.duo = None                                                       # met twee lampen: wie er even wacht
         self.mv_t, self.mv_a, self.mv_c, self.mv_of, self.mv_n = np.full(n, -99.0), np.zeros(n), np.zeros((n, 3)), of(n), []
-        self.mv_h, self.mv_w, self.mv_k = np.zeros(n), np.full(n, -99.0), None        # wie er straks op de tel een puls krijgt; dit zijn de pulsen op de beweging van de spots
+        self.mv_h, self.mv_w, self.mv_s, self.mv_k = np.zeros(n), np.full(n, -99.0), np.full(n, -99.0), None        # wie er straks op de tel een puls krijgt; dit zijn de pulsen op de beweging van de spots
         self.le = 0.0                                                          # waar het naartoe gaat, traag gevolgd
         self.st_part, self.st_dir, self.st_wide, self.st_v, self.st_w = None, 1, 0.8, 1.0, 0.8
         self.n = n
@@ -343,7 +343,7 @@ class Show:
             cue = self.tuned_build(cue, s["builds"])
         if cue.heat < 0.7 and cue.section == "build":     # in rustigere genres groeit het licht naar een hoogtepunt, zonder strobes en zonder zwart
             cue = replace(cue, flash=False, dark=False, to_drop=None)
-        if (cue.section == "build" or cue.run) and self.grade(cue) and cue.flash:      # een zwakke aanloop blijft een zachte zwelling, ook in dansmuziek
+        if (cue.section == "build" or cue.run) and self.grade(cue) and cue.flash and cue.to_drop is None:      # op gehoor blijft een zwakke aanloop een zachte zwelling, ook in dansmuziek
             cue = replace(cue, flash=False)
         self.heat, gentle = cue.heat, cue.heat < GENTLE
         dt = float(np.clip(cue.t - self.li_t, 0, 0.1))
@@ -461,9 +461,15 @@ class Show:
         return out
 
     def steer(self, lamps, n, t):
-        """De stand High: een flits van de muziek gaat naar de lamp waarvan de spot net voorbij zoeft of keert. Even veel flitsen, maar je ziet ze bewegen."""
-        free = sorted((i for i in np.flatnonzero(self.mv_h) if i not in lamps and t - self.ft[i] > 0.3), key=lambda i: -self.mv_h[i])
-        out = [free.pop(0) if free and not self.mv_h[i] and self.rng.random() < self.wild else i for i in lamps]
+        """De stand High: een flits van de muziek gaat naar de lamp waarvan de spot net voorbij zoeft of keert, en anders naar die van de spot die het
+        snelst beweegt. Even veel flitsen, maar je ziet ze bewegen. De eerste gaat voorop: die straalt na, de andere blijven wat zachter."""
+        want = 2 * self.mv_h + np.minimum(1, self.motion.speed[self.mv_of] / 90) + np.array([0.15 * self.rng.random() for _ in range(n)])
+        free = sorted((i for i in range(n) if i not in lamps and t - self.ft[i] > 0.3), key=lambda i: -want[i])
+        out = [free.pop(0) if free and want[free[0]] > want[i] + 0.15 and self.rng.random() < self.wild else i for i in lamps]
+        if out:
+            first = max(out, key=lambda i: want[i])
+            if want[first] > 0.45:
+                self.mv_s[first] = t
         self.mv_h[out] = 0
         return out
 
@@ -477,9 +483,15 @@ class Show:
         wave = np.clip((m.p[1] - 36) / 14, -1, 1) * slow
         rise = np.clip(m.v[1] / 60, 0, 1)
         now = out.max(1)
-        out = out * (1 + k * (0.35 * wave + 0.45 * rise))[h][:, None]
+        out = out * (1 + k * (0.5 * wave + 0.5 * rise))[h][:, None]
         if gentle:
             return out
+        lead = (0 <= t - self.mv_s) & (t - self.mv_s < 0.3)
+        if lead.any():
+            out[~lead & (t - self.ft < 0.3)] *= 1 - 0.35 * k          # wie samen met de voorste lamp flitst, blijft wat zachter
+            for i in np.flatnonzero(self.mv_s == t):
+                c = pal[h[i] % len(pal)]
+                self.mv_t[i], self.mv_a[i], self.mv_c[i] = t, 0.8, c / max(float(np.max(c)), 1e-6)
         # een puls valt altijd op de tel of de halve tel, en nooit in een opbouw: die heeft zijn eigen flitsen
         tick, late = int(2 * (cue.beat + cue.phase)), cue.phase * 2 % 1 < 0.16
         self.mv_n = [q for q in self.mv_n if 0 <= t - q < 1]
@@ -1062,7 +1074,7 @@ class Show:
                     soft = (1 - cue.heat) * (1 - 0.6 * heavy * min(1.0, cue.heat / 0.45))     # hoe dansbaarder, hoe meer klap de zwaarste slagen houden
                     amp, tail, rise = amp * (1 - 0.45 * soft), tail + 0.35 * soft, 0.02 + 0.16 * soft
                 lamps = self.pick(n, k, self.scene.move)
-                if self.wild and self.mv_h.any():
+                if self.wild and (self.mv_h.any() or self.motion.speed.max() > 25):
                     lamps = self.steer(lamps, n, t)
                 if cue.heat < GENTLE:       # de donkerste lampen lichten zacht op, de rest verandert niet
                     amp, hold, tail, rise = 0.9, 0.9, 1.1, 0.7
@@ -1170,6 +1182,8 @@ class Show:
         gehoor verandert het oordeel onderweg. Enkel in dansmuziek: in rustige muziek zegt die maat niets."""
         dt, self.gd_t = cue.t - self.gd_t, cue.t
         g = (2 * cue.good - 1) * min(1.0, max(0.0, (cue.heat - 0.4) / 0.3))
+        if cue.to_drop is not None:
+            g = max(g, -0.5)                    # de drop komt er zeker: dan mag de opbouw hoogstens wat ingetogener
         self.gd = g if not 0 <= dt < 1 else self.gd + min(1.0, dt / 0.8) * (g - self.gd)
         self.faint = self.gd < (-0.55 if self.faint and 0 <= dt < 1 else -0.7)
         return self.faint
