@@ -1,0 +1,272 @@
+"""De bewegende spots (motion.py): waar ze naartoe wijzen, hoe vlug dat mag, en hoe de lampen er in de stand High mee pulsen."""
+import json
+import os
+import sys
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "server"))
+import app
+import laser
+import motion
+from laserist import FIGURES, LONG
+from motion import HEADS, PUSH, TOP, Motion, of
+from show import Cue, Show
+
+PAL = [(0.1, 1, 0.45), (0.15, 0.3, 1), (1, 0.1, 0.6)]
+
+
+def beat(b):
+    P = np.zeros((16, 4))
+    P[::4, 0], P[2::4, 1], P[4::8, 2] = 1, 0.7, 0.8
+    return P
+
+
+def song(parts, bpm=128, heat=0.95, name="x"):
+    """Een nummer als rij (deel, seconden): geeft per beeld de Cue en de eerste maat van dat deel."""
+    t0 = 0.0
+    for sec, dur in parts:
+        for i in range(int(dur * 50)):
+            t = t0 + i / 50
+            x, first = t * bpm / 60, int(t0 * bpm / 60 / 4)
+            build = sec == "build"
+            yield Cue(t=50 + t, club=1.0, section=sec, beat=int(x), phase=x % 1, bpm=bpm, level=0.9 if sec != "break" else 0.6, power=0.9 if sec != "break" else 0.5, since_kick=x % 1 * 60 / bpm,
+                      since_drop=i / 50 if sec == "drop" else 99.0, to_drop=dur - i / 50 if build else None, progress=i / 50 / dur if build else 0.0, heat=heat, song=name,
+                      drive=0.9 if sec != "break" else 0.1, flash=sec != "break", pulse=True, pattern=beat), first
+        t0 += dur
+
+
+WHOLE = (("groove", 32), ("break", 20), ("build", 16), ("drop", 9), ("groove", 40), ("break", 12), ("build", 12), ("drop", 9), ("groove", 20))
+
+
+SHORT = (("groove", 12), ("build", 8), ("drop", 8), ("groove", 12))
+
+
+def follow(parts, n=HEADS, seed=1, **k):
+    m, P, V, names = Motion(n, seed), [], [], []
+    for c, first in song(parts, **k):
+        m.step(c, first)
+        P.append(m.p.copy()), V.append(m.v.copy()), names.append((c.section, m.name))
+    return np.array(P), np.array(V), names, m
+
+
+class Grenzen(unittest.TestCase):
+    def test_nooit_sneller_dan_echte_motoren(self):
+        """Snelheid en versnelling blijven overal binnen wat een echte spot kan, ook in een vlug nummer en met een haperende server."""
+        for bpm in (70, 128, 176, 200):
+            for heat in (0.1, 1.0):
+                P, V, _, _ = follow(WHOLE, bpm=bpm, heat=heat)
+                self.assertTrue(np.isfinite(P).all())
+                self.assertTrue((np.abs(V) <= TOP + 1e-6).all(), bpm)
+                self.assertLess(np.abs(np.diff(V, axis=0)).max() * 50, PUSH * 1.01, bpm)
+                self.assertLess(np.abs(np.diff(P, axis=0)).max() * 50, TOP.max() * 1.01, bpm)
+                self.assertTrue(5 < P[:, 1].min() and P[:, 1].max() < 75, "nooit recht naar beneden of voorbij de horizon")
+                self.assertLess(np.abs(P[:, 0]).max(), 100)
+
+    def test_sprong_in_het_nummer(self):
+        """Een ander nummer, een sprong of een hapering geeft nooit een ruk."""
+        m, r = Motion(8, 2), np.random.RandomState(3)
+        t, x, v, p = 10.0, 0.0, m.v.copy(), m.p.copy()
+        for i in range(4000):
+            dt = float(r.choice((0.0, 0.02, 0.02, 0.05, 0.4)))
+            t, x = t + dt, r.uniform(0, 500) if r.rand() < 0.02 else x + dt * 2.2
+            m.step(Cue(t=t, beat=int(x), phase=x % 1, bpm=float(r.choice((90, 128, 175))), section=str(r.choice(("groove", "break", "build", "drop", "stil"))) if i % 60 == 0 or i == 0 else sec,
+                       song="n%d" % (i // 700), since_drop=x % 40), 0)
+            sec = str(r.choice(("groove", "break", "build", "drop", "stil"))) if i % 60 == 59 else (sec if i else "groove")
+            step = min(dt, 0.1)
+            self.assertTrue((np.abs(m.v - v) <= PUSH * step + 1e-6).all())
+            self.assertTrue((np.abs(m.p - p) <= TOP * step + 1e-6).all())
+            v, p = m.v.copy(), m.p.copy()
+
+    def test_elk_aantal_spots(self):
+        for n in (1, 2, 3, 7, 8, 24, 50):
+            P, _, _, m = follow(WHOLE[:4], n=n)
+            self.assertTrue(np.isfinite(P).all())
+            self.assertEqual(len(m.aim), 2 + 2 * n)
+        for n in range(1, 51):
+            q = of(n)
+            self.assertEqual(len(q), n)
+            self.assertTrue(((q >= 0) & (q < HEADS)).all() and (np.diff(q) >= 0).all(), n)
+
+
+class Verloop(unittest.TestCase):
+    def test_zelfde_zaad_zelfde_beweging(self):
+        a, b = follow(WHOLE)[0], follow(WHOLE)[0]
+        self.assertTrue(np.array_equal(a, b))
+        self.assertGreater(np.abs(a - follow(WHOLE, name="ander nummer")[0]).max(), 5)
+
+    def test_een_figuur_duurt_een_zin(self):
+        """In een groove blijft een figuur een hele zin van 16 tellen, en er komt nooit twee keer na elkaar hetzelfde."""
+        _, _, names, _ = follow((("groove", 90),))
+        N = [q[1] for q in names]
+        at = [i for i in range(1, len(N)) if N[i] != N[i - 1]]
+        gaps = np.diff(at) / 50 * 128 / 60
+        self.assertGreater(len(at), 8)
+        self.assertGreater(gaps.min(), 14)
+        self.assertGreaterEqual(len(set(N)), 5, "afwisseling")
+
+    def test_opbouw_komt_samen_en_staat_dan_stil(self):
+        P, V, _, m = follow((("groove", 16), ("build", 16)))
+        side = np.sin(np.radians(P[:, 0])) * np.tan(np.radians(P[:, 1]))         # waar elke bundel de vloer raakt, gerekend vanaf zijn spot
+        spread = np.ptp(motion.WIDE * m.u + side, axis=1)
+        i = int((32 - 3 * 60 / 128 * 1) * 50)
+        self.assertLess(spread[i], 0.4 * spread[17 * 50], "alles wijst naar de dj")
+        self.assertLess(np.abs(V[i:i + 40]).max(), 12, "de laatste tellen staat het stil")
+
+    def test_drop_klapt_open(self):
+        P, _, names, m = follow((("build", 16), ("drop", 9)))
+        self.assertIn("ready", {q[1] for q in names[:800]}, "in het donker al klaar voor de drop")
+        self.assertEqual(names[830][1], "open")
+        self.assertGreater(P[800 + 60, 1].min(), P[798, 1].mean() + 10, "van laag naar over het publiek")
+        self.assertLess(np.ptp(P[800 + 90:800 + 170], axis=0).max(), 2, "en dan blijven hangen")
+
+    def test_rustig_is_traag(self):
+        for heat in (0.1, 0.45):
+            _, V, _, _ = follow(WHOLE, heat=heat)
+            self.assertLess(np.abs(V).max(), 60, heat)
+            self.assertLess(np.median(np.abs(V)), 12, heat)
+        _, V, _, _ = follow((("break", 30),))
+        self.assertLess(np.abs(V[200:]).max(), 25)
+
+    def test_stil_hangt_geparkeerd(self):
+        _, V, names, _ = follow((("groove", 10), ("stil", 10)))
+        self.assertEqual(names[-1][1], "park")
+        self.assertLess(np.abs(V[-100:]).max(), 0.5)
+
+
+class Pagina(unittest.TestCase):
+    def test_kort_en_leesbaar(self):
+        d = app.Demo()
+        for _ in range(200):
+            d.frames(dict(app.DEFAULTS, running=True))
+            self.assertEqual(len(d.aim), 2 + 2 * HEADS)
+            self.assertTrue(all(isinstance(q, int) for q in d.aim))
+            self.assertLess(len(json.dumps(d.aim)), 130)
+
+    def test_wanneer_niets_beweegt(self):
+        c = app.Core.__new__(app.Core)
+        for focus, motion_, moving, want in ((False, "full", True, True), (False, "gentle", True, True), (False, "still", True, False), (False, "full", False, False), (True, "full", True, False)):
+            c.s = dict(app.DEFAULTS, focus=focus, stage=dict(app.STAGE, motion=motion_, moving=moving))
+            self.assertEqual(c.moving(), want)
+
+
+class Laserstralen(unittest.TestCase):
+    def speel(self, kind, bpm, sec):
+        L = laser.Lasers()
+        L.choose = lambda c, x, f: (kind, 1.0, 0.9, 1)
+        for i in range(600):
+            x = 64 + i / 50 * bpm / 60
+            L.step(Cue(t=i / 50, beat=int(x), phase=x % 1, bpm=bpm, section=sec, progress=i / 600 if sec == "build" else 0.0, since_kick=x % 1 * 60 / bpm, song="x", heat=1.0, pattern=beat), np.eye(3), {}, 0)
+            yield L, L.g * L.level > 0.03
+
+    def test_waaier_en_glijden(self):
+        """Geen waaier breder dan 60 graden, geen brandende straal sneller dan 45 graden per seconde, en nooit twee rijen brede waaiers door elkaar."""
+        for kind in FIGURES:
+            for bpm, sec in ((130, "build"), (175, "groove")):
+                old = None
+                for L, lit in self.speel(kind, bpm, sec):
+                    self.assertLessEqual(np.degrees(3 * L.w.max()), 60.5, kind)
+                    if old is not None:
+                        both = lit & old[2]
+                        v = np.degrees(np.hypot(L.a - old[0], L.d - old[1]) * 1.3)[both] * 50
+                        self.assertLess(v.max(initial=0), 45.5, kind)
+                    if not L.round:
+                        wide = [(lit & (laser.TOP == r) & (L.w > 0.14)).any() for r in (0, 1)]
+                        self.assertFalse(all(wide), kind)
+                    old = L.a.copy(), L.d.copy(), lit
+
+    def test_ademt_in_de_groove(self):
+        """Hoe hard een lange groove er ook om vraagt: na hoogstens anderhalve zin zwijgen de lasers er weer een."""
+        on = []
+        sh, S = Show(3), dict(app.DEFAULTS, intensity=1.3)
+        riff = np.zeros((16, 4))
+        riff[::4, 0], riff[[0, 3, 6, 8, 11, 14], 2] = 1, 1
+        for c, _ in song((("groove", 100),)):
+            c.pattern = lambda b: riff
+            sh.render(c, 6, S, PAL, None)
+            on.append(bool(sh.beam) and sh.beam[0] > 8)
+        runs = [len(q) / 50 * 128 / 60 for q in "".join(".#"[q] for q in on).split(".") if q]
+        self.assertGreater(len(runs), 2)
+        self.assertLess(max(runs), 26)
+        self.assertLess(np.mean(on), 0.6)
+
+    def test_ook_elders_nooit_eindeloos(self):
+        m, x, run, best = laser.Lasers().mind, 0.0, 0.0, 0.0
+        m._decide = lambda cue, x, at: ("sky", 0.5, 0.0, 0)
+        m.song, m.block = "x", ("break", "break", 0)
+        for i in range(12000):
+            x = i / 50 * 2.1
+            run = run + 2.1 / 50 if m.decide(Cue(t=i / 50, section="break", song="x", bpm=126, heat=0.9), x, 0) else 0.0
+            best = max(best, run)
+        self.assertLess(best, LONG + 9)
+
+
+def lamps(intensity, n=6, heat=0.95, seed=3, swap=None, parts=SHORT, **s):
+    """De lampen bij een heel nummer. `swap` vervangt Show.moved, om te zien wat de beweging zelf doet."""
+    sh, out, S = Show(seed), [], dict(app.DEFAULTS, intensity=intensity, **s)
+    if swap:
+        sh.moved, sh.steer = swap, lambda lamps, n, t: lamps
+    for c, _ in song(parts, heat=heat):
+        out.append(sh.render(c, n, S, PAL, None))
+    return np.array(out), sh
+
+
+class Lampen(unittest.TestCase):
+    ZONDER = staticmethod(lambda cue, n, pal, out, gentle, room: out)
+
+    def test_tot_en_met_default_verandert_niets(self):
+        for v, heat in ((0.4, 0.95), (1.0, 0.3), (1.0, 0.95)):
+            self.assertTrue(np.array_equal(lamps(v, heat=heat)[0], lamps(v, heat=heat, swap=self.ZONDER)[0]), v)
+
+    def test_high_pulst_mee(self):
+        a, b = lamps(1.3)[0].max(2), lamps(1.3, swap=self.ZONDER)[0].max(2)
+        self.assertGreater(np.abs(a - b).mean(), 0.01)
+        mid = np.abs(lamps(1.15)[0].max(2) - lamps(1.15, swap=self.ZONDER)[0].max(2)).mean()
+        self.assertGreater(mid, 0.001, "vanaf net boven Default schuift het in")
+
+    def test_puls_valt_op_de_tel(self):
+        sh, S, ph = Show(3), dict(app.DEFAULTS, intensity=1.3), []
+        for c, _ in song(WHOLE):
+            sh.render(c, 6, S, PAL, None)
+            ph += [c.phase * 2 % 1] * int((sh.mv_t == c.t).sum())
+        self.assertGreater(len(ph), 10)
+        self.assertLess(max(min(p, 1 - p) for p in ph), 0.2)
+
+    def test_nooit_allemaal_samen(self):
+        """De klap van de drop mag de hele kamer raken, maar de beweging maakt nergens nieuwe momenten waarop alles samen opspringt."""
+        def together(v):
+            return int((v[1:] - v[:-1] > 0.35).all(1).sum())
+        self.assertEqual(together(lamps(1.3, 2)[0].max(2)), 0, "twee lampen nooit")
+        for n in (3, 6, 50):
+            self.assertLessEqual(together(lamps(1.3, n)[0].max(2)), together(lamps(1.3, n, swap=self.ZONDER)[0].max(2)), n)
+
+    def test_een_lamp_flitst_niet_te_snel(self):
+        for n in (1, 2, 6, 50):
+            v = lamps(1.3, n)[0].max(2)
+            up = v[1:] - v[:-1] > 0.25
+            up[1:] &= ~up[:-1]
+            self.assertLessEqual(max(up[i:i + 50].sum(0).max() for i in range(0, len(up) - 50, 10)), 5, n)
+
+    def test_rustige_muziek_flitst_nooit(self):
+        for n in (1, 6, 50):
+            v = lamps(1.3, n, heat=0.3)[0].max(2)
+            self.assertLess(np.abs(np.diff(v, axis=0)).max(), 0.12, n)
+
+    def test_donker_blijft_donker(self):
+        """Stilte in een opbouw, een valse drop en de laatste tel voor de drop: de beweging voegt niets toe."""
+        sh, S = Show(3), dict(app.DEFAULTS, intensity=1.3)
+        for i, (c, _) in enumerate(song((("groove", 10), ("build", 12)))):
+            c.dark = i > 900
+            v = sh.render(c, 6, S, PAL, None).max()
+        self.assertLess(v, 0.02)
+
+    def test_helderheid_en_focus(self):
+        v = lamps(1.3, bright=[0.0, 0.5])[0]
+        self.assertLessEqual(v.max(), 0.501)
+        a, b = lamps(1.3, focus=True)[0], lamps(1.3, focus=True, swap=self.ZONDER)[0]
+        self.assertTrue(np.array_equal(a, b), "Focus voelt de spots niet")
+
+
+if __name__ == "__main__":
+    unittest.main()

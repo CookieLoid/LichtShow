@@ -32,7 +32,7 @@ async function connect() {
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.modes) live.modes = m.modes;
-    if (m.lamps) { live.now = m.lamps[m.lamps.length - 1]; stage.push(m.lamps, m.fx, m.sp, m.lz); spectrum.set(m.sp, m.k); kick = m.k; }
+    if (m.lamps) { live.now = m.lamps[m.lamps.length - 1]; stage.push(m.lamps, m.fx, m.sp, m.lz, m.mv || null); spectrum.set(m.sp, m.k); kick = m.k; }
     if (m.act) live.act = stage.set.cast = m.act;         // who plays: comes only when it changes
     look.frame(m); setup.frame(m); builder.frame(m);
     if (m.state) try { draw(m.state); } finally { document.body.classList.remove("waiting"); }        // before this there is nothing true to show

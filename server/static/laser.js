@@ -42,7 +42,7 @@ export class Lasers {
         const u = show > 1 ? j / (show - 1) * 2 - 1 : 0, psi = TAU * (j / show + flow), th = a + (round ? wide * Math.cos(psi) : wide * u), ta = lean + (round ? wide * Math.sin(psi) : 0);
         const x = Math.sin(th) * Math.cos(ta), y = up * Math.cos(th) * Math.cos(ta), z = Math.sin(ta);
         let len = z > .05 ? Math.min(LONG, (FAR - NEAR - Z) / z) : LONG, land = false;
-        if (y < -.05) { const q = Y / -y, over = Z + z * q > .15, r = over ? (Y - .1) / -y : q; if (r < len) { len = r; land = over ? 2 : 1; } }       // it lands on the stage, or on the raised hands
+        if (y < -.05) { const q = Y / -y, over = Z + z * q > .15, r = over ? (Y - .2) / -y : q; if (r < len) { len = r; land = over ? 2 : 1; } }       // it lands on the stage, or ends just above the crowd
         const [ex, ey, ee] = this.see(X + x * len, Y + y * len, Z + z * len), l = Math.max(1, Math.hypot(ex - ox, ey - oy));
         rays.push({x, y, z, len, land, ex, ey, ee, nx: -(ey - oy) / l, ny: (ex - ox) / l});
       }

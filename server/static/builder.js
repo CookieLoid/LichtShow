@@ -53,8 +53,8 @@ function select(i, to) { sel = i; stage.podium && (stage.podium.live = typeof i 
 // --- the picture ------------------------------------------------------------------
 const LOOK = [[255, 72, 120], [255, 140, 60], [250, 190, 90], [90, 130, 255], [70, 180, 255], [190, 90, 255]];
 export const opened = () => !!root;
-export function frame(m) { if (!root) return; if (m.sp) kick = m.k; if (demo && m.demo) { frames = true; push(m.demo, m.demo_fx, m.sp, m.demo_lz); } }
-function push(L, fx, sp, lz) { const n = lights; stage.push(n ? L.map(f => Array.from({length: n}, (_, i) => f[Math.floor((i + .5) * f.length / n) % f.length])) : L, fx, sp, lz); }
+export function frame(m) { if (!root) return; if (m.sp) kick = m.k; if (demo && m.demo) { frames = true; push(m.demo, m.demo_fx, m.sp, m.demo_lz, m.demo_mv); } }
+function push(L, fx, sp, lz, mv = null) { const n = lights; stage.push(n ? L.map(f => Array.from({length: n}, (_, i) => f[Math.floor((i + .5) * f.length / n) % f.length])) : L, fx, sp, lz, mv); }
 let restT = 0;
 export function draw(now) {
   if (!root) return;
