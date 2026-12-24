@@ -161,9 +161,9 @@ export class Scene {
 
   // --- LED wall: one picture across the stage ------------------------------------
   wall(g, w, top, low, s, small, box) {   // square panels full of LEDs, big enough to see every single one; box: only this part of the picture, shown by tile()
-    const k = g.getTransform().a || 1, pad = small ? w * .03 : Math.max(w * .115, 92 * s), H = box ? box.h : low - top, dot = Math.max(2, Math.round(H * k / (small ? 22 : 36))), up = box ? Math.ceil : Math.floor, rows = Math.max(12, up(H * k / dot)), cols = Math.max(20, up((box ? box.w : w - pad * 2) * k / dot)), W = cols * dot / k, hh = rows * dot / k, x0 = Math.round((box ? box.x : (w - W) / 2) * k) / k, y0 = Math.round((box ? box.y : low - hh) * k) / k;
-    if (!this.led || this.led.width !== cols || this.led.height !== rows || this.dots !== dot) this.panels(cols, rows, dot);
-    if (!(this.t - this.drawn < .03 && this.drawn <= this.t)) { this.drawn = this.t; this.paint(); }                       // 30 pictures a second are plenty here
+    const k = g.getTransform().a || 1, pad = small ? w * .03 : Math.max(w * .115, 92 * s), H = box ? box.h : low - top, sizes = box ? box.fine.map(q => Math.max(2, Math.round(q * k))) : [Math.max(2, Math.round(H * k / (small ? 22 : 36)))], dot = sizes[0], up = box ? Math.ceil : Math.floor, rows = Math.max(12, up(H * k / dot)), cols = Math.max(20, up((box ? box.w : w - pad * 2) * k / dot)), W = cols * dot / k, hh = rows * dot / k, x0 = Math.round((box ? box.x : (w - W) / 2) * k) / k, y0 = Math.round((box ? box.y : low - hh) * k) / k;
+    if (!this.led || this.led.width !== cols || this.led.height !== rows || this.dots !== sizes.join()) this.panels(cols, rows, sizes);
+    if (!(this.t - this.drawn < .03 && this.drawn <= this.t)) { this.drawn = this.t; this.paint(); for (const v of this.views) if (v.led !== this.led) { v.g.imageSmoothingEnabled = true; v.g.drawImage(this.led, 0, 0, v.led.width, v.led.height); } }                       // 30 pictures a second are plenty here
     const o = this.og;
     o.globalCompositeOperation = "source-over"; o.clearRect(0, 0, 64, 32); o.drawImage(this.led, 10, 7, 44, 18);
     o.globalCompositeOperation = "destination-in"; o.drawImage(this.edge, 0, 0);
@@ -171,13 +171,13 @@ export class Scene {
     g.fillStyle = "#04050a"; g.fillRect(x0 - 4, y0 - 4, W + 8, hh + 6); g.strokeStyle = "#2c3347"; g.lineWidth = 1.2; g.strokeRect(x0 - 4, y0 - 4, W + 8, hh + 6);
     g.imageSmoothingEnabled = false; g.drawImage(this.led, x0, y0, W, hh); g.drawImage(this.mesh, x0, y0, W, hh); g.imageSmoothingEnabled = true;
   }
-  tile(g, p, path) {                      // one screen of a stage that is made of parts: a window on that same big picture
-    const {wx, wy, ww, wh} = this; if (!this.led) return;
+  tile(g, p, path) {                      // one screen of a stage that is made of parts: a window on that same big picture, with finer LEDs the further away it stands
+    if (!this.led) return; const {wx, wy} = this, v = this.views[p.near || 0] || this.views[0], ww = this.ww * v.sx, wh = this.wh * v.sy;
     g.save(); g.translate(p.X, p.Y); g.rotate(p.R); g.fillStyle = "#04050a"; g.fill(path); g.lineJoin = "round"; g.strokeStyle = "#04050a"; g.lineWidth = 8; g.stroke(path); g.strokeStyle = "#343c54"; g.lineWidth = 1.2; g.stroke(path); g.clip(path);
-    g.rotate(-p.R); g.translate(-p.X, -p.Y); g.imageSmoothingEnabled = false; g.drawImage(this.led, wx, wy, ww, wh); g.drawImage(this.mesh, wx, wy, ww, wh); g.restore();
+    g.rotate(-p.R); g.translate(-p.X, -p.Y); g.imageSmoothingEnabled = false; g.drawImage(v.led, wx, wy, ww, wh); g.drawImage(v.mesh, wx, wy, ww, wh); g.restore();
   }
-  panels(cols, rows, dot) {               // everything that only depends on the size
-    this.dots = dot; this.asp = cols / rows; this.drawn = -1;
+  panels(cols, rows, sizes) {             // everything that only depends on the size
+    const dot = sizes[0]; this.dots = sizes.join(); this.asp = cols / rows; this.drawn = -1;
     this.led = make(cols, rows); this.lg = this.led.getContext("2d");                                        // what the LEDs show
     const R = this.rows = Math.min(rows, 36), C = this.cols = Math.round(R * this.asp), N = C * R;              // the flowing pictures are worked out on fewer points and then smoothed
     this.raw = make(C, R); this.rg = this.raw.getContext("2d"); this.im = this.rg.createImageData(C, R);
@@ -185,13 +185,20 @@ export class Scene {
     this.lamp = make(C, 1); this.pg = this.lamp.getContext("2d"); this.li = this.pg.createImageData(C, 1);
     this.pr = new Float32Array(N); this.pa = new Float32Array(N); this.mixed = new Float32Array(C * 4); this.even = new Float32Array(C * 4);
     for (let y = 0, i = 0; y < R; y++) for (let x = 0; x < C; x++, i++) { const X = ((x + .5) / C - .5) * this.asp, Y = (y + .5) / R - .5; this.pr[i] = Math.hypot(X, Y); this.pa[i] = Math.atan2(Y, X); }
-    const M = this.mesh = keep(cols * dot, rows * dot), m = M.getContext("2d"), one = make(dot, dot), q = one.getContext("2d");
-    const e = Math.max(1, Math.round(dot * .17)), z = dot - e; q.fillStyle = `rgba(3,4,9,${dot < 3 ? .3 : .6})`; q.fillRect(z, 0, e, dot); q.fillRect(0, z, z, e);                       // the dark gap round every LED
+    this.views = []; sizes.forEach((d, i) => {      // screens further away have smaller LEDs; the same size is only made once
+      const j = sizes.indexOf(d); if (j < i) { this.views.push(this.views[j]); return; }
+      const c = i ? Math.ceil(cols * dot / d) : cols, r = i ? Math.ceil(rows * dot / d) : rows, led = i ? make(c, r) : this.led;
+      this.views.push({led, g: led.getContext("2d"), mesh: this.weave(c, r, d), sx: c * d / (cols * dot), sy: r * d / (rows * dot)});
+    }); this.mesh = this.views[0].mesh;
+  }
+  weave(cols, rows, dot) {                // the dark lines between the LEDs, and the panels they sit in
+    const M = keep(cols * dot, rows * dot), m = M.getContext("2d"), one = make(dot, dot), q = one.getContext("2d");
+    const e = Math.max(1, Math.round(dot * .17)), z = dot - e; q.fillStyle = `rgba(3,4,9,${dot < 3 ? .3 : dot < 5 ? .46 : .6})`; q.fillRect(z, 0, e, dot); q.fillRect(0, z, z, e);                       // the dark gap round every LED
     if (dot > 5) for (const x of [0, z - 1]) for (const y of [0, z - 1]) q.fillRect(x, y, 1, 1);
     m.fillStyle = m.createPattern(one, "repeat"); m.fillRect(0, 0, M.width, M.height);
     const P = Math.max(6, Math.round(rows / 4)) * dot;                                                      // the panels: a hair apart, and never quite equally bright
     for (let y = 0, j = 0; y < M.height; y += P, j++) for (let x = 0, i = 0; x < M.width; x += P, i++) { m.fillStyle = `rgba(3,4,9,${(.09 * luck(i * 7 + j * 31)).toFixed(3)})`; m.fillRect(x, y, P, P); m.fillStyle = "rgba(2,3,7,.5)"; m.fillRect(x + P - 1, y, 1, P); m.fillRect(x, y + P - 1, P, 1); }
-    const v = m.createLinearGradient(0, 0, M.width * .5, M.height); v.addColorStop(0, "rgba(190,210,255,.05)"); v.addColorStop(.6, "rgba(190,210,255,0)"); m.fillStyle = v; m.fillRect(0, 0, M.width, M.height);      // a breath of light on the glass
+    const v = m.createLinearGradient(0, 0, M.width * .5, M.height); v.addColorStop(0, "rgba(190,210,255,.05)"); v.addColorStop(.6, "rgba(190,210,255,0)"); m.fillStyle = v; m.fillRect(0, 0, M.width, M.height); return M;      // a breath of light on the glass
   }
   paint() {
     const cols = this.cols, rows = this.rows, L = this.was, n = L.length, A = this.mixed, B = this.even, d = this.im.data, asp = this.asp, quiet = this.quiet, base = .14 + .2 * quiet;

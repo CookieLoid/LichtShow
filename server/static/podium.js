@@ -83,7 +83,8 @@ export class Podium {
     const S = all.filter(p => p.K.screen); this.wall = null;
     if (S.length) {                       // however many screens there are, together they show one picture
       const e = S.map(p => { const c = Math.abs(Math.cos(p.R)), s = Math.abs(Math.sin(p.R)), a = (p.W * c + p.H * s) / 2, b = (p.W * s + p.H * c) / 2; return [p.X - a, p.Y - b, p.X + a, p.Y + b]; });
-      const x = Math.max(-9, Math.min(...e.map(q => q[0]))), y = Math.max(-9, Math.min(...e.map(q => q[1]))); this.wall = {x, y, w: Math.max(30, Math.min(w + 9, Math.max(...e.map(q => q[2]))) - x), h: Math.max(20, Math.min(h, Math.max(...e.map(q => q[3]))) - y), glow: S.length > 1 ? .25 : .4};
+      const x = Math.max(-9, Math.min(...e.map(q => q[0]))), y = Math.max(-9, Math.min(...e.map(q => q[1]))); this.wall = {x, y, w: Math.max(30, Math.min(w + 9, Math.max(...e.map(q => q[2]))) - x), h: Math.max(20, Math.min(h, Math.max(...e.map(q => q[3]))) - y), glow: S.length > 1 ? .25 : .4, fine: [.0058, .0076, .0095].map(q => G.H * q)};
+      for (const p of S) { const foot = lim(((p.Y + p.H / 2) / G.H - .3) / .5); p.near = Math.round(2 * (p.layer > 1 ? 1 : p.layer < 1 ? foot * .5 : foot)); }      // how close: a foot high up in the picture stands far away
     }
     this.box = {x: G.X(b.x), y: G.Y(b.y), w: b.w * G.W, h: b.h * G.U};
     const mid = D.heart || (D.items || []).find(o => !o.pair && ["ring", "roundscreen", "rose", "flower"].includes(o.type)) || {x: .5, y: .38}; this.heart = {x: G.X(mid.x), y: G.Y(mid.y)}; this.kind = styleOf(D);       // where the light of this stage starts
