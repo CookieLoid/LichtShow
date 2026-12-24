@@ -1,7 +1,8 @@
 """Wie staat er op het podium: de dj, een band, een orkest, of een of twee mensen met een gitaar of een piano? En met welke instrumenten?
 
 De naam van het genre zegt het meest. Is er geen naam, dan beslist de klank: klinkt het als dansmuziek of als gespeelde muziek, en zitten er
-slagen in? Welke instrumenten er echt meespelen is uit deze kenmerken niet te horen, op drums na; de rest is de gewone bezetting van het genre.
+slagen in? Van de instrumenten zijn enkel de drums, de bas en lang aangehouden klanken betrouwbaar te horen (een piano en een synth uit elkaar houden
+lukte op 171 losse opnames maar in 30 op 100 gevallen); de rest is de gewone bezetting van het genre, die zich naar dat gehoor schikt.
 Weet de app het niet zeker, dan blijft de dj staan."""
 import json
 import os
@@ -11,6 +12,7 @@ import numpy as np
 
 import analysis as A
 import genre
+import moments
 
 DJ, STEP = dict(kind="dj", kit=[]), int(2.5 * A.FPS)
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "band.json")) as f:
@@ -86,15 +88,42 @@ def beaten(f):
     return float(np.clip(max((snare - 0.27) / 0.08, (hat - 0.36) / 0.12), 0, 1)), float(np.median(on.sum(1)))
 
 
+def colour(F):
+    """Hoeveel bas er in zit, hoezeer de klanken aanhouden (synths, strijkers) en hoe helder het klinkt."""
+    F = F[F[:, 0] > 0.02]
+    if len(F) < 5 * A.FPS:
+        return None
+    mid = float((F[:, 2] + F[:, 3]).mean()) + 0.02
+    return float(F[:, 1].mean()) / mid, float(np.mean(moments.airy(F, len(F)))), float(F[:, 3].mean() / (F[:, 2].mean() + 0.02))
+
+
+def suit(kit, sound, firm):
+    """De gewone bezetting van een genre, aangepast aan wat er echt klinkt. `firm`: het genre legt de gitaren vast, zoals bij rock."""
+    if not sound:
+        return kit
+    low, held, bright = sound
+    swap = {}
+    if "synth" not in kit and held > 0.42:
+        swap["keys"] = "synth"                      # lang aangehouden vlakken: een synth
+    elif held < 0.12 and bright < 1.05:
+        swap["keys"] = "piano"                      # losse, uitstervende tonen
+    if not firm and bright < 0.8 and "acoustic" not in kit:
+        swap["electric"] = "acoustic"               # warm en zacht: geen elektrische gitaar
+    out = [swap.get(k, k) for k in kit]
+    if low < 0.27 and len(out) > 3:
+        out = [k for k in out if k not in ("bass", "upright")]
+    return out
+
+
 def whole(F):
-    """Hetzelfde voor een nummer dat helemaal bekend is: (dans, drums, vol, aantal stukken)."""
+    """Hetzelfde voor een nummer dat helemaal bekend is: (dans, drums, vol, aantal stukken, klankkleur)."""
     F = np.asarray(F[:9000], np.float32)
     P = [F[i:i + STEP] for i in range(0, len(F) - STEP + 1, 2 * STEP)]
     P = [p for p in P if p[:, 0].mean() > 0.02]
     if not P:
-        return 0.0, 0.0, 0.2, 0
+        return 0.0, 0.0, 0.2, 0, None
     drums, full = beaten(F)
-    return float(np.mean([dance(p) for p in P])), drums, full, len(P)
+    return float(np.mean([dance(p) for p in P])), drums, full, len(P), colour(F)
 
 
 class Band:
@@ -107,7 +136,7 @@ class Band:
         self.fresh()
 
     def fresh(self):
-        self.sum, self.n, self.at, self.seen = 0.0, 0.0, None, np.zeros((0, 9), np.float32)
+        self.sum, self.n, self.at, self.seen, self.tint = 0.0, 0.0, None, np.zeros((0, A.NF), np.float32), None
 
     def listen(self, F, count, born):
         """De laatste seconden van muziek die nog niemand kent erbij."""
@@ -118,7 +147,7 @@ class Band:
             return
         self.at = count
         f = F[-int(min(STEP, count - born, len(F))):]
-        self.seen = np.concatenate([self.seen, F[-new:, :9]])[-30 * A.FPS:]
+        self.seen = np.concatenate([self.seen, F[-new:]])[-30 * A.FPS:]
         if f[:, 0].mean() > 0.02:                       # stilte zegt niets
             self.sum, self.n = self.sum + min(new / STEP, 1) * dance(f), self.n + min(new / STEP, 1)
 
@@ -131,8 +160,9 @@ class Band:
         self.moved, self.last = self.moved * 0.5 ** (max(0.0, now - self.last) / 60), now       # een mix van een uur is ook maar een nummer: oude wissels vervagen
         lean, who, kit = named(names)
         self.names = (key, *names)
+        self.sound = None
         if song and song[3]:
-            z, drums, full, n = song
+            z, drums, full, n, sound = (*song, None)[:5]
             x = 2.2 * z + (float(np.clip((energy - 0.67) / 0.06, -3, 3)) if energy is not None else 0)
             sure = 1.0
         else:
@@ -140,6 +170,9 @@ class Band:
                 self.listen(*live)
             n, x = self.n, 2.2 * self.sum / (self.n + 1)
             drums, full = beaten(self.seen)
+            if n >= 6 and self.tint is None:       # een keer volstaat: na een vijftiental seconden schikt de bezetting zich
+                self.tint = colour(self.seen)
+            sound = self.tint
             sure = min(1.0, n / 6)                      # pas na een vijftiental seconden is duidelijk dat er echt geen drums in zitten
             if who == "band":
                 drums = 1.0                             # een lange intro van een popnummer is nog geen ballade
@@ -157,7 +190,11 @@ class Band:
         if dj:
             self.set(dict(kind="dj", kit=kit if who == "dj" else []))
         else:
-            self.set(self.cast(who, kit, lean, score, drums, full, sure, heard), drums)
+            act = self.cast(who, kit, lean, score, drums, full, sure, heard)
+            if act["kind"] == "band":
+                act["kit"] = suit(act["kit"], sound, act["kit"][:2] == ROCK.split()[:2] and act["kit"].count("electric") > 1)
+            self.sound = bool(sound)                    # nu is echt gehoord wat er speelt: de bezetting mag zich daar een keer naar schikken
+            self.set(act, drums)
         return self.act
 
     def cast(self, who, kit, lean, score, drums, full, sure, heard=None):
@@ -181,6 +218,6 @@ class Band:
             if self.moved > (1.9 if "dj" in (act["kind"], self.act["kind"]) or drums > 0.8 else 0.85):       # genoeg heen en weer gelopen
                 return
             self.moved += 1
-        elif self.names == self.told:                   # dezelfde mensen wisselen niet midden in een nummer van instrument
+        elif (self.names, self.sound) == self.told or self.names == (self.told or (None,))[0] and not self.sound:                   # dezelfde mensen wisselen niet midden in een nummer van instrument
             return
-        self.act, self.told = act, self.names
+        self.act, self.told = act, (self.names, self.sound)

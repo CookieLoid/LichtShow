@@ -107,7 +107,8 @@ function draw(st) {
   $("#debug").hidden = !debug; stage.lasers.armed = s.running && armed(s);
   const lv = calm("level", g && !silent ? g.level : -1, 0), wd = calm("word", lv < 0 ? "-" : word(lv), 4000); put("#energyword", wd);
   const at = LEVELS.length - 1 - LEVELS.findIndex(l => l[1] === wd); [...$("#energybar").children].forEach((e, i) => e.classList.toggle("on", wd !== "-" && i <= at));
-  name("#genre", cap(t(calm("genre", g && !silent && g.name ? g.name : "-", 4000))));
+  if (g && g.wait && !silent) { for (const k of ["genre", "word", "level"]) delete slow[k]; name("#genre", t("Still listening")); }      // no guess before the app has heard enough
+  else name("#genre", cap(t(calm("genre", g && !silent && g.name ? g.name : "-", 4000))));
   const app = st.source === "pc" && st.agent && (st.video || !st.playing) && st.agent.app && st.agent.app !== "spotify" ? "Listening to " + cap(st.agent.app) : "";
   name("#basis", calm("basis", silent && !st.known ? "" : [app, st.known ? BASIS[st.origin] || "I know this song" : st.learning ? debug ? `New to me, I have learned ${Math.round(st.learning * 100)}% so far` : "New to me, I learn it while it plays" : st.source ? "Following it by ear" : ""].filter(Boolean).map(q => t(q)).join(". "), 3000));
   lamps(st.hue.lamps); player(st); look.state(st); settings.state(st);

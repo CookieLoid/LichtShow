@@ -66,6 +66,7 @@ class Lokaal(unittest.TestCase):
             s.set_art("w" + naam, naam.encode(), [(1, 0, 0)])
             self.assertTrue(s.track["art"].startswith("/api/cover?v="))
             s.exact("a" * 21 + str(i), float(i), True, now)          # de extensie geeft het echte id door
+            s.exact("a" * 21 + str(i), float(i) + 1.3, True, now + 1.3)       # pas als titel en id even stilstaan, horen ze zeker samen
             self.assertEqual(s.track["real"], "a" * 21 + str(i))
             asyncio.run(s.poll())
         self.assertEqual((self.vragen, s.shuffle, s.repeat, s.status), ([], True, "track", "gekoppeld"))

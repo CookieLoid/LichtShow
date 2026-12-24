@@ -14,6 +14,7 @@ import aiohttp
 import numpy as np
 from PIL import Image
 
+SETTLE = 1.2            # zo lang moeten titel en id allebei stilstaan voor de app ze samenvoegt; bij snel doorklikken lopen ze door elkaar
 HERE = 6            # zo lang (s) geldt een melding van het pc-programma
 AUTH = "https://accounts.spotify.com"
 
@@ -66,7 +67,7 @@ class Spotify:
         self.exact_t, self.ask_t = -99.0, 0.0  # laatste exacte stand van de Spotify-extensie
         self.here, self.here_t, self.new_key = None, -99.0, None      # wat Windows over Spotify op de pc zegt
         self.block = 0.0        # tot dan wil Spotify geen vragen meer
-        self.real = None        # laatste nummer-id van de Spotify-extensie
+        self.real, self.real_t, self.track_t = None, -99.0, -99.0        # laatste nummer-id van de Spotify-extensie, sinds wanneer, en sinds wanneer deze titel er staat
         self.art, self.tag, self.pic = None, "", None       # hoes van Windows, en bij welk nummer die hoort
         self.find = lambda name, artist, dur, real: real     # vindt het id waaronder een nummer al bekend is
         self.wake = asyncio.Event()  # na een knop meteen opnieuw kijken wat er speelt
@@ -119,7 +120,9 @@ class Spotify:
         self.shuffle, self.repeat = m.get("shuffle") is True, m.get("repeat") if m.get("repeat") in ("context", "track") else "off"
         pos, dur = num("pos"), num("dur")
         if not same or abs(self.track["dur"] - dur) > 3 and dur:
-            real = self.real if self.real and self.real != (self.track or {}).get("real") else None
+            # titel en id komen los van elkaar binnen. Enkel als het id zeker veranderd is sinds het vorige nummer, hoort het bij deze titel
+            old = (self.track or {}).get("real")
+            real, self.track_t = self.real if self.real and (old or not self.track) and self.real != old and now - self.real_t < 3 else None, now
             self.track = dict(id=self.find(name, artist, dur, real) or "pc" + hashlib.sha256("|".join(key).encode()).hexdigest()[:16], real=real, name=name,
                               lead=artist.split(",")[0].strip(), album=str(m.get("album") or "")[:200], artist=artist, dur=dur, art=None)
             self.palette = None
@@ -210,7 +213,9 @@ class Spotify:
     def exact(self, tid, pos, playing, now):
         """Stand rechtstreeks uit de Spotify-app op je pc: nauwkeuriger en sneller dan de web-API."""
         new, self.real = tid != self.real, tid
-        if self.at_pc(now) and new and self.track.get("real") is None:
+        if new:
+            self.real_t = now
+        if self.at_pc(now) and self.track.get("real") is None and now - self.real_t >= SETTLE and now - self.track_t >= SETTLE:      # allebei al even hetzelfde: dan horen ze samen
             self.track["real"] = tid
             self.track["id"] = self.find(self.track["name"], self.track["artist"], self.track["dur"], tid) or tid
         if not self.track or tid not in (self.track["id"], self.track.get("real")):

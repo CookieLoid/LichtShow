@@ -11,14 +11,16 @@ import unicodedata
 
 VERSION = 1
 MAX = 20                    # zoveel eigen podia kun je bewaren
-ITEMS, PLACES, SPOTS, MOVERS = 120, 60, 24, 32      # hoogstens zoveel onderdelen, plaatsen voor lampen, spots en bewegende delen: anders wordt tekenen te traag
+ITEMS, PLACES, SPOTS, MOVERS = 180, 60, 24, 32      # hoogstens zoveel onderdelen, plaatsen voor lampen, spots en bewegende delen: anders wordt tekenen te traag
 SIZE = 60_000               # zo groot mag een podiumbestand zijn, in bytes
 GROUNDS = ("gloss", "wood", "grass", "dark")
 MOVES = ("turn", "sway", "breathe")
+STYLES = ("club", "festival", "bloom", "concert", "forest", "lines")        # hoe het licht over het decor loopt; zie style.js
 # Elk onderdeel dat decor.js kan tekenen, met hoeveel er van iets in zit (minste, meeste). "lamp": het geeft licht en kan dus voor een lamp staan.
 KINDS = dict(sky=(0, 30), hills=(1, 4), woods=(3, 30), curtain=(4, 60), drape=(1, 20), arch=(1, 3), gothic=(1, 3), tower=(0, 8), column=None, castle=(1, 20), dome=(2, 12), roof=(2, 30),
              stairs=(2, 16), riser=(1, 20), book=(0, 14), panel=(1, 5), balcony=(2, 14), tree=(4, 16), pine=(2, 9), petal=None, leaf=None, flower=(4, 18), vine=(2, 24), mushroom=(0, 12),
              waterfall=None, rock=(1, 10), screen=None, archscreen=None, roundscreen=None, truss=None, mast=None, speakers=(2, 16), subs=(1, 8), wheel=(4, 20), ring=(1, 5),
+             vault=(0, 6), passage=None, terrace=(0, 12), flight=(4, 24), minaret=(0, 6), kiosk=(3, 9), canopy=None, face=(1, 5), statue=None, cloud=(1, 8), cliff=(2, 10), dove=None, butterfly=None, balloon=None, lily=(3, 8), hoist=None, array=(6, 30),
              spot=None, window=None, rose=(5, 16), gem=None, crystal=None, lantern=None, orb=None, star=(4, 12), tube=None, bulbs=(3, 40), chandelier=(6, 26), moon=None)
 LAMPS = ("spot", "window", "rose", "gem", "crystal", "lantern", "orb", "star", "tube", "bulbs", "chandelier", "moon")
 DAMAGED = "This stage file is damaged"
@@ -107,8 +109,10 @@ def tidy(d):
         raise StageError(f"A stage can hold {MOVERS} moving parts at most")
     out = dict(name=text(d.get("name")) or "My stage", author=text(d.get("author")), ground=d["ground"] if d.get("ground") in GROUNDS else "gloss",
                floor=number(d.get("floor", 0.76), 0.6, 0.94), back=number(d.get("back", 0.63), 0.35, 0.93))
+    if d.get("style") in STYLES[1:]:
+        out["style"] = d["style"]
     out["back"] = min(out["back"], out["floor"] - 0.01)
-    for k, size in dict(band=("w", "h"), low=("w",), high=("w",)).items():
+    for k, size in dict(band=("w", "h"), low=("w",), high=("w",), heart=()).items():
         q = d.get(k)
         if q is not None:
             if not isinstance(q, dict):

@@ -2,6 +2,8 @@
 Alles kijkt enkel terug in de tijd, dus het werkt hetzelfde voor een bekend nummer als voor muziek die nu voor het eerst speelt."""
 import numpy as np
 
+import toll
+
 FPS = 50
 WARM = 3 * FPS     # in de eerste seconden is er nog niets om mee te vergelijken
 
@@ -75,6 +77,9 @@ def drums(F):
         # enkele heel zware slagen, hoogstens twaalf seconden nadat de drums invallen en voor er een vaste beat loopt: ze kondigen iets aan
         solo = heavy[i] and 1 <= heavy[max(0, i - 200):i].sum() and heavy[max(0, i - 400):i].sum() < 8 and not heavy[max(0, i - 1000):max(0, i - 600)].any()
         w = max(rise[min(i + 5, len(F) - 1)] * min(1.0, 0.35 + 0.35 * near), 0.75 * solo)
+        # een trommel slaat in: het laag springt op. Een medeklinker van een stem boven een aanzwellende toon doet dat niet
+        was = low[max(0, i - 6):i]
+        w *= min(1.0, max(0.0, (low[i:i + 5].max() - was.min()) / (was.mean() + 0.1) - 0.42) / 0.25)
         if w > 0.25 and i - last >= 5:
             out.append((int(i), float(w)))
             last = i
@@ -86,7 +91,7 @@ class Watch:
     Een drumslag telt meteen, maar enkel waar er net een slag viel is er iets te herrekenen."""
 
     def __init__(self):
-        self.at, self.slow, self.voice, self.wall, self.high, self.hit, self.air = 0, -1, 0.0, 0.0, 1e-6, None, 0.0
+        self.at, self.slow, self.voice, self.wall, self.high, self.hit, self.air, self.toll = 0, -1, 0.0, 0.0, 1e-6, None, 0.0, 0.0
 
     def step(self, F, count, born):
         """F: het geheugen van het gehoor, `count`: hoeveel beelden er al waren, `born`: waar dit nummer begon."""
@@ -98,6 +103,7 @@ class Watch:
             self.slow = count // 5
             self.high = float(np.percentile(F[-400:, 8], 97)) + 1e-6
             self.wall = float(wall(F[-100:])[-1])
+            self.toll = toll.now(F[-min(len(F), max(count - born, 1)):])
             if self.slow % 5 == 0:
                 self.air = float(airy(w[-8 * FPS:], len(w[-8 * FPS:]))[-1])
             self.voice = float(voice(w[-320:])[-1]) if len(w) > WARM else 0.0

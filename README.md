@@ -88,7 +88,7 @@ This changes only the picture; your lights always stay in it.
 Who performs follows the music: a DJ for dance music, a band with the instruments that suit the genre, an orchestra, or one or two people with a guitar or a piano. The app hears whether there are drums; the other
 instruments are a guess from the genre.
 
-**Which stage** is up to you: the club, a fairy-tale festival stage, a concert hall, a clearing in the forest, or only light. See *Making and sharing stages* below.
+**Which stage** is up to you: the club, a fairy-tale festival stage, a concert hall, a clearing in the forest, or only light. Every stage has its own style of light: flames and sweeping beams on a festival, petals and light that opens like a flower, warm slow light in a concert hall, fireflies in the forest. The energy and the timing always come from the music. See *Making and sharing stages* below.
 
 **Focus mode**, at the top of Settings, is for whoever finds all of this too much. Nothing flashes, the colours turn pastel, every change is slow, the stage is quiet and the page shows less. It starts at Calm; you may raise
 the intensity, which moves more but still never flashes. Flashes, lasers and the stage are locked as long as it is on, for every device and hotkey. Switch it off and everything is back as it was.

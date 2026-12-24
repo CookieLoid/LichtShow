@@ -19,6 +19,7 @@ import genre
 import hits
 import journey
 import moments
+import toll
 import tease
 import tones
 import vibe
@@ -231,6 +232,7 @@ class Entry:
             self.bloom, self.drums = moments.voice(self.F), moments.drums(self.F) if self.meta["source"] != "plan" else []
             self.wall = moments.wall(self.F)
             self.air = moments.airy(self.F)
+            self.toll = toll.song(self.F) if self.meta["source"] != "plan" else np.zeros(1)
             self.mid = A.rolling(self.F)
             self.bare = moments.bare(self.F, self.a["bpm"]) if self.meta["source"] != "plan" else np.zeros((2, 1))
             self.drum_t = [i / A.FPS for i, w in self.drums]
@@ -301,6 +303,7 @@ class Entry:
         k2 = bisect.bisect_right(self.hit_t, pos) - 1
         if k2 >= 0 and pos - self.hit_t[k2] < (self.hits[k2][2] or 0.8 * per) + 0.02:
             hit = (k2, pos - self.hit_t[k2], *self.hits[k2][1:])
+        step = a["steps"][min(i, len(a["steps"]) - 1)] if a.get("steps") and sec == "build" and i >= 0 else 0
         held = None
         if run and any(q["d"] and pos < q["s"] < pos + 40 * per for q in self.teases):
             run = 0.0                           # de aanloop begint pas waar de klim begint
@@ -341,7 +344,7 @@ class Entry:
         wall = float(self.wall[min(max(int(pos * A.FPS), 0), len(self.wall) - 1)]) if len(self.wall) else 0.0
         kaal, gat = (float(q) for q in self.bare[:, min(max(int(pos * 10), 0), self.bare.shape[1] - 1)])
         note, tune = tones.at(self.notes, self.tune, pos)
-        return dict(note=note, tune=tune, air=float(self.air[min(max(int(pos * 2), 0), len(self.air) - 1)]), bare=kaal, gap=gat, good=good, power=float(self.might[min(max(int(pos * 2), 0), len(self.might) - 1)]), lean=float(self.lean[min(max(int(pos * 2), 0), len(self.lean) - 1)]), held=held, wall=wall, bloom=bloom, drum=drum, mid=mid, lift=lift, force=force, zest=self.nature[0], busy=self.nature[1], vim=self.nature[2], climb=climb, club=self.club, drive=drive, section=sec, beat=beat, phase=float(np.clip(ph, 0, 0.999)), bpm=bpm,
+        return dict(step=step if held is None and sec == "build" else 0, note=note, tune=tune, toll=float(self.toll[min(max(int(pos * 10), 0), len(self.toll) - 1)]), air=float(self.air[min(max(int(pos * 2), 0), len(self.air) - 1)]), bare=kaal, gap=gat, good=good, power=float(self.might[min(max(int(pos * 2), 0), len(self.might) - 1)]), lean=float(self.lean[min(max(int(pos * 2), 0), len(self.lean) - 1)]), held=held, wall=wall, bloom=bloom, drum=drum, mid=mid, lift=lift, force=force, zest=self.nature[0], busy=self.nature[1], vim=self.nature[2], climb=climb, club=self.club, drive=drive, section=sec, beat=beat, phase=float(np.clip(ph, 0, 0.999)), bpm=bpm,
                     level=lv[int(np.clip(pos * 10, 0, len(lv) - 1))] if lv else 0.5,
                     since_kick=pos - a["kicks"][k] if k >= 0 else 9.0, since_drop=since, to_drop=to, tension=tension, **{"arc": float(np.interp(pos * 10, np.arange(len(arc)), arc)), "song": self.meta["id"], **story}, dark=any(s <= pos < e for s, e in stops),
                     progress=prog, run=run, flash=flash, pace=pace, hit=hit, boom=boom, riff=float(self.riff[min(max(int(pos * 10), 0), len(self.riff) - 1)]), high=float(np.clip(hi, 0, 1)), pattern=self.pattern,
@@ -508,9 +511,10 @@ class Library:
 
     def alias(self, name, artist, dur, real=None):
         """Onder welk id is dit Spotify-nummer al geleerd? Windows kent het id van Spotify niet, dus telt ook titel, artiest en lengte."""
-        if real and "spotify:" + real in self.items:
-            return real
         t, a = words(name), words(artist)
+        known = self.items.get("spotify:" + real) if real else None
+        if known and (words(known.meta["title"]) & t if t else known.meta["title"] == name):       # een id van een ander nummer telt niet
+            return real
         for k, e in self.items.items():
             if e.meta["source"] == "spotify" and k.startswith("spotify:") and abs(e.a["dur"] - dur) < 2 and words(e.meta["title"]) == t and a & words(e.meta["artist"]):
                 return k[8:]
@@ -628,6 +632,8 @@ class Learner:
     def spotify(self, track, pos, now, known=None):
         """Nieuwe meting van Spotify. Geeft (track, F) als er genoeg gehoord is voor een (betere) analyse."""
         done, off = None, pos - now
+        if self.track and track and track["id"] == self.track["id"] and track.get("name") != self.track.get("name"):
+            self.rows, self.offs, self.track = [], [], None      # hetzelfde id bij een andere titel: wat er gehoord is, hoort misschien bij een ander nummer
         other = self.track is None or track is None or track["id"] != self.track["id"]
         if other or (self.offs and abs(off - float(np.median(self.offs))) > 1.0):
             done = self.cut()

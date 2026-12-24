@@ -57,7 +57,7 @@ const PACE = [.05, .25, .25, .5, .03];
 
 export class Scene {
   constructor() {
-    Object.assign(this, {view: {}, move: 1, part: SILENT, q: 0, beat: 0, at: 0, since: 99, heat: .3, bpm: 120, big: 0, kick: 0, light: 0, calm: 0, bars: Array(48).fill(0), col: [[255, 120, 60], [70, 110, 255]], bits: [], shot: false, was: [], rip: [], fade: 1, last: 0, len: 1000, sway: 0, tempo: 120, seen: SILENT, seenT: 0, quiet: 1, pace: .05, jolt: 0, loud: .4, seat: 0});
+    Object.assign(this, {view: {}, move: 1, part: SILENT, q: 0, beat: 0, at: 0, since: 99, heat: .3, bpm: 120, big: 0, kick: 0, light: 0, calm: 0, bars: Array(48).fill(0), col: [[255, 120, 60], [70, 110, 255]], bits: [], shot: false, was: [], rip: [], fade: 1, last: 0, len: 1000, sway: 0, tempo: 120, seen: SILENT, seenT: 0, quiet: 1, pace: .05, jolt: 0, loud: .4, hype: 0, seat: 0});
     this.pic = this.picture("silk"); this.old = null;
     this.haze = clouds(256, 128); this.dot = dot();
     this.act = new Act((g, box, off, k) => { const l = this.light; this.light *= k; this.booth(g, box.x, box.y, box.h * 136 / 130 / 96, off); this.light = l; }); this.cast = null;         // who plays: the server tells
@@ -71,7 +71,7 @@ export class Scene {
   picture(look) { return Object.assign(Object.create(this), {look, draw: FX[look], run: 0, seed: 1 + (Math.random() * 90 | 0), dir: this.part === BUILD ? -1 : this.part === DROP || Math.random() < .5 ? 1 : -1, turn: Math.random() < .5 ? 1 : -1}); }     // every picture runs in its own way, also while it fades out
 
   step(dt, lamps, kick, still, move = 1) {          // lamps: [[r, g, b] 0..255, ...]; move: how much may move, 0 (Still), .4 (Gentle) or 1 (Full)
-    const focus = this.view.focus, beats = move < 1 ? .5 : 1, choice = focus ? QUIET : FITS[this.part];
+    const focus = this.view.focus, beats = move < 1 ? .5 : 1, choice = focus ? QUIET : (this.pics || FITS)[this.part];
     this.still = still; this.move = move; this.t = (this.t || 0) + dt / 1000;
     this.kick = Math.max(kick / 100, this.kick * Math.exp(-dt / 130));
     this.q += ((this.goal || 0) - this.q) * (1 - Math.exp(-dt / 250));
@@ -100,6 +100,8 @@ export class Scene {
     this.pk = lim((this.pk || 0) + (this.song && !focus && this.song === this.pn ? dt / 900 : -dt / 1300)); this.pt = (this.pt || 0) + dt / 1000 * (still ? .25 : move < 1 ? .5 : 1);
     this.fade = Math.min(1, this.fade + dt / this.len); if (this.fade >= 1) this.old = null;
     this.quiet += ((this.part === CALM || this.part === SILENT || this.heat < .45 ? 1 : 0) - this.quiet) * (1 - Math.exp(-dt / (drop ? 200 : 1500)));
+    const hype = this.part === DROP ? .55 + .45 * this.heat : this.part === GROOVE ? lim(1.5 * this.heat * this.loud - .3) * (Math.floor(this.sway / 32) % 2 ? .55 : 1) : this.part === BUILD ? .75 * this.q * this.heat : 0;      // how much the DJ lets go
+    this.hype += (hype - this.hype) * (1 - Math.exp(-dt / (drop ? 150 : 900)));
     this.pace += (PACE[this.part] + (this.part === BUILD ? this.q : 0) - this.pace) * (1 - Math.exp(-dt / (drop ? 200 : 1200)));
     let push = 0;
     lamps.forEach((p, i) => {             // what the wall remembers of every lamp: its colour, and its light with a soft tail
@@ -266,18 +268,18 @@ export class Scene {
   }
   booth(g, x, floor, s, off) {
     const t = this.sway, W = 96 * s, H = 34 * s, y = floor - H, lit = off ? .15 : .35 + .65 * this.light, [a, b] = this.col;
-    const up = this.still || this.part === SILENT ? 0 : Math.abs(Math.sin(Math.PI * t)) * (1.5 + 5 * this.heat) * s * this.move, wild = this.move === 1 && (this.part === DROP || this.part === BUILD && this.q > .7);
-    // the DJ
-    const sh = y - 25 * s - up, hy = sh - 12 * s - up * .4, arm = wild && !this.still ? 1 : 0, pump = arm * Math.abs(Math.sin(Math.PI * t)) * 7 * s;
+    const up = this.still || this.part === SILENT ? 0 : (Math.abs(Math.sin(Math.PI * t)) * 6.5 * this.hype + 1.3 * (.5 + .5 * Math.sin(Math.PI * t)) * (1 - this.hype)) * s * this.move, lean = this.still ? 0 : Math.sin(Math.PI * t / 4) * 3.2 * (1 - .75 * this.hype) * s * this.move * (this.part === SILENT ? 0 : 1), wild = this.move === 1 && (this.hype > .62 && Math.floor(t / 8) % 3 !== 1 || this.part === BUILD && this.q > .8);
+    // the DJ: works the desk and sways along in calm parts, nods in a groove, and only jumps when the music lets go
+    const sh = y - 25 * s - up, hy = sh - 12 * s - up * .4 + 1.6 * s * (1 - this.hype) * Math.abs(Math.sin(Math.PI * t)) * this.move * (this.still || this.part === SILENT ? 0 : 1), X = x + lean, arm = wild && !this.still ? 1 : 0, pump = arm * Math.abs(Math.sin(Math.PI * t)) * 7 * s;
     g.fillStyle = "#05060a"; g.strokeStyle = "#05060a"; g.lineCap = "round"; g.lineJoin = "round";
-    g.beginPath(); g.moveTo(x - 19 * s, y + 2); g.quadraticCurveTo(x - 21 * s, sh + 3 * s, x - 9 * s, sh); g.lineTo(x + 9 * s, sh); g.quadraticCurveTo(x + 21 * s, sh + 3 * s, x + 19 * s, y + 2); g.fill();
+    g.beginPath(); g.moveTo(x - 19 * s, y + 2); g.quadraticCurveTo(X - 21 * s, sh + 3 * s, X - 9 * s, sh); g.lineTo(X + 9 * s, sh); g.quadraticCurveTo(X + 21 * s, sh + 3 * s, x + 19 * s, y + 2); g.fill();
     g.strokeStyle = rgba(b, .55 * lit); g.lineWidth = 1.3 * s; g.stroke();
-    g.beginPath(); g.ellipse(x, hy, 7.2 * s, 8.8 * s, 0, 0, 7); g.fill(); g.stroke();
-    g.strokeStyle = rgba(a.map(v => 60 + v * .75), .5 + .5 * lit); g.lineWidth = 2 * s; g.beginPath(); g.arc(x, hy - 1 * s, 8.6 * s, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
-    g.fillStyle = "#1b2030"; for (const d of [-1, 1]) { g.beginPath(); g.roundRect(x + d * 8 * s - 2.2 * s, hy - 3 * s, 4.4 * s, 8 * s, 2 * s); g.fill(); }
+    g.beginPath(); g.ellipse(X + lean * .5, hy, 7.2 * s, 8.8 * s, 0, 0, 7); g.fill(); g.stroke();
+    g.strokeStyle = rgba(a.map(v => 60 + v * .75), .5 + .5 * lit); g.lineWidth = 2 * s; g.beginPath(); g.arc(X + lean * .5, hy - 1 * s, 8.6 * s, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
+    g.fillStyle = "#1b2030"; for (const d of [-1, 1]) { g.beginPath(); g.roundRect(X + lean * .5 + d * 8 * s - 2.2 * s, hy - 3 * s, 4.4 * s, 8 * s, 2 * s); g.fill(); }
     g.strokeStyle = "#05060a"; g.lineWidth = 6 * s;
-    g.beginPath(); g.moveTo(x - 15 * s, sh + 5 * s); g.quadraticCurveTo(x - 27 * s, sh + 14 * s, x - 22 * s, y - 1 * s); g.stroke();
-    g.beginPath(); g.moveTo(x + 15 * s, sh + 5 * s); if (arm) g.quadraticCurveTo(x + 27 * s, sh - 2 * s, x + 23 * s, sh - 25 * s - pump); else g.quadraticCurveTo(x + 27 * s, sh + 14 * s, x + 22 * s, y - 1 * s); g.stroke();
+    g.beginPath(); g.moveTo(X - 15 * s, sh + 5 * s); g.quadraticCurveTo(X - 27 * s, sh + 14 * s, x - 22 * s, y - 1 * s); g.stroke();
+    g.beginPath(); g.moveTo(X + 15 * s, sh + 5 * s); if (arm) g.quadraticCurveTo(X + 27 * s, sh - 2 * s, X + 23 * s, sh - 25 * s - pump); else g.quadraticCurveTo(X + 27 * s, sh + 14 * s, x + 22 * s, y - 1 * s); g.stroke();
     // decks, mixer and the desk
     g.fillStyle = "#10131c"; for (const d of [-1, 1]) { g.beginPath(); g.ellipse(x + d * 27 * s, y - 1.5 * s, 15 * s, 3.6 * s, 0, 0, 7); g.fill(); g.strokeStyle = rgba(d < 0 ? a : b, .7 * lit); g.lineWidth = 1; g.stroke(); }
     g.fillStyle = "#090b12"; g.beginPath(); g.moveTo(x - W / 2, y); g.lineTo(x + W / 2, y); g.lineTo(x + W * .46, floor); g.lineTo(x - W * .46, floor); g.fill();

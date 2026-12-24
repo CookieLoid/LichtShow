@@ -5,6 +5,8 @@ er zijn. Een ontwerper laat ze zelden zomaar zwaaien. Hij kiest per muzikale zin
 vertrekken, laat elke verplaatsing op tel een aankomen, en zet alles ook geregeld gewoon stil:
 - rustig stuk: een trage golf, en in stille muziek hangen ze geparkeerd;
 - groove: om de 16 tellen iets anders, afgewisseld met een vaste waaier;
+- hoe energieker de muziek, hoe meer elke spot zijn eigen weg gaat; hoe zweveriger, hoe meer ze samen als een geheel bewegen (zie apart en own);
+- bijna elke figuur gebruikt beide motoren: enkel op en neer oogt al vlug saai. Ze zoeken elkaar op, kruisen, gaan weer uiteen of schrijven een acht;
 - opbouw: alles schuift naar de dj toe, de bundels worden smaller, en de laatste tellen staat het stil. In het donker vlak voor de drop draaien
   de spots al ongezien naar hun vertrekpunt;
 - drop: ze klappen vanuit het midden open over het publiek en blijven hangen; daarna komen de grotere figuren.
@@ -22,12 +24,13 @@ HEADS = 8                               # zoveel spots stuurt de app aan; een po
 TOP = np.array([[180.0], [150.0]])      # hoogste snelheid van pan en tilt (graden/s), zoals bij echte spots
 PUSH = 500.0                            # hoogste versnelling (graden/s2)
 WIDE = 1.1                              # op een gewoon podium hangt de buitenste spot zo ver opzij, in keren zijn hoogte; de pagina rekent met de echte plaats
-FIT = {"park": ("park",), "calm": ("tide", "mirror", "fan", "drift", "rest"), "warm": ("tide", "mirror", "fan", "drift", "wave", "rest"),
-       "groove": ("rest", "wave", "mirror", "cancan", "circle", "cross", "bump", "peel"), "build": ("gather",), "rise": ("bloom",),
-       "drop": ("split", "cancan", "whip", "peel", "rest", "cross", "bally")}
+FIT = {"park": ("park",), "calm": ("tide", "mirror", "fan", "drift", "lean", "weave", "rest"), "warm": ("mirror", "drift", "wave", "lean", "weave", "eight", "roam", "rest"),
+       "groove": ("rest", "wave", "mirror", "cancan", "circle", "cross", "bump", "peel", "scissor", "eight", "weave", "roam", "free"), "build": ("gather",), "rise": ("bloom",),
+       "drop": ("split", "cancan", "whip", "peel", "rest", "cross", "scissor", "eight", "free", "roam", "bally")}
 PHRASE = {"park": 32, "calm": 32, "warm": 16, "groove": 16, "drop": 16, "build": 4096, "rise": 4096}         # tellen per figuur
 LEAD = {"calm": 6, "warm": 4, "groove": 2, "drop": 2}      # zoveel tellen voor de nieuwe zin vertrekken ze, zodat ze op tel een aankomen
 TAU = 2 * math.pi
+STILL = ("park", "gather", "ready", "open", "bloom")      # hier horen alle spots bij elkaar, wat er ook speelt
 
 
 def ease(u):
@@ -72,6 +75,7 @@ class Motion:
         self.start, self.from_, self.dur, self.wait = self.p.copy(), 0.0, 1.0, np.zeros(n)
         self.last, self.used, self.loud, self.level, self.hard, self.quiet, self.still = [], {}, 0.5, 0.5, 0.5, False, False
         self.k, self.dir, self.size, self.base, self.alt = 1.0, 1, 1.0, 0.0, 0.5
+        self.alone, self.lots = 0.0, np.random.default_rng(seed).random((6, n))      # hoezeer elke spot zijn eigen weg gaat, en wat elke spot daarvoor trok
         self.top, self.ran, self.hits, self.speed = np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n)
 
     # --- wat hoort er bij dit moment -------------------------------------------
@@ -102,18 +106,29 @@ class Motion:
         """De figuur voor deze zin: vast per nummer, maar bij elke terugkeer anders, en nooit wat er net was."""
         r = random.Random(seed(cue, 100 * nr + self.seed) ^ 0x5F3759DF)
         self.dir, self.size, self.base, self.alt = r.choice((-1, 1)), r.uniform(0.8, 1.15), r.uniform(-4, 5), r.random()
+        self.lots = np.random.default_rng(r.getrandbits(32)).random((6, self.n))
+        want = self.apart(cue)
         menu = [f for f in FIT[part] if f not in self.last[-2:]] or list(FIT[part])
         force = cue.heat * (0.4 + 0.6 * cue.drive)
         if part == "drop" and nr <= 0:
             return "open"                   # de eerste zin van een drop: openklappen en blijven hangen
+        if want < 0.35:                     # zweverig of rustig: samen, niet elk apart
+            menu = [f for f in menu if f not in ("roam", "free")] or menu
+        if want < 0.2 and cue.air > 0.5:
+            menu = [f for f in menu if f in ("tide", "mirror", "fan", "drift")] or menu
         if part == "groove" and force < 0.6:
-            menu = [f for f in menu if f not in ("bump", "peel", "cancan")] or menu
+            menu = [f for f in menu if f not in ("bump", "peel", "cancan", "scissor")] or menu
         if "bally" in menu and (nr < 2 or force < 0.75 or self.used.get("bally", 0) > 1):
             menu.remove("bally")            # de grootste beweging blijft zeldzaam
         if "rest" in menu and r.random() < (0.3 if part in ("groove", "drop") else 0.15):
             return "rest"                   # geregeld gewoon stil: dan valt de volgende beweging op
         menu = [f for f in menu if f != "rest"] or menu
-        return min(menu, key=lambda f: self.used.get(f, 0) + 1.3 * r.random())
+        return min(menu, key=lambda f: self.used.get(f, 0) + 1.3 * r.random() - (1.2 * want if f in ("roam", "free") else 0))
+
+    def apart(self, cue):
+        """Hoezeer elke spot nu zijn eigen weg mag gaan, 0..1: energie trekt ze uiteen, lange zwevende klanken houden ze bij elkaar."""
+        push = 0.55 * cue.drive + 0.45 * cue.power if cue.heat >= 0.5 else 0.35 * cue.power + 0.9 * cue.heat + 0.25 * cue.drive
+        return float(np.clip((push - 0.32) / 0.38, 0, 1) * (1 - 0.85 * cue.air))
 
     def go(self, cue, x, beats, wait=0.0, only=None):
         """Vertrek vanaf waar ze nu zijn. Een grote verplaatsing duurt vanzelf langer dan een kleine."""
@@ -137,6 +152,7 @@ class Motion:
         self.loud += (0.6 * cue.power + 0.4 * cue.level - self.loud) * (1 - math.exp(-dt / 2.0))
         self.level += (cue.level - self.level) * (1 - math.exp(-dt / 1.5))
         self.hard += (cue.drive - self.hard) * (1 - math.exp(-dt / 1.5))
+        self.alone += (self.apart(cue) - self.alone) * (1 - math.exp(-dt / 2.5))
         self.quiet = self.loud < (0.42 if self.quiet else 0.3)
         left = cue.to_drop * cue.bpm / 60 if cue.to_drop is not None else None
         part = self.part(cue)
@@ -209,7 +225,18 @@ class Motion:
     def pose(self, x):
         """(2, n): waar de figuur van nu elke spot op tel x wil."""
         pan, tilt = getattr(self, "f_" + self.name)(x)
-        return np.stack((pan * np.ones(self.n), tilt * np.ones(self.n)))
+        out = np.stack((pan * np.ones(self.n), tilt * np.ones(self.n)))
+        if self.name in STILL or self.name in ("roam", "free", "rest"):
+            return out
+        return out + (0.55 if self.key[0] in ("groove", "drop") else 0.27) * self.alone * self.own(x) * np.array([[1.0], [0.6]])
+
+    def own(self, x):
+        """De eigen beweging van elke spot, als afwijking van waar hij hoort: elk zijn richting, zijn ronde en zijn moment, maar wel op de tel."""
+        a, b, q = 20.0, np.array([4, 6, 8, 8, 12, 16])[(self.lots[0] * 6).astype(int)] * (1 if self.key[0] in ("groove", "drop") else 2), self.lots
+        for i in range(self.n):
+            b[i] = beats_for(1.6 * a, b[i], self.k)
+        way = np.where(q[1] < 0.5, 1, -1)
+        return np.stack((a * (0.7 + 0.6 * q[2]) * np.sin(TAU * (x / b * way + q[3])), 0.6 * a * (0.6 + 0.6 * q[4]) * np.sin(TAU * (x / b * way + q[3] + 0.15 + 0.2 * q[5]))))
 
     # --- de figuren: (pan, tilt) van elke spot op tel x ---------------------------
     def wave(self, x, beats, a, phase):
@@ -238,12 +265,14 @@ class Motion:
         return 26 * self.u, np.where(self.odd > 0, 22, 48) + self.base
 
     def f_tide(self, x):
-        """Een trage golf die van spot naar spot loopt."""
-        return 20 * self.u, 34 + self.base + self.wave(x, self.lap if self.key[0] in ("calm", "warm") else 16, self.big * self.size, self.i / self.n)
+        """Een trage golf die van spot naar spot loopt: elke bundel schrijft een ovaal op de vloer."""
+        b, a, z = self.lap if self.key[0] in ("calm", "warm") else 16, self.big * self.size, self.i / self.n
+        return 20 * self.u + self.wave(x, b, 1.3 * a, z + 0.25), 34 + self.base + self.wave(x, b, 0.8 * a, z)
 
     def f_mirror(self, x):
-        """Dezelfde golf, maar links en rechts gespiegeld."""
-        return 28 * self.u * self.size, 36 + self.base + self.wave(x, self.lap, self.big * self.size, 0.5 * self.mid)
+        """Links en rechts gespiegeld: de twee helften komen naar elkaar toe en gaan weer uiteen."""
+        a, z = self.big * self.size, 0.25 * self.mid
+        return 20 * self.u + np.sign(self.u) * self.wave(x, self.lap, 1.5 * a, z), 36 + self.base + self.wave(x, self.lap, 0.7 * a, z + 0.25)
 
     def f_fan(self, x):
         """Een waaier die traag open- en dichtgaat."""
@@ -256,12 +285,54 @@ class Motion:
         return 8 * self.u + 20 * self.size * np.sin(z), 36 + self.base + 7 * np.cos(z)
 
     def f_wave(self, x):
-        return 24 * self.u, 36 + self.base + self.wave(x, 8 if self.name_of("groove") else min(16, self.lap), 14 * self.size, self.i / self.n)
+        b, z = 8 if self.name_of("groove") else min(16, self.lap), self.i / self.n
+        return 22 * self.u + self.wave(x, b, 16 * self.size, z + 0.25), 36 + self.base + self.wave(x, b, 12 * self.size, z)
+
+    def f_lean(self, x):
+        """Buren zoeken elkaar op: twee aan twee buigen ze naar elkaar toe tot de bundels raken, en weer weg."""
+        b, z = self.lap, 0.5 * (self.i // 2 % 2)
+        return 22 * self.u + self.odd * self.wave(x, b, 1.4 * self.big * self.size, z), 36 + self.base + self.wave(x, b, 0.5 * self.big, z + 0.25)
+
+    def f_weave(self, x):
+        """Vlechten: de even spots schuiven naar de ene kant, de oneven naar de andere, zodat de bundels elkaar telkens kruisen."""
+        b = self.lap if self.key[0] in ("calm", "warm") else 8
+        return 10 * self.u + self.odd * self.wave(x, b, 26 * self.size, 0.12 * self.mid), 38 + self.base + self.wave(x, b, 6, self.i / self.n)
+
+    def f_eight(self, x):
+        """Een liggende acht, de helften gespiegeld."""
+        a, b = 24 * self.size, 8 if self.name_of("groove") or self.name_of("drop") else 2 * self.lap
+        b = max(beats_for(a, b, self.k), 2 * beats_for(9, b / 2, self.k))
+        z = TAU * (x / b * self.dir - 0.4 * self.mid)
+        return 16 * self.u + a * np.sin(z) * np.sign(self.u), 40 + self.base + 9 * np.sin(2 * z)
+
+    def f_roam(self, x):
+        """Elke spot zwerft zijn eigen weg over de zaal."""
+        d = (1.15 if self.key[0] in ("groove", "drop") else 1.05) * self.own(x)
+        return 18 * self.u + d[0], 38 + self.base + 0.9 * d[1]
+
+    def f_free(self, x):
+        """Elke spot springt op zijn eigen tel naar een nieuwe plek en blijft daar even staan: nooit twee keer hetzelfde beeld."""
+        pan, tilt = np.zeros(self.n), np.zeros(self.n)
+        for i in range(self.n):
+            every = (4, 4, 8)[int(3 * self.lots[0, i])]
+            beats = min(self.quick(46, 2), every)
+            z = x - int(4 * self.lots[1, i]) + beats
+            k, u = int(z // every), float(ease((z % every) / beats))
+            spot = lambda j: ((self.lots[2, i] + 0.618034 * j) % 1, (self.lots[3, i] + 0.754878 * j) % 1)        # verspreid, zonder herhaling
+            (p0, t0), (p1, t1) = spot(k - 1), spot(k)
+            pan[i], tilt[i] = 46 * (p0 + (p1 - p0) * u) - 23, 24 + 26 * (t0 + (t1 - t0) * u)
+        return 14 * self.u + pan, tilt + self.base
+
+    def f_scissor(self, x):
+        """Scharen: op tel klappen de buren door elkaar heen en blijven even staan, de buitenste paren net na de middelste."""
+        a, beats = 20 * self.size, 4 if self.name_of("drop") else 8
+        k = self.hop(x - 0.25 * self.pair, beats, self.quick(2 * a, 1.5))
+        return 16 * self.u + self.odd * a * (1 - 2 * k), 38 + self.base + 8 * k
 
     def f_cancan(self, x):
-        """Pan staat stil, en de even en oneven spots gaan om de beurt op en neer."""
+        """De even en oneven spots gaan om de beurt op en neer, terwijl de waaier over twee keer zoveel tellen open- en dichtgaat."""
         big = 18 if self.name_of("drop") else 14
-        return (20 + 12 * self.alt) * self.u, 36 + self.base + self.wave(x, 4, big * self.size, 0.5 * (self.odd > 0))
+        return self.u * (22 + 10 * self.alt + self.wave(x, 16, 16, 0)), 36 + self.base + self.wave(x, 4, big * self.size, 0.5 * (self.odd > 0))
 
     def f_circle(self, x):
         """Cirkels, de ene spot net na de andere."""
@@ -278,12 +349,14 @@ class Motion:
     def f_bump(self, x):
         """Een korte tik naar het publiek en weer blijven staan: links op de ene halve maat, rechts op de andere."""
         side = np.where((self.u < 0) == (self.dir > 0), 0, 2) if self.alt < 0.6 else np.where(self.odd > 0, 0, 2)
-        return 30 * self.u * self.size, 28 + self.base + 14 * self.hop(x - side, 4, self.quick(14, 1))
+        k = self.hop(x - side, 4, self.quick(18, 1))
+        return self.u * (34 * self.size - 18 * k), 28 + self.base + 14 * k
 
     def f_peel(self, x):
         """De ene spot vertrekt een halve tel na de andere, over het publiek en in de volgende twee maten weer terug."""
         late = (self.i if self.dir > 0 else self.n - 1 - self.i) * 4 / self.n if self.alt < 0.6 else self.pair * 4 / (self.far + 1)
-        return 22 * self.u * self.size, 18 + self.base + 30 * self.hop(x - late, 8, self.quick(30, 2))
+        k = self.hop(x - late, 8, self.quick(30, 2))
+        return 8 * self.u + 26 * (self.u if self.alt < 0.6 else -self.u) * self.size * k, 18 + self.base + 30 * k
 
     def f_open(self, x):
         """Vanaf de dj over het publiek: het midden eerst, en dan blijven hangen."""
@@ -296,7 +369,7 @@ class Motion:
     def f_split(self, x):
         """De ene helft op het podium, de andere over het publiek; om de acht tellen wisselen ze."""
         k = self.hop(x - 4 * (self.odd > 0), 8, self.quick(32, 2))
-        return (26 + 10 * self.alt) * self.u, 17 + self.base + 32 * k
+        return self.u * (32 + 8 * self.alt - 30 * k), 17 + self.base + 32 * k
 
     def f_whip(self, x):
         """Alle bundels evenwijdig opzij, om de maat, net na elkaar."""

@@ -6,7 +6,7 @@ import {BASE, water} from "./podium.js";
 import {DJ} from "./act.js";
 import {KINDS, GROUPS, amount, depth, has, paint} from "./decor.js";
 
-const LIMIT = {items: 120, spots: 24, places: 60, moves: 32}, WIDE = 16 / 9, SPECIAL = {band: "Performers", low: "Lasers on the floor", high: "Lasers up high"};
+const LIMIT = {items: 180, spots: 24, places: 60, moves: 32}, WIDE = 16 / 9, SPECIAL = {band: "Performers", low: "Lasers on the floor", high: "Lasers up high"};
 const lim = (x, a, b) => Math.min(b, Math.max(a, x)), r4 = v => Math.round(v * 1e4) / 1e4, copy = o => JSON.parse(JSON.stringify(o)), DEG = 180 / Math.PI;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 let root = null, stage, over, D, id, done, sel = null, tab = "add", undo = [], redo = [], saved = "", rev = 0, demo = false, lights = 0, drag = null, frames = null, kick = 0, coalesce = "", coalT = 0, guide = false, finger = matchMedia("(pointer: coarse)").matches, mark = -1;      // finger: the last touch was no mouse; mark: the part whose row in the list is pointed at
@@ -166,6 +166,7 @@ function panel() {
     const line = (k, label, a, b) => slide(k, label, a, b, .01, () => D[k] ?? BASE[k], v => { D[k] = v; if (k === "floor") D.back = Math.min(D.back ?? BASE.back, v - .01); else D.back = Math.min(v, (D.floor ?? BASE.floor) - .01); }, pc);
     const by = el("input", {type: "text", id: "bauthor", maxLength: 40, value: D.author || "", placeholder: "Your name or nickname", oninput: e => { before("author"); D.author = e.target.value; after(true); }});
     fill(el("p.mut", {}, "Drag the dashed boxes to where the performers and the lasers belong."), seg("Floor", [["gloss", "Shiny"], ["wood", "Wood"], ["grass", "Grass"], ["dark", "Dark"]], D.ground || "gloss", v => change(() => { D.ground = v; })),
+      seg("Style of the light", [["club", "Club"], ["festival", "Festival"], ["bloom", "Flower"], ["concert", "Concert"], ["forest", "Forest"], ["lines", "Clean"]], D.style || "club", v => change(() => { if (v === "club") delete D.style; else D.style = v; })),
       line("floor", "Where the crowd begins", .6, .94), line("back", "Where the floor begins", .35, .93), el("div.bitem", {}, el("label", {for: "bauthor"}, "Made by"), by, el("p.mut", {}, "Goes into the file when you share this stage. You can leave it empty.")),
       id ? el("div.bitem", {}, el("button.small", {type: "button", onclick: () => store(true)}, "Save as a new stage")) : null); return;
   }

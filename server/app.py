@@ -265,7 +265,8 @@ class Core:
         self.jump_t = -99.0  # wanneer er het laatst gespoeld werd, of een ander nummer begon
         self.new_t = -99.0   # wanneer Spotify het laatst naar een ander nummer ging
         self.agent = {}         # wat het pc-programma beluistert
-        self.fail, self.wrong, self.mine = 0, False, (None, 0, None)
+        self.fail, self.wrong, self.mine = 0, False, (None, 0, None, None)
+        self.on, self.turn = None, asyncio.Event()      # titel, artiest en id die nu spelen, en een seintje als dat verandert
         self.taught = -99.0  # laatste keer dat een plan bijleerde
         self.pulse_t = -99.0    # laatste keer een echte beat
         self.beat_key, self.beat_s, self.beat_at = None, 0.0, None  # hoelang wat er nu speelt al een beat had
@@ -335,8 +336,8 @@ class Core:
         t = self.sp.track
         if not t:
             return None
-        if self.mine[:2] != (t["id"], self.lib.gen):
-            self.mine = (t["id"], self.lib.gen, self.lib.own(t["name"], t["artist"], t["dur"]))
+        if self.mine[:2] != (t["id"], self.lib.gen) or self.mine[3] != (t["name"], t["artist"]):
+            self.mine = (t["id"], self.lib.gen, self.lib.own(t["name"], t["artist"], t["dur"]), (t["name"], t["artist"]))
         e, own = self.lib.items.get("spotify:" + t["id"]), self.mine[2]
         if e:
             return own if own and t["id"] not in self.other and not e.meta.get("anders") else e
@@ -403,7 +404,11 @@ class Core:
         """Houdt bij welk bekend nummer speelt en op welke positie."""
         miss = 0
         while True:
-            await asyncio.sleep(1.5)
+            try:
+                await asyncio.wait_for(self.turn.wait(), 1.5)      # een ander nummer: niet wachten op de volgende ronde
+            except TimeoutError:
+                pass
+            self.turn.clear()
             try:
                 now = time.monotonic()
                 if self.sp.seen != self.sp_seen or (self.learn.track and not self.sp.track):
@@ -552,6 +557,12 @@ class Core:
     def make_cue(self, now):
         t = now + self.s["latency_ms"] / 1000
         src = self.source(now)
+        n = self.sp.track and (self.sp.track["id"], self.sp.track["name"], self.sp.track["artist"])
+        if n != self.on:                # een ander nummer: laat het vorige meteen los, ook als er snel wordt doorgeklikt
+            if self.on and n and n[1:] != self.on[1:]:
+                self.lock = None
+            self.on = n
+            self.turn.set()
         if self.moved(now) or self.lock and self.lock[2] == "geluid" and self.lock[0] is self.last_ent and self.sp.playing and self.sp.track and now - self.sp.pos_t < 20 \
                 and abs(now - self.lock[1] - self.sp.position(now)) > 2:
             self.jumped(now)
@@ -691,7 +702,7 @@ class Core:
         drum = (d[0], (lv.count - d[0]) / A.FPS, d[1]) if d and lv.count - d[0] < 50 else None
         kaal, gat = moments.gone(lv.F, len(lv.F), moments.span_of(bpm)) if len(lv.F) else (0.0, 0.0)
         note, tune = lv.tones.at((t - lv.time_of(0)) * A.FPS)
-        return Cue(t=now, note=note, tune=tune, air=mo.air, bare=kaal, gap=gat, lean=lv.ahead.lean(), power=lv.ahead.power(), good=lv.ahead.feel.good if lv.section == "build" or climb and climb.run else 0.5, omen=lv.ahead.omen(), mid=lv.mid, swell=lv.swell(t), wall=mo.wall, bloom=mo.voice, drum=drum, lift=ear.lift if ear else 0.0, force=ear.past[-1] if ear and ear.past else 0.0, zest=ear.nature[0] if ear else 0.0, busy=ear.nature[1] if ear else 0.4, vim=ear.nature[2] if ear else 0.0, riff=ear.riff if ear else 0.0, club=lv.style, drive=lv.drive, section=lv.section, held=held, run=climb.run if climb else 0.0, beat=beat, phase=ph, bpm=bpm,
+        return Cue(t=now, step=lv.step, note=note, tune=tune, air=mo.air, toll=mo.toll, bare=kaal, gap=gat, lean=lv.ahead.lean(), power=lv.ahead.power(), good=lv.ahead.feel.good if lv.section == "build" or climb and climb.run else 0.5, omen=lv.ahead.omen(), mid=lv.mid, swell=lv.swell(t), wall=mo.wall, bloom=mo.voice, drum=drum, lift=ear.lift if ear else 0.0, force=ear.past[-1] if ear and ear.past else 0.0, zest=ear.nature[0] if ear else 0.0, busy=ear.nature[1] if ear else 0.4, vim=ear.nature[2] if ear else 0.0, riff=ear.riff if ear else 0.0, club=lv.style, drive=lv.drive, section=lv.section, held=held, run=climb.run if climb else 0.0, beat=beat, phase=ph, bpm=bpm,
                    level=lv.level(), since_kick=now - lv.last_kick, since_drop=now - lv.last_drop,
                    progress=max(min(1.0, 0.85 * lv.brain.near + 0.2 * lv.tension * lv.swell(t)), 0.75 * climb.run) if lv.section == "build" and held is None else 0, tension=lv.tension if lv.section in ("break", "build") else 0,
                    **lv.trail.at(), dark=lv.section == "build" and lv.level() < 0.12, flash=lv.flash, pace=lv.pace * (1 if lv.seen > 40 else 0.3), high=float(np.clip(f, 0, 1)), pulse=lv.pulse,
@@ -937,6 +948,9 @@ class Core:
         groove, _, vim = k.nature if k else self.ears[src].nature if src else (0.0, 0.0, 0.0)
         vim, groove = genre.lively(names, vim), genre.groovy(names, groove)
         h = genre.heat(e, vim, names)
+        ear = self.ears[src] if src and not k else None
+        if ear and ear.sure < 0.5 and len(ear.past) < 4 and not any(genre.exact(n) == 1 for n in names):       # nog te weinig gehoord: zeg dat dan ook, en gok niet
+            return dict(name="", wait=True, energy=round(float(h), 2), groove=0.0, level=-1)
         return dict(name=", ".join(names[:2]) if names else "sounds like " + (like or genre.words(e)), energy=round(float(h), 2), groove=round(groove, 2),
                     level=round(genre.level(h, vim, groove), 2))
 

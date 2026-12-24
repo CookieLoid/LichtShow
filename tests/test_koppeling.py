@@ -220,7 +220,7 @@ class LearnTest(unittest.TestCase):
             lv = c.live["pc"]
             lv.silent = lambda now: False
             lv.time_of = lambda i: 1000.0 + i / A.FPS
-            real, echt = app.time.monotonic, asyncio.sleep
+            real, echt, wacht = app.time.monotonic, asyncio.sleep, asyncio.wait_for
             out = []
 
             async def stap(_):
@@ -234,14 +234,19 @@ class LearnTest(unittest.TestCase):
                 X = next(x for e, x in stukken if p < e * A.FPS)
                 buf.extend(X[len(buf):p])
                 lv.F, lv.count, c.agent["t"], c.jump_t = np.array(buf, np.float32), p, klok[0], 0
+
+            async def ronde(coro, _):           # niemand wisselt van nummer: de volgende ronde begint na anderhalve seconde
+                coro.close()
+                await stap(_)
+                raise TimeoutError
             buf = []
-            app.time.monotonic, app.asyncio.sleep = lambda: klok[0], stap
+            app.time.monotonic, app.asyncio.sleep, app.asyncio.wait_for = lambda: klok[0], stap, ronde
             try:
                 await c.matcher()
             except asyncio.CancelledError:
                 pass
             finally:
-                app.time.monotonic, app.asyncio.sleep = real, echt
+                app.time.monotonic, app.asyncio.sleep, app.asyncio.wait_for = real, echt, wacht
             return out
         n = len(F) / A.FPS
         with tempfile.TemporaryDirectory() as d:

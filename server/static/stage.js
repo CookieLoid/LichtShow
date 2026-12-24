@@ -2,6 +2,7 @@
 // lamps some spots share one; with more, every lamp still lights up its part of the wall.
 import {Scene} from "./scene.js";
 import {Lasers} from "./laser.js";
+import {STYLES, styleOf} from "./style.js";
 import {Podium} from "./podium.js";
 import {design} from "./stages.js";
 
@@ -59,9 +60,9 @@ export class Stage {
       const f = 1 - Math.exp(-dt / (still || calmMotion.matches ? 300 : 90));
       this.soft = this.cur.map((p, i) => p.map((v, j) => { const o = (this.soft[i] || p)[j]; return o + (v - o) * f; }));
     } else this.soft = this.cur;
-    const e = this.set; e.view = V; e.step(dt, this.soft, kick * move, still, move);
+    const e = this.set, kind = this.small ? "club" : styleOf(V.design), look = STYLES[kind]; e.view = V; e.pics = look.pics; e.step(dt, this.soft, kick * move, still, move);
     const [g, w, h] = fit(this.c), small = this.small, P = !small && V.design ? (this.podium ||= new Podium()).lay(V.design, w, h, V, g.getTransform().a || 1) : null;
-    const C = P ? P.spots.length : SPOTS, top = small ? 15 : Math.max(26, h * .1), back = P ? P.back : h * (small ? .7 : V.crowd ? .63 : .74), floor = P ? P.floor : h * (small ? .86 : V.crowd ? .76 : .89), edge = small ? 0 : V.decor ? Math.max(w * .1, 80 * Math.min(1.35, h / 400, w / 560)) : w * .03, gap = P ? P.G.W / Math.max(8, C) : (w - 2 * edge) / SPOTS, rx = Math.min(gap * .56, small ? 60 : 110) * (V.wall ? 1 : 1.3), s = Math.min(1.35, h / 400, w / 560);
+    const C = P ? P.spots.length : SPOTS, top = small ? 15 : Math.max(26, h * .1), back = P ? P.back : h * (small ? .7 : V.crowd ? .63 : .74), floor = P ? P.floor : h * (small ? .86 : V.crowd ? .76 : .89), edge = small ? 0 : V.decor ? Math.max(w * .1, 80 * Math.min(1.35, h / 400, w / 560)) : w * .03, gap = P ? P.G.W / Math.max(8, C) : (w - 2 * edge) / SPOTS, rx = Math.min(gap * .56, small ? 60 : 110) * (V.wall ? 1 : 1.3) * (look.beam || 1), s = Math.min(1.35, h / 400, w / 560);
 
     const hall = g.createLinearGradient(0, 0, 0, back); hall.addColorStop(0, "#07080d"); hall.addColorStop(1, "#10131d");
     g.fillStyle = hall; g.fillRect(0, 0, w, back);
@@ -95,7 +96,7 @@ export class Stage {
     const F = i => this.heads[i].ex;
     const la = this.lasers; la.step(dt, !laser); la.place(w, top, floor, edge, gap, s, small);
     if (P) {
-      P.beams(la, s); P.step(dt, e, this.soft, hang && !still ? .4 : move);
+      P.beams(la, s); P.lz = laser ? la : null; P.lamps = L; P.step(dt, e, this.soft, hang && !still ? .4 : move);
       g.fillStyle = "#05060a"; g.fillRect(0, 0, w, h); if (P.wall) e.wall(g, w, 0, 0, s, false, P.wall); P.draw(g, e, false);
     } else e.decor(g, w, top - (small ? 10 : 16), back, L.map((q, i) => ({...q, v: Math.min(1, q.v * (1 - .75 * this.heads[i].out) * (V.wall ? 1 : 1.7))})), F, gap * (V.wall ? 1 : 1.6), !small && V.decor);
     if (V.wall && !P) e.wall(g, w, top + (small ? 5 : 15 * s), back - (small ? 2 : 4 * s), s, small);
@@ -113,7 +114,7 @@ export class Stage {
     b.globalCompositeOperation = "lighter";
     L.forEach(({v, rgb}, i) => {
       if (v < .01) return;
-      const {lx, ly, ex, ey, k, z, out, up} = this.heads[i], hr = R(i), l = Math.max(1, Math.hypot(ex - lx, ey - ly)), ux = -(ey - ly) / l, uy = (ex - lx) / l, flat = 1 - out, a = .13 * v * (1 - .3 * out);       // thin cones on top of each other give a soft edge
+      const {lx, ly, ex, ey, k, z, out, up} = this.heads[i], hr = R(i), l = Math.max(1, Math.hypot(ex - lx, ey - ly)), ux = -(ey - ly) / l, uy = (ex - lx) / l, flat = 1 - out, a = .13 * v * (1 - .3 * out) * (look.soft || 1);       // thin cones on top of each other give a soft edge
       const beam = b.createLinearGradient(lx, ly, ex, ey); beam.addColorStop(0, `rgba(${rgb},${a * 1.9})`); beam.addColorStop(.45, `rgba(${rgb},${a * .85})`); beam.addColorStop(1, `rgba(${rgb},${up ? 0 : a * .22 * (1 - .6 * out)})`);
       b.fillStyle = beam;
       for (let j = 1; j < 9; j++) { const half = rx * .95 * z * k * j / 8, m = hr * .5 * j / 8, hx = half * (ux * out + (ux < 0 ? -1 : 1) * flat), hy = half * uy * out; b.beginPath(); b.moveTo(lx - ux * m, ly - uy * m); b.lineTo(lx + ux * m, ly + uy * m); b.lineTo(ex + hx, ey + hy); b.lineTo(ex - hx, ey - hy); b.fill(); }
@@ -159,8 +160,9 @@ export class Stage {
     if (small) return;
     const white = move < 1 ? 0 : this.soft.reduce((m, p) => m + (Math.min(...p) > 90 ? Math.min(...p) / 255 : 0), 0) / n;       // a white flash lights up the whole hall
     if (white > .02) { g.fillStyle = `rgba(225,232,255,${Math.min(.2, white * .32)})`; g.fillRect(0, 0, w, h); }
-    if (V.smoke) e.jets(g, w, floor + 6 * s, s);
-    if (V.decor) e.confetti(g, w, h, s);
+    if (V.smoke && !look.quiet) e.jets(g, w, floor + 6 * s, s);
+    if (V.decor && !look.quiet) e.confetti(g, w, h, s);
+    if (P && V.decor && !V.focus && !off) P.style.air(kind, g, e, w, h, floor, s, move);        // what floats through the air of this stage
     if (V.crowd) e.crowd(g, w, h, s);
     g.globalCompositeOperation = "lighter"; g.globalAlpha = .85; g.drawImage(this.layer, 0, half, bw, bh - half, 0, half * 2, bw * 2, (bh - half) * 2); g.globalAlpha = 1;
     if (beams) { const c = beams.height * low / h; g.drawImage(beams, 0, c, beams.width, beams.height - c, 0, low, w, h - low); }       // laser light over the heads of the crowd

@@ -7,6 +7,7 @@ from hits import Ear
 from journey import Trail
 import ahead
 import brain
+import steps
 import tease
 import klap
 import tones
@@ -383,6 +384,9 @@ def analyse_track(F):
         for d in hard_starts(F, p, drops):
             drops.append(d)
             builds.append((max(0.0, d - 16 * p / FPS), d))
+        for d in roll_drops(F, p, drops):
+            drops.append(d)
+            builds.append((max(0.0, d - 16 * p / FPS), d))
         # na een drop blijft het hard; een losse zware toon in een stille intro is er geen
         hard = drive_curve(F) if drops else None
         echt = [d for d in drops if hard[int(d * 10):int(d * 10) + 60].mean() > 0.15]
@@ -396,6 +400,35 @@ def analyse_track(F):
                 beats=(beats / FPS).round(3).tolist(), kicks=(pk / FPS).round(3).tolist(),
                 drops=drops, builds=builds, breaks=breaks,
                 level=lev[::5].round(3).tolist(), hi=float(np.percentile(F[:, 8], 97)) + 1e-6)
+
+
+def roll_drops(F, p, drops):
+    """Drops na een roffel die versnelt terwijl de bas gewoon doorloopt, zoals vaak in drum and bass: de slagen volgen elkaar steeds vlugger op, de
+    roffel stopt, en dan komt de bas er voluit in."""
+    n, bar = len(F), int(4 * p)
+    if n < 10 * bar:
+        return []
+    f = np.maximum(F[:, 5], F[:, 6])
+    hit = np.r_[False, (f[1:-1] > f[:-2]) & (f[1:-1] >= f[2:]) & (f[1:-1] > 0.28), False]
+    c, vol, low = (np.r_[0.0, np.cumsum(x, dtype=float)] for x in (hit, F[:, 0], F[:, 1]))
+    i = np.arange(6 * bar, n - 3 * bar, 5)
+    m = lambda x, a, b: (x[i + b] - x[i + a]) / (b - a)
+    fast = FPS * np.maximum(m(c, -bar, -(bar // 8)), m(c, -2 * bar, -bar))
+    before, after = FPS * m(c, -6 * bar, -3 * bar), FPS * m(c, bar // 4, 2 * bar)
+    lift, loud = m(low, 0, 2 * bar) - m(low, -(bar // 2), 0), m(vol, 0, 2 * bar) / (m(vol, -2 * bar, 0) + 1e-6)
+    ok = (fast >= 8) & (before < 0.5 * fast) & (after < 0.62 * fast) & (lift > 0.2) & (loud > 1.12)
+    score, out = np.where(ok, fast - after + 4 * lift, 0), []
+    for j in np.argsort(-score):
+        if not score[j]:
+            break
+        d = int(i[j])
+        if any(abs(d / FPS - q) < 12 * bar / FPS for q in [*drops, *out]):
+            continue
+        # precies moment: de eerste zware slag waarna de bas voluit blijft
+        full = 0.8 * F[d + bar // 2:d + 2 * bar, 1].mean()
+        w = [q for q in range(max(0, d - bar // 2), d + bar) if F[q:q + 2, 5].max() > 0.3 and F[q:q + bar // 2, 1].mean() > full]
+        out.append((w[0] if w else d) / FPS)
+    return out
 
 
 def hard_starts(F, p, drops):
@@ -836,6 +869,8 @@ def flow(F, a, drive):
     vol = np.asarray(F[:, 0], np.float32)
     loudness = smooth(vol, FPS)[::5] / (np.percentile(vol, 95) + 1e-6)
     builds, stops, prev = [], [], 0.0
+    ladder = steps.ladder(F, a["beats"])
+    a["steps"] = ladder.tolist()
     a["flash"] = []                           # per opbouw: vanaf wanneer flitsen passen
     for d in a["drops"]:
         e = min(int(d * 10), n - 1)
@@ -872,6 +907,9 @@ def flow(F, a, drive):
         if push and push[0] > best:
             best, first = push[0], min(first, push[1])
         b = max(0.0, d - best * per)
+        trap = steps.plan(ladder, a["beats"], d, prev, drive)      # versnellen de slagen naar de drop toe, dan is dat de opbouw, ook als de bas gewoon doorloopt
+        if trap:
+            first, b = min(first, trap[0]), min(b, trap[1])
         a["flash"].append(float(max(first, b)))
         # stilte vlak voor de drop: de muziek valt weg, het licht ook
         i, stop = int(d * FPS), d - per
@@ -980,6 +1018,7 @@ class Live:
         self.brain = brain.Brain()  # wat er waarschijnlijk komt, geleerd uit hele nummers
         self.raw, self.raw_n, self.on, self.off_n = 0.0, 0, False, 0  # hoe hard volgens de vaste regel, en het oordeel van regel en brein samen
         self.climb = tease.Climb()  # een gestage klim van ruis of filter, ook zonder dat er slagen bij komen
+        self.roll = steps.Roll()    # hoeveel slagen er per tel vallen, en of dat versnelt
         self.trail = Trail()    # het verloop van het nummer tot nu toe
         self.hard0 = None       # tel waarop het voor het laatst weer hard werd: daar begint een blok van 8 en 16 tellen
         self.big = True         # had de laatste drop een echte opbouw?
@@ -1047,6 +1086,7 @@ class Live:
             self.ahead.reset()
         self.brain.reset()
         self.climb.reset()
+        self.roll.reset()
         self.trial, self.hard0, self.tension, self.calm0, self.gone = None, None, 0.0, None, None
         if self.section in ("break", "build"):
             self.section, self.soft, self.low_since = "break", True, self.time_of(self.born)
@@ -1081,6 +1121,7 @@ class Live:
         if idx % 5 == 0:
             self._pace(k)
             was = self.section
+            self.roll.hear(F[:k + 1], *self.beat(t), self.period)
             self._sections(k, t)
             if was in ("break", "build") and self.section in ("drop", "groove"):
                 self.hard0 = self.beat(t)[0]
@@ -1440,6 +1481,15 @@ class Live:
         """Mag het licht flitsen in deze opbouw? Na een valse top niet, tot de echte drop."""
         sure = self.climb.flash and not self.intro      # in een intro klinkt een beetje meer al snel als een klim: dan groeit enkel de gloed
         return (self.brain.flash or sure) and self.climb.held is None
+
+    @property
+    def step(self):
+        """Slagen per tel in deze opbouw, voor losse flitsen of strobes in datzelfde tempo. 0: zelf kiezen.
+        Of het een opbouw is, zegt de roffel niet: slagen versnellen ook vaak midden in een beat (gemeten: even vaak zonder drop erna)."""
+        if self.section != "build" or self.style <= 0.5 or self.climb.held is not None or max(self.brain.near, self.brain.p[0]) < 0.25:
+            return 0
+        s = self.roll.step if self.roll.step < 2 or self.roll.up >= 2 else 0
+        return s // 2 if self.fast else s           # bij heel snelle muziek tellen de lampen dubbel
 
     def change(self):
         return tonal_change(self.F)

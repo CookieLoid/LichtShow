@@ -1,6 +1,7 @@
 // Builds a stage out of its parts and lights it with your lamps. A stage is plain data: a list of parts with a place (0 to 1, from the left and
 // from the top), a size, and what they do. Everything that stands still is drawn once per size; each picture only lays the light over it.
 import {KINDS, has, paint, lightOf, depth} from "./decor.js";
+import {Style, styleOf} from "./style.js";
 const make = (w, h) => Object.assign(document.createElement("canvas"), {width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h))});
 const keep = (w, h) => { const c = make(w, h); c.getContext("2d", {willReadFrequently: true}); return c; };       // see scene.js: a browser may wipe drawings on the graphics card
 const lim = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), r4 = v => Math.round(v * 1e4) / 1e4, rnd = i => { const x = Math.sin(i * 91.7 + 4.1) * 43758.5453; return x - Math.floor(x); };
@@ -16,7 +17,7 @@ export function water() {                 // falling water: soft streaks without
 }
 
 export class Podium {
-  constructor() { Object.assign(this, {key: "", runs: [], places: [], spots: [], turn: 0, open: .5, pull: 0, speed: 0, t: 0, map: make(96, 54), live: -1}); }        // live: the part that is being edited; it stands still and is drawn on its own
+  constructor() { Object.assign(this, {key: "", runs: [], places: [], spots: [], turn: 0, open: .5, pull: 0, speed: 0, t: 0, map: make(96, 54), live: -1, style: new Style()}); }        // live: the part that is being edited; it stands still and is drawn on its own
 
   // Where everything comes: the design is as wide as the screen, but never wider than fits its height. Large shapes stretch along, small round ones keep their form.
   frame(D, w, h, crowd = true) {
@@ -66,10 +67,11 @@ export class Podium {
       const front = p.layer > 1;
       if (p.K.spot) continue;
       if (p.K.screen || p.K.flow || p.o.move && moves || p.i === this.live) { this.runs.push(this.part(p, front)); still = null; continue; }
-      if (!still || still.front !== front) this.runs.push(still = {front, list: []});
+      const sky = p.K.group === "back" && !front; if (!still || still.front !== front || still.sky && !sky) this.runs.push(still = {front, sky, list: []});
       still.list.push(p);
     }
     for (const r of this.runs) if (r.list) this.bake(r);
+    this.gates = all.filter(p => p.K.walk).map((p, i) => ({p, i, path: new Path2D(p.K.walk(p.W, p.H))}));
     // What stands in front gets its light on a canvas of its own, no larger than needed: drawing twice a picture on the same one makes a browser copy it each time.
     let x0 = w, y0 = h, x1 = 0, y1 = 0; for (const r of this.runs) if (r.front && !r.off) { const p = r.p, a = p ? Math.hypot(p.W, p.H) + r.m : 0, [x, y, W, H] = p ? [p.X - a, p.Y - a, 2 * a, 2 * a] : [r.x, r.y, r.w, r.h]; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + W); y1 = Math.max(y1, y + H); }
     x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); const A = this.area = {x: x0, y: y0, w: Math.min(w, Math.ceil(x1)) - x0, h: Math.min(h, Math.ceil(y1)) - y0};
@@ -83,6 +85,7 @@ export class Podium {
       const x = Math.max(-9, Math.min(...e.map(q => q[0]))), y = Math.max(-9, Math.min(...e.map(q => q[1]))); this.wall = {x, y, w: Math.max(30, Math.min(w + 9, Math.max(...e.map(q => q[2]))) - x), h: Math.max(20, Math.min(h, Math.max(...e.map(q => q[3]))) - y), glow: S.length > 1 ? .25 : .4};
     }
     this.box = {x: G.X(b.x), y: G.Y(b.y), w: b.w * G.W, h: b.h * G.U};
+    const mid = D.heart || (D.items || []).find(o => !o.pair && ["ring", "roundscreen", "rose", "flower"].includes(o.type)) || {x: .5, y: .38}; this.heart = {x: G.X(mid.x), y: G.Y(mid.y)}; this.kind = styleOf(D);       // where the light of this stage starts
     return this;
   }
   put(g, p) { g.translate(p.X, p.Y); g.rotate(p.R); if (p.flip) g.scale(-1, 1); }
@@ -136,6 +139,7 @@ export class Podium {
     g.fillStyle = wash; g.fillRect(0, 0, 96, 54);
     g.setTransform(96 / w, 0, 0, 54 / h, 0, 0); const R = lim(this.G.W / Math.sqrt(this.places.length || 1) * .55, h * .16, h * .42);
     for (const p of this.places) if (p.v > .02) { const y = p.K.spot ? p.Y + h * .1 : p.Y, q = g.createRadialGradient(p.X, y, 0, p.X, y, R); q.addColorStop(0, `rgba(${p.rgb},${.62 * p.v})`); q.addColorStop(.4, `rgba(${p.rgb},${.26 * p.v})`); q.addColorStop(1, `rgba(${p.rgb},0)`); g.fillStyle = q; g.fillRect(p.X - R, y - R, 2 * R, 2 * R); }
+    this.style.step(dt, e, this.open, move); this.style.paint(this.kind, g, e, this.heart.x, this.heart.y, this.G.W / 2, h);
     for (const q of e.rip) { const a = q.v * (1 - q.t) ** 2 * .5 * e.heat, x = w / 2 + q.x * this.G.W; if (a < .02) continue; g.strokeStyle = `rgba(${q.c.map(Math.round)},${a.toFixed(3)})`; g.lineWidth = h * .09; g.beginPath(); g.arc(x, h * .4, (.05 + q.t * 1.1) * w * .6, 0, 7); g.stroke(); }       // a lamp that flashes sends a ripple over the whole front
   }
   pose(g, r) {                            // moves a part round the point where it is fixed
@@ -156,7 +160,8 @@ export class Podium {
       c.fillStyle = "#000"; c.fillRect(0, 0, lit.width, lit.height); c.drawImage(mask, 0, y * q, lit.width, H * q);
     } else { c.fillStyle = "#000"; c.fillRect(0, 0, lit.width, lit.height); }
     c.setTransform(q, 0, 0, q, -A.x * q, -A.y * q);
-    for (const r of runs) {
+    let sky = !front; for (const r of runs) {
+      if (sky && !r.sky) { sky = false; this.style.behind(this.kind, g, e, this); }          // between the sky and the first wall: the lights behind the stage
       if (r.list) { g.drawImage(r.base, r.x, r.y, r.w, r.h); c.drawImage(r.mask, r.x, r.y, r.w, r.h); continue; }
       const {p, m} = r;
       if (r.path) { e.tile(g, p, r.path); c.save(); this.put(c, p); c.fillStyle = "#000"; c.fill(r.path); c.restore(); continue; }
@@ -166,6 +171,7 @@ export class Podium {
     if (!front && this.ropes) { g.strokeStyle = "#39415a"; g.lineWidth = Math.max(.7, h / 500); g.stroke(this.ropes); }
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "multiply"; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high"; c.drawImage(this.map, A.x / w * 96, A.y / h * 54, A.w / w * 96, A.h / h * 54, 0, 0, lit.width, lit.height);
     g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = 1 - dim; g.drawImage(lit, A.x, A.y, A.w, A.h); g.restore();
+    if (!front && this.gates.length) this.style.walk(g, e, this, dim);
     this.glow(g, front, dim);
   }
   flow(c, p, e) {

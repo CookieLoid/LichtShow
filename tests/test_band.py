@@ -132,6 +132,28 @@ class Orkest(unittest.TestCase):
         self.assertIn("1 - seat", zaal.split("room =")[1].split(";")[0])
 
 
+class Klank(unittest.TestCase):
+    """De bezetting schikt zich naar wat er te horen is: bas, aangehouden klanken en hoe helder het is."""
+
+    def test_schikken(self):
+        pop, rock = band.POP.split(), band.ROCK.split()
+        self.assertIn("synth", band.suit(pop, (0.5, 0.7, 1.1), False))
+        self.assertIn("piano", band.suit(pop, (0.5, 0.0, 0.9), False))
+        self.assertIn("acoustic", band.suit(pop, (0.5, 0.0, 0.7), False))
+        self.assertNotIn("bass", band.suit(pop, (0.1, 0.0, 1.1), False))
+        self.assertEqual(band.suit(rock, (0.5, 0.0, 0.7), True).count("electric"), 2)
+        self.assertEqual(band.suit(pop, None, False), pop)
+
+    def test_een_keer_en_dan_vast(self):
+        """Onbekend nummer: na een vijftiental seconden schikt de bezetting zich, en daarna wisselt er niemand meer van instrument."""
+        rng, b, kits = np.random.default_rng(3), band.Band(), []
+        F = np.clip(0.3 + 0.02 * rng.random((3000, band.A.NF)), 0, 1).astype(np.float32)
+        for i in range(50, 3000, 50):
+            a = b.step(i / 50, "x", ["pop"], None, None, (F[:i], i, 0), "pop")
+            kits.append((a["kind"], *a["kit"]))
+        self.assertLessEqual(sum(p != q for p, q in zip(kits, kits[1:])), 1)
+
+
 class Verloop(unittest.TestCase):
     def test_techno_houdt_de_dj(self):
         F = A.Extractor().feed(techno(130, seed=3)[0])
@@ -166,7 +188,7 @@ class Verloop(unittest.TestCase):
     def test_stilte_en_vreemde_invoer(self):
         for F in (np.zeros((900, A.NF), np.float32), np.ones((900, A.NF), np.float32), np.zeros((0, A.NF), np.float32)):
             self.assertIn(play(band.Band(), F)[-1:] or ["dj"], (["dj"], ["band"]))
-            self.assertEqual(len(band.whole(F)), 4)
+            self.assertEqual(len(band.whole(F)), 5)
         self.assertEqual(set(play(band.Band(), np.zeros((900, A.NF), np.float32))), {"dj"})
 
 
