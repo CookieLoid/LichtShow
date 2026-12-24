@@ -279,7 +279,7 @@ class Motion:
 
     def f_ready(self, x):
         """In het donker al klaar voor de drop: de beugel staat goed, de bundel nog laag."""
-        return self.u * (-26 if self.alt < 0.5 else 44) * self.size, 16.0
+        return self.u * (-26 if self.alt < 0.5 else 44) * self.size, 26.0
 
     def f_split(self, x):
         """De ene helft op het podium, de andere over het publiek; om de acht tellen wisselen ze."""

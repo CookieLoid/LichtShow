@@ -264,7 +264,8 @@ class Show:
         self.st_t = self.st_calm = self.st_k = self.st_p = 0.0
         self.pw = 0.7                                                          # hoe krachtig het moment is binnen het nummer
         self.duo = None                                                       # met twee lampen: wie er even wacht
-        self.mv_t, self.mv_a, self.mv_c, self.mv_of, self.mv_n = np.full(n, -99.0), np.zeros(n), np.zeros((n, 3)), of(n), []        # pulsen op de beweging van de spots
+        self.mv_t, self.mv_a, self.mv_c, self.mv_of, self.mv_n = np.full(n, -99.0), np.zeros(n), np.zeros((n, 3)), of(n), []
+        self.mv_h, self.mv_w, self.mv_k = np.zeros(n), np.full(n, -99.0), None        # wie er straks op de tel een puls krijgt; dit zijn de pulsen op de beweging van de spots
         self.le = 0.0                                                          # waar het naartoe gaat, traag gevolgd
         self.st_part, self.st_dir, self.st_wide, self.st_v, self.st_w = None, 1, 0.8, 1.0, 0.8
         self.n = n
@@ -376,6 +377,10 @@ class Show:
             self.new_scene(cue, pal)
         if self.rig or wild:
             self.motion.step(cue, self.first)
+        if wild:                                # onthoud tot de volgende tel welke spots net voorbij zoeven of keren
+            hit = self.motion.hits[self.mv_of]
+            self.mv_h = np.where((hit > 0) | (cue.t - self.mv_w > 18 / cue.bpm) | (cue.t < self.mv_w), hit, self.mv_h)
+            self.mv_w = np.where(hit > 0, cue.t, self.mv_w)
 
         if hold:
             sub = beat_sub(cue.bpm / 60, 4, 3 + 3 * s["energy"])  # op de beat, lamp per lamp
@@ -446,37 +451,48 @@ class Show:
             self.lag = None
         out = self.ease(np.clip(out, 0, 1), dt, cue, s, gentle)
         out = self.lim.apply(np.clip(out, 0, 1), cue.t, LAMP_HZ)
-        if n == 2 and not gentle and sec == "build":
+        if n == 2 and not gentle and (sec == "build" or wild):
             out = self.apart(out, cue.t)
         self.prev = out
         return out
 
+    def steer(self, lamps, n, t):
+        """De stand High: een flits van de muziek gaat naar de lamp waarvan de spot net voorbij zoeft of keert. Even veel flitsen, maar je ziet ze bewegen."""
+        free = sorted((i for i in np.flatnonzero(self.mv_h) if i not in lamps and t - self.ft[i] > 0.3), key=lambda i: -self.mv_h[i])
+        out = [free.pop(0) if free and not self.mv_h[i] and self.rng.random() < self.wild else i for i in lamps]
+        self.mv_h[out] = 0
+        return out
+
     def moved(self, cue, n, pal, out, gentle, room):
         """De stand High: de lampen voelen de spots bewegen. Zwaait een spot traag, dan golft zijn lamp zacht mee; draait hij naar de zaal toe, dan
-        zwelt ze aan; en zoeft hij op de tel voorbij of bereikt hij daar zijn keerpunt, dan geeft zijn lamp een puls. Het komt er enkel bij als er
-        nog plaats is naast de flitsen van de muziek, nooit bij alle lampen samen, en rustige muziek krijgt alleen de golf."""
+        zwelt ze aan; en zoeft hij op de tel voorbij of bereikt hij daar zijn keerpunt, dan geeft zijn lamp een puls. Flitst de muziek op die tel zelf,
+        dan krijgt die lamp de flits (zie steer); anders komt er enkel een puls bij als er plaats voor is, en nooit bij alle lampen samen. Rustige
+        muziek krijgt alleen de golf."""
         m, h, t, k = self.motion, self.mv_of, cue.t, self.wild * (1 - 0.7 * self.laser.lead)
         slow = np.clip(1 - m.speed / 45, 0, 1) * np.clip(m.speed / 4, 0, 1)
         wave = np.clip((m.p[1] - 36) / 14, -1, 1) * slow
-        rise = np.clip(m.v[1] / 70, 0, 1)
+        rise = np.clip(m.v[1] / 60, 0, 1)
         now = out.max(1)
-        out = out * (1 + k * (0.28 * wave + 0.3 * rise))[h][:, None]
+        out = out * (1 + k * (0.35 * wave + 0.45 * rise))[h][:, None]
         if gentle:
             return out
-        beat = cue.phase * 2 % 1                    # enkel op de tel of de halve tel, en nooit in een opbouw: die heeft zijn eigen flitsen
-        hit = m.hits[h] * (cue.pulse and cue.section in ("groove", "drop") and min(beat, 1 - beat) < 0.36)
+        # een puls valt altijd op de tel of de halve tel, en nooit in een opbouw: die heeft zijn eigen flitsen
+        tick, late = int(2 * (cue.beat + cue.phase)), cue.phase * 2 % 1 < 0.16
         self.mv_n = [q for q in self.mv_n if 0 <= t - q < 1]
-        if hit.any():
-            free = [i for i in np.flatnonzero(hit) if t - self.mv_t[i] > 0.45 and t - self.ft[i] > 0.3 and now[i] < 0.6]
+        if (tick != self.mv_k or late) and cue.pulse and cue.section in ("groove", "drop") and self.mv_h.any():
+            was = self.prev.max(1) if self.prev is not None and len(self.prev) == n else now
+            busy = (t - self.ft < 0.2) | (t - self.h_used < 0.2) | (t - self.mv_t < 0.2) | (now - was > 0.12)          # wie er nu al opspringt
+            free = [i for i in np.flatnonzero(self.mv_h) if t - self.mv_t[i] > 0.45 and t - self.ft[i] > 0.3 and not busy[i] and now[i] < 0.6]
+            free = sorted(free, key=lambda i: (-self.mv_h[i], (i * 5 + cue.beat) % n))[:max(0, (n // 2 or 1) - int(busy.sum()))]
             same = t - self.last_t < 0.09 or self.mv_n and t - self.mv_n[-1] < 0.09          # samen met een flits die er al is
-            recent = int((t - self.mv_t < 0.2).sum())
-            free = sorted(free, key=lambda i: (-hit[i], (i * 5 + cue.beat) % n))[:max(0, max(1, n // 2) - recent)]
             if free and (same or len(self.mv_n) + sum(t - q < 1 for q in self.times) < room and t - self.last_t > 0.14 and (not self.mv_n or t - self.mv_n[-1] > 0.14)):
                 for i in free:
                     c = out[i] if now[i] > 0.2 else pal[h[i] % min(2, len(pal))]
-                    self.mv_t[i], self.mv_a[i], self.mv_c[i] = t, 0.6 + 0.4 * hit[i], c / max(float(c.max()), 1e-6)
+                    self.mv_t[i], self.mv_a[i], self.mv_c[i] = t, 0.6 + 0.4 * self.mv_h[i], c / max(float(c.max()), 1e-6)
                 if not same:
                     self.mv_n.append(t)
+            self.mv_h[:] = 0
+        self.mv_k = tick
         x, fall = t - self.mv_t, 0.55 * 60 / cue.bpm
         env = np.clip(x / 0.05, 0, 1) * np.exp(-np.maximum(x - 0.08, 0) / fall * 2) * (x < 3 * fall) * self.mv_a * k
         # samen met de flitsen nooit meer dan de helft van de kamer: de oudste puls maakt plaats
@@ -485,7 +501,7 @@ class Show:
         return brightest(out, self.mv_c * env[:, None])
 
     def apart(self, out, t):
-        """Twee lampen: in een opbouw springen ze nooit samen op. Wie het minst opspringt, wacht even op zijn beurt."""
+        """Twee lampen: in een opbouw, en in de stand High altijd, springen ze nooit samen op. Wie het minst opspringt, wacht even op zijn beurt."""
         if self.prev is None or len(self.prev) != 2:
             return out
         now, was = out.max(1), self.prev.max(1)
@@ -1042,6 +1058,8 @@ class Show:
                     soft = (1 - cue.heat) * (1 - 0.6 * heavy * min(1.0, cue.heat / 0.45))     # hoe dansbaarder, hoe meer klap de zwaarste slagen houden
                     amp, tail, rise = amp * (1 - 0.45 * soft), tail + 0.35 * soft, 0.02 + 0.16 * soft
                 lamps = self.pick(n, k, self.scene.move)
+                if self.wild and self.mv_h.any():
+                    lamps = self.steer(lamps, n, t)
                 if cue.heat < GENTLE:       # de donkerste lampen lichten zacht op, de rest verandert niet
                     amp, hold, tail, rise = 0.9, 0.9, 1.1, 0.7
                     light, rest = self.glow_now(t).max(1), t - self.gt

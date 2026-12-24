@@ -6,6 +6,7 @@ stevige beat of een klim. Daaruit volgt hoe hard het nummer om lasers vraagt:
 - opbouwen en breakdowns krijgen lasers het makkelijkst, een groove enkel met een duidelijk loopje of een andere reden, en een drop alleen als
   het nummer er echt om vraagt, en nooit in de eerste acht tellen;
 - hoe langer ze al brandden, hoe meer reden er nodig is. Zo blijven ze bijzonder, en krijgt een nummer vol synths er toch meer dan een kaal nummer;
+- nooit aan een stuk door: na een zin in de groove zwijgen ze minstens even lang, en een lange breakdown of opbouw krijgt om de 64 tellen een pauze;
 - een deel dat terugkomt wordt behandeld zoals de vorige keer, maar met een andere figuur."""
 import math
 import zlib
@@ -30,6 +31,7 @@ SIZE = {"build": 8, "break": 32, "groove": 16, "drop": 8}          # tellen per 
 WAIT = {"build": 0, "break": 4, "groove": 8, "drop": 8}           # zoveel tellen heeft elk deel eerst voor de gewone lampen
 BASE = {"build": 0.62, "break": 0.58, "groove": 0.25, "drop": 0.08}
 ENOUGH = 0.6
+LONG, PAUSE = 56, {"build": 4, "break": 8, "soft": 8}      # zo lang (tellen) branden ze hoogstens zonder pauze, en zo lang duurt die dan
 
 
 def seed(cue, n):
@@ -65,6 +67,7 @@ class Laserist:
     def reset(self, song):
         self.song, self.block, self.pick, self.why = song, None, None, {}
         self.x, self.lit, self.heard, self.tired = None, 0.0, 0.0, 0.0           # tellen met lasers, tellen gehoord, en hoe "op" ze zijn
+        self.on, self.off, self.rest = 0.0, 9.0, None            # tellen aan een stuk aan of uit, en tot welke tel ze even zwijgen
         self.from_, self.nr, self.used = 0.0, 0, {}         # sinds welke tel deze figuur brandt, haar nummer, en hoe vaak elke figuur al kwam
         self.usual, self.book, self.last, self.here = None, {}, [], {}                         # het gewone loopje van dit nummer, wat elk deel kreeg, en de laatste figuren
 
@@ -75,6 +78,8 @@ class Laserist:
         if 0 < d < 4:
             self.heard += d
             self.lit += d * on
+            self.off = 0.0 if on else self.off + d
+            self.on = 0.0 if self.off >= 3 else self.on + d
             self.tired += ((1.0 if on else 0.0) - self.tired) * (1 - math.exp(-d / (64 if on else 48)))
 
     def want(self, cue, sec, m):
@@ -84,7 +89,7 @@ class Laserist:
                            "groove": 0.55 * rare + 0.2 * m["flow"] + 0.12 * m["roll"] + 0.15 * max(cue.lift, 0), "drop": 0.6 * rare + 0.15 * m["punch"] + 0.1 * min(cue.nth, 2)}[sec]
         was = self.book.get((sec, cue.look)) if cue.look is not None else None
         share = self.lit / (self.heard + 96)
-        return ask + (0 if was is None else 0.08 if was else -0.08) - (0.2 if sec == "build" else 0.45) * self.tired - 1.2 * max(0.0, share - (0.55 if sec == "build" else 0.42))
+        return ask + (0 if was is None else 0.08 if was else -0.08) - {"build": 0.2, "break": 0.2}.get(sec, 0.45) * self.tired - 1.2 * max(0.0, share - (0.42 if sec in ("groove", "drop") else 0.55))
 
     def figure(self, cue, sec, m, n):
         """De figuur die het best past, met wat eigen keuze per nummer, en niet wat er net was."""
@@ -106,7 +111,16 @@ class Laserist:
         """(figuur, helderheid, leiding over de lampen, nummer van de figuur) voor dit moment, of None als de lasers zwijgen."""
         if cue.song != self.song or self.x is not None and not -8 < x - self.x < 8:
             self.reset(cue.song)
-        out = self._decide(cue, x, x - 4 * first)
+        out, soft = self._decide(cue, x, x - 4 * first), cue.heat < 0.5
+        kind = "soft" if soft else self.block[0] if self.block else ""
+        if out is None or cue.to_drop is not None and cue.to_drop * cue.bpm < 60 * 20 or cue.to_drop is None and cue.progress > 0.85 and cue.flash:
+            self.rest = None                    # het laatste stuk voor de drop loopt altijd door
+        elif self.rest is None and self.on >= LONG and kind in PAUSE and x % 8 < 1:
+            self.rest = x - x % 8 + PAUSE[kind]
+        elif self.rest is not None and self.off > PAUSE[kind if kind in PAUSE else "break"] - 1.5 and x >= self.rest:
+            self.rest = None
+        if self.rest is not None and x < self.rest:
+            out = None
         self.time(x, out is not None)
         return out
 
@@ -142,6 +156,8 @@ class Laserist:
             going = same and (sec == "build" or young)          # een opbouw wordt niet halfweg afgebroken
             need = self.want(cue, sec, m)
             on = going or need >= ENOUGH
+            if sec == "groove" and self.on >= 7:
+                on = False                      # na een zin met lasers eerst een zin zonder
             kind = None
             if on:
                 near = left is not None and left < 16.5 or cue.progress > 0.6

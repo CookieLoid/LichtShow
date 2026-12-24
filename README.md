@@ -82,7 +82,7 @@ Repeat step 2 after every update of the code. Dockge's Update button only fetche
 - **Look:** the intensity, which colours (you can save up to twelve sets of your own), how bright, and moods to save. Small pictures show what each setting does; the four intensity buttons show the real algorithm with the music of that moment.
 - **Settings:** sound, music folder, lights, Spotify, automatic start and stop, and a backup: **Export** leaves out all keys, and the arrow next to it makes a full copy with your Hue and Spotify connection, encrypted in your browser with a PIN you choose (AES-256). Learned songs are not part of it.
 
-Under **Stage** on the Look page you choose what stands on the stage in the picture: the crowd, the performers, lasers, LED wall, smoke, speakers and moving spots, and how much it all moves (*Still*, *Gentle* or *Full*).
+Under **Stage** on the Look page you choose what stands on the stage in the picture: the crowd, the performers, lasers, LED wall, smoke, speakers and moving spots, and how much it all moves (*Still*, *Gentle* or *Full*). The server decides where the spots point: every part of a song gets its own figures, they change on whole phrases, and they never move faster than real moving heads can. On High your own lights feel that movement too: a light pulses when its spot whips past on the beat, and swells while it turns towards the room.
 This changes only the picture; your lights always stay in it.
 
 Who performs follows the music: a DJ for dance music, a band with the instruments that suit the genre, an orchestra, or one or two people with a guitar or a piano. The app hears whether there are drums; the other

@@ -35,7 +35,7 @@ export class Stage {
   }
   push(frames, fx, bars, lz, mv) {        // two pictures per message, 20 ms apart; mv: where the moving heads point, null when they hang still
     if (mv !== undefined) (frames[frames.length - 1] || {}).mv = mv; this.q.push(...frames); this.lasers.push(lz, frames.length);
-    if (this.q.length > 8) { const mv = this.q.findLast(f => f.mv)?.mv; this.q.splice(0, this.q.length - 5); if (mv) this.q[this.q.length - 1].mv = mv; }
+    if (this.q.length > 8) { const mv = this.q.reduce((o, f) => f.mv || o, null); this.q.splice(0, this.q.length - 5); if (mv) this.q[this.q.length - 1].mv = mv; }
     this.set.hear(fx, bars);
   }
   draw(now, kick = 0, off = false) {        // something came on or went off the stage: the old picture fades into the new one
@@ -67,21 +67,21 @@ export class Stage {
     g.fillStyle = hall; g.fillRect(0, 0, w, back);
     const ground = g.createLinearGradient(0, back, 0, h); ground.addColorStop(0, "#161926"); ground.addColorStop(.5, "#0c0e15"); ground.addColorStop(1, "#05060a");
     g.fillStyle = ground; g.fillRect(0, back, w, h - back);
-    // the beams: they lean to the DJ during a build-up, fan out at the drop and wander along with the bars
+    // each spot takes its light from the lamp at its place
     const L = P ? P.share(this.soft, this.on) : Array.from({length: SPOTS}, (_, k) => { const i = Math.round(k * (n - 1) / (SPOTS - 1)), p = this.soft[i], v = Math.max(...p) / 255; return {v: Math.pow(v, .72), rgb: v > .003 ? p.map(x => Math.round(x / v)).join() : "0,0,0", dark: this.on[i] === false}; });
     const X = i => P ? P.spots[i].X : edge + gap * (i + .5), size = small ? 4.4 : Math.min(13.5 * s, gap * .22), R = i => P ? P.spots[i].H * .36 : size, deep = i => P ? P.spots[i].Y + R(i) * 1.42 : top + size * 1.42, cx = P ? P.box.x : w / 2;
     // Every head hangs in its yoke and turns round two axes: the yoke pans, the head tilts from straight down to far over the crowd. The server decides
     // where they point, 25 times a second and never faster than real motors; here they glide from one message to the next. More or fewer heads than the
     // server knows share its eight, just like the lamps.
     const step = Math.min(dt, 50) / 1000, go = hang ? null : this.to, M = go ? (go.length - 2) / 2 : 1; this.toT += dt;
-    const glide = (was, from, to, top) => was + Math.min(top * step, Math.max(-top * step, from + (to - from) * Math.min(1, this.toT / 40) - was)), top = go ? 240 : 45;
+    const glide = (was, from, to, max) => was + Math.min(max * step, Math.max(-max * step, from + (to - from) * Math.min(1, this.toT / 40) - was)), most = go ? 240 : 45;
     this.meet = glide(this.meet, this.from ? this.from[1] / 100 : 0, go && !easy ? go[1] / 100 : 0, 2); this.zoom = glide(this.zoom, this.from ? this.from[0] / 100 : 1, go ? go[0] / 100 : 1, 2);
     for (let i = 0; i < C; i++) {
       const hr = R(i), py = deep(i), H = Math.max(20, floor - py), eye = floor - .4 * H, lean = P ? P.spots[i].R : 0, up = Math.abs(lean) > 1.6;
       const o = this.heads[i] || (this.heads[i] = {pan: 0, tilt: 12, z: 1}), u = C > 1 ? (i + .5) / C * 2 - 1 : 0, m = go ? Math.round(C > 1 ? i * (M - 1) / (C - 1) : (M - 1) / 2) : 0;
       const at = (F, k) => F[2 + 2 * m + k] / 10, idle = hang || go === null; let pan = go ? at(go, 0) : u * 14, tilt = go ? at(go, 1) : idle ? 8 : 32 + 9 * Math.sin(e.sway * Math.PI / 16 + i * .7), p0 = go && this.from ? at(this.from, 0) : pan, t0 = go && this.from ? at(this.from, 1) : tilt;
       if (easy && go) { pan *= .4; p0 *= .4; tilt = 34 + (tilt - 34) * .4; t0 = 34 + (t0 - 34) * .4; }                                // Gentle: the same figure, small and slow
-      o.pan = glide(o.pan, p0, pan, top); o.tilt = glide(o.tilt, t0, tilt, top); o.z = this.zoom; o.p = o.pan * Math.PI / 180;
+      o.pan = glide(o.pan, p0, pan, most); o.tilt = glide(o.tilt, t0, tilt, most); o.z = this.zoom; o.p = o.pan * Math.PI / 180;
       const T = o.tilt * Math.PI / 180, v = (m + .5) / M * 2 - 1, wide = this.meet > .01 && !up ? 1 + ((cx - X(i)) / H / (-1.1 * v || 1) - 1) * this.meet : 1;      // in a build-up they all find the DJ, however wide the stage is
       let x = Math.sin(o.p) * Math.sin(T) * wide, y = Math.cos(T), z = Math.cos(o.p) * Math.sin(T); const l = Math.hypot(x, y, z); x /= l; y /= l; z /= l;
       if (lean && !up) { const q = -lean * (1 - this.meet), s = Math.sin(q), c = Math.cos(q); [x, y] = [x * c + y * s, y * c - x * s]; }

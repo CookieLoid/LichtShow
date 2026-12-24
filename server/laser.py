@@ -21,9 +21,11 @@ TOP = np.repeat([0.0, 1.0], SIDE)           # 0 = op de vloer, 1 = aan de truss
 ODD = np.tile(np.arange(SIDE) % 2, 2)
 RANK = np.tile(np.arange(SIDE), 2)           # de hoeveelste laser van zijn rij
 NOTES = ("wall", "chase", "blinds", "star", "fingers", "lattice", "bounce")      # figuren die uit zichzelf al op elke noot wisselen
-BOTH = ("sky", "burst", "lattice", "bounce", "stairs")   # figuren die zelf kiezen welke rij brandt
+BOTH = ("burst", "lattice", "bounce", "stairs")   # figuren die zelf kiezen welke rij brandt
 MID = np.abs(U)
 TAU = 2 * math.pi
+WIDE = 0.35                                  # breedste waaier: 60 graden, wat een scanner echt haalt. Nog breder is het werk van een paar lasers naast elkaar
+GLIDE = math.radians(45)                     # sneller dan dit (per seconde) verschuift een brandende straal nooit
 
 def pure(c):
     """Laserlicht is altijd vol en zuiver van kleur."""
@@ -51,6 +53,7 @@ class Lasers:
         self.lead, self.level, self.name, self.t, self.last = 0.0, 0.0, "", 0.0, None
         self.bars, self.block, self.pick, self.x0, self.kind = {}, None, None, None, "wall"
         self.a = self.w = self.g = self.d = np.zeros(N)
+        self.was = None                          # waar de stralen in het vorige beeld stonden, en welke er brandden
         self.start, self.dir, self.two, self.high, self.tint = 0.0, 1, False, False, 0.0
         self.colour, self.rnd, self.mind = np.zeros((2, 3)), random.Random(1), Laserist()
 
@@ -99,7 +102,7 @@ class Lasers:
                 if soft and want[0] != "burst" != self.kind:
                     level = 0.0                                     # in een rustig stuk dooft de vorige eerst traag uit
                 else:
-                    self.level = 0.0
+                    self.level, self.was = 0.0, None
                     return None
             elif new != self.block:
                 self.block, self.kind, self.start = new, want[0], 4.0 * round(x / 4)
@@ -108,6 +111,7 @@ class Lasers:
                 two = [c for c in pal[1:] if np.abs(pure(c) - pure(pal[0])).max() > 0.25]
                 self.colour = np.array([pure(pal[0]), pure(two[self.rnd.randrange(len(two))]) if two else pure(np.roll(pal[0], 1))])
             self.draw(cue, x, first)
+            self.slow(dt)
         kick = math.exp(-min(cue.since_kick, 2.0) / 0.12) if cue.pulse and cue.heat >= 0.5 else 0.5
         self.level += (level * (0.74 + 0.26 * kick) - self.level) * (1 - math.exp(-dt / (0.5 if soft and self.kind != "burst" else 0.02 if level > self.level else 0.05)))
         self.lead += (lead * min(1.0, 4 * level) - self.lead) * (1 - math.exp(-dt / 0.06))
@@ -133,7 +137,7 @@ class Lasers:
             k, age = int(cue.hit[0]), 2 * cue.hit[1]
         self.sw, self.k, self.age, self.x, self.y = sw, k, age, x, x - self.start          # y = tellen sinds deze figuur begon
         late = cue.section == "build" and cue.progress > 0.6
-        self.pose = self.glide(x, 2 if late else 4)
+        self.pose = self.glide(x, 4)
         self.hit = 0.55 + 0.45 * math.exp(-2.2 * age)
         self.lines, self.round, self.sheet, self.flow, self.pair = 10, 0.0, 0.0, x / 32 + self.tint, 0.0
         self.grad = 1.0 if self.two else 0.0                   # een waaier heeft een kleur, of twee delen die traag opschuiven
@@ -143,6 +147,23 @@ class Lasers:
             self.g = self.g * np.where(ODD == k % 2, 1.0, 0.35)
         if self.kind not in BOTH:                  # meestal vanaf de vloer, soms vanaf de truss, en enkel op het einde van een opbouw allebei
             self.g = self.g * (1.0 if late and x % 16 >= 8 else TOP if self.high else 1 - TOP)
+        self.w = np.minimum(self.w, WIDE)
+        lit = self.g > 0.03
+        rows = [lit & (TOP == r) for r in (0, 1)]
+        if not self.round and all((self.w[r] > 0.11).any() for r in rows):          # twee rijen brede waaiers door elkaar worden een net: de tweede rij maakt er smalle bundels van
+            r = TOP == (0 if self.high else 1)
+            self.w = np.where(r, np.minimum(self.w, 0.05), self.w)
+
+    def slow(self, dt):
+        """Wat brandt, glijdt altijd traag naar zijn nieuwe richting, ook bij een vlug tempo. Een donkere laser mag wel meteen verspringen."""
+        if self.was is not None and 0 < dt < 0.1:
+            a, d, w, lit = self.was
+            lit = lit & (self.g * self.level > 0.02)
+            move = np.stack((self.a - a, self.d - d)) * 1.3
+            k = np.minimum(1, GLIDE * dt / np.maximum(np.hypot(*move), 1e-9))
+            self.a, self.d = np.where(lit, a + move[0] / 1.3 * k, self.a), np.where(lit, d + move[1] / 1.3 * k, self.d)
+            self.w = np.where(lit, w + np.clip(self.w - w, -GLIDE * dt / 1.5, GLIDE * dt / 1.5), self.w)
+        self.was = self.a.copy(), self.d.copy(), self.w.copy(), self.g * self.level > 0.02
 
     @staticmethod
     def glide(x, beats):
@@ -173,7 +194,7 @@ class Lasers:
 
     def f_scissor(self, cue, at):
         """Smalle bundels die twee aan twee traag over elkaar schuiven."""
-        self.a, self.w, self.lines = (1 - 2 * ODD) * 0.24 * self.pose + 0.1 * U, np.full(N, 0.06), 6
+        self.a, self.w, self.lines = (1 - 2 * ODD) * 0.2 * self.pose + 0.1 * U, np.full(N, 0.06), 6
         self.g = np.full(N, self.hit)
 
     def f_snake(self, cue, at):
@@ -206,24 +227,24 @@ class Lasers:
         self.d = np.full(N, 0.4 + 0.12 * self.z)
 
     def f_sky(self, cue, at):
-        """Drie brede waaiers van dunne stralen boven het publiek, die heel traag draaien."""
-        self.a, self.w, self.lines = 0.1 * np.sin(TAU * self.x / 32 + 3 * U), np.where(TOP > 0, 0.6, 0.5), 11
-        self.g = np.where(np.isin(np.arange(N), (1, 3, SIDE + 2)), 1.0, 0.0)
-        self.d = np.where(TOP > 0, 0.42 + 0.05 * math.sin(TAU * self.x / 32 + 1), 0.48 + 0.06 * math.sin(TAU * self.x / 24))
+        """Drie waaiers van dunne stralen naast elkaar, samen een brede hemel boven het publiek, die heel traag draaien."""
+        self.a, self.w, self.lines = 0.3 * (RANK - 2) + 0.06 * np.sin(TAU * self.x / 32 + 3 * U), np.full(N, 0.35), 9
+        self.g = 1.0 * np.isin(RANK, (1, 2, 3))
+        self.d = 0.48 + 0.06 * np.sin(TAU * self.x / 32 + 1.5 * (RANK - 2))
 
     def f_star(self, cue, at):
         """Een grote waaier uit het midden, met twee smallere aan de zijkant die naar buiten wijzen."""
         mid = MID < 0.1
-        self.a, self.w, self.lines = 0.42 * U + 0.05 * self.pose, np.where(mid, 0.64, 0.26), 15
+        self.a, self.w, self.lines = 0.42 * U + 0.05 * self.pose, np.where(mid, 0.35, 0.24), 13
         self.g = np.where(mid | (MID > 0.9), np.where(mid == (self.k % 2 == 0), self.hit, 0.45), 0.0)
 
     def f_cross(self, cue, at):
         """Alle stralen wijzen naar een punt boven het publiek, dat om de acht tellen traag verschuift."""
         n = int(self.x // 8)
         old, r = (random.Random(q * 7 + seed(cue, 3)) for q in (n - 1, n))
-        u = min(1.0, self.x % 8 / 5)
+        u = min(1.0, self.x % 8 / 7)
         u = u * u * (3 - 2 * u)
-        fx, fy, fz = (old.uniform(-0.6, 0.6) * (1 - u) + r.uniform(-0.6, 0.6) * u for _ in range(3))
+        fx, fy, fz = (old.uniform(-0.45, 0.45) * (1 - u) + r.uniform(-0.45, 0.45) * u for _ in range(3))
         h = np.where(TOP > 0, 0.62 - 0.25 * fy, 0.62 + 0.25 * fy)
         self.a, self.w, self.lines = np.arctan((fx - U) / h) / 1.3, np.full(N, 0.02), 3
         self.d = np.arctan((1.0 + 0.5 * fz) / np.hypot(fx - U, h)) / 1.3
@@ -253,7 +274,7 @@ class Lasers:
     def f_liquid(self, cue, at):
         """Twee brede vlakken in de rook die als een wateroppervlak boven het publiek op en neer deinen."""
         z = TAU * self.y / 32
-        self.a, self.w, self.lines, self.sheet = 0.1 * np.sin(z) * np.sign(U), 0.5 + 0.06 * np.sin(z + 2 * U), 25, 1.0
+        self.a, self.w, self.lines, self.sheet = (0.22 + 0.06 * np.sin(z)) * np.sign(U), 0.32 + 0.03 * np.sin(z + 2 * U), 21, 1.0
         self.g, self.d, self.grad = 1.0 * np.isin(RANK, (1, 3)), 0.72 + 0.14 * np.sin(z + 1.6 * U), 0.6
 
     def f_arc(self, cue, at):
@@ -296,7 +317,7 @@ class Lasers:
         """Kammen van licht waarvan om de vier tellen de helft van de tanden wegvalt; in een opbouw komen ze er net bij."""
         i = int(self.y % 16 // 4)
         self.lines = (17, 9, 5, 3)[3 - i if cue.section == "build" else i]
-        self.a, self.w, self.grad = -0.2 * U + 0.05 * math.sin(TAU * self.y / 32), np.full(N, 0.46), 0.0
+        self.a, self.w, self.grad = -0.2 * U + 0.05 * math.sin(TAU * self.y / 32), np.full(N, 0.35), 0.0
         self.d, self.g = np.full(N, 0.4 + 0.08 * math.sin(TAU * self.y / 16)), np.where(np.isin(RANK, (0, 4)), 0.7 + 0.3 * self.hit, 0.0)
 
     def f_lattice(self, cue, at):
@@ -314,7 +335,7 @@ class Lasers:
     def f_snap(self, cue, at):
         """Elke maat springen de waaiers open, bevriezen, en vallen een halve tel weg voor de volgende."""
         t = (self.y + 0.5) % 4 - 0.5
-        u, out = float(self.ease(t / 1.5)), int((self.y + 0.5) // 4) % 2 == 0
+        u, out = float(self.ease(t / 2.5)), int((self.y + 0.5) // 4) % 2 == 0
         self.a, self.w, self.lines = 0.3 * U * (u if out else -u), np.full(N, 0.03 + 0.2 * u), 9
         self.g = np.full(N, 0.45 + 0.55 * math.exp(-1.1 * t) if t >= 0 else 0.0)
 
