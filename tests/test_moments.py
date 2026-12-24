@@ -86,5 +86,60 @@ class Moments(unittest.TestCase):
         self.assertLessEqual(max((np.diff(L[i:i + 6], axis=0).sum(0) > 0.2).sum() for i in range(250, 335)), 2)
 
 
+class Zweven(unittest.TestCase):
+    def pad(self, tikken=False):
+        """Lange, in elkaar vloeiende tonen; met `tikken` erbij scherpe aanslagen en een hihat."""
+        i = np.arange(2000)
+        F = np.zeros((2000, 21), np.float32)
+        F[:, 0], F[:, 2], F[:, 3], F[:, 6] = 0.2, 0.3 + 0.03 * np.sin(i / 40), 0.2 + 0.02 * np.sin(i / 55), 0.1
+        if tikken:
+            F[:, 2:4] *= np.exp(-(i % 12) / 4)[:, None]
+            F[::12, 8] = F[1::12, 8] = 0.6
+        return F
+
+    def test_herkent_lange_tonen(self):
+        self.assertGreater(moments.airy(self.pad())[-1], 0.8)
+        self.assertLess(moments.airy(self.pad(True)).max(), 0.1)
+        self.assertEqual(moments.airy(np.zeros((2000, 21), np.float32)).max(), 0)        # stilte zweeft niet
+        self.assertEqual(moments.airy(np.zeros((3, 21), np.float32)).max(), 0)
+
+    def licht(self, air, n=6, heat=0.15, power=0.6):
+        sh, out = Show(3), []
+        s = dict(S, bright=[0.0, 1.0])
+        for i in range(3000):
+            t = i / 50
+            out.append(sh.render(Cue(t=100 + t, song="x", beat=int(t * 1.5), phase=t * 1.5 % 1, bpm=90, heat=heat, level=0.6, power=power, force=0.4, drive=0.2, club=0.2, air=air),
+                                 n, s, [(1, .2, .1), (.1, .3, 1), (.8, .1, 1)], None).max(1))
+        return np.array(out)[750:], sh
+
+    def test_golf_door_de_kamer(self):
+        for n in (1, 2, 6, 12):
+            out, sh = self.licht(1.0, n)
+            self.assertTrue(np.isfinite(out).all())
+            self.assertGreater(np.ptp(out, 0).min(), 0.25)                    # elke lamp doet mee
+            self.assertLess(np.abs(np.diff(out, axis=0)).max(), 0.06)         # en nooit met een sprong
+            if n > 2:
+                self.assertLess((out > 0.7).all(1).mean(), 0.01)              # nooit de hele kamer voluit
+                self.assertGreater(np.ptp(out, 1).mean(), 0.2)                # genoeg donker ertussen
+        self.assertEqual(sh.doing(Cue(t=0, heat=0.15)), "Drifting along with the music")
+
+    def test_krachtiger_is_voller(self):
+        self.assertGreater(self.licht(1.0, power=0.9)[0].mean(), 1.2 * self.licht(1.0, power=0.1)[0].mean())
+
+    def test_dansmuziek_zweeft_niet(self):
+        self.assertTrue(np.array_equal(self.licht(1.0, heat=0.9)[0], self.licht(0.0, heat=0.9)[0]))
+
+    def test_hele_kamer_is_zeldzaam(self):
+        """Zwelt een stem telkens opnieuw aan, dan gaat enkel de eerste keer de hele kamer open; daarna neemt telkens een andere helft het over."""
+        sh, s, sets = Show(3), dict(S, bright=[0.0, 1.0]), []
+        for i in range(1000):
+            t = i / 50
+            sh.render(Cue(t=100 + t, song="x", beat=int(t * 1.5), phase=t * 1.5 % 1, bpm=90, heat=0.1, level=0.4, power=0.4, bloom=1.0 if 5 <= t and t % 5 < 1 else 0.0), 6, s, [(1, .2, .1), (.1, .3, 1)], None)
+            if t > 5 and abs(t % 5 - 1.5) < 0.01:
+                sets.append(frozenset(sh.bl_order[:sh.bl_n]))
+        self.assertEqual([len(q) for q in sets], [6, 3, 3])
+        self.assertFalse(sets[1] & sets[2])
+
+
 if __name__ == "__main__":
     unittest.main()

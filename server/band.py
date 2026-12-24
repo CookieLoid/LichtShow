@@ -122,9 +122,9 @@ class Band:
         if f[:, 0].mean() > 0.02:                       # stilte zegt niets
             self.sum, self.n = self.sum + min(new / STEP, 1) * dance(f), self.n + min(new / STEP, 1)
 
-    def step(self, now, key, names, energy=None, song=None, live=None):
+    def step(self, now, key, names, energy=None, song=None, live=None, heard=None):
         """`key` herkent het nummer, `names` de genrenamen, `song` de uitkomst van whole() van een bekend nummer met zijn `energy`, `live` =
-        (F, count, born) van wat er te horen is. Geeft wie er speelt."""
+        (F, count, born) van wat er te horen is, `heard` = op welk genre de klank lijkt. Geeft wie er speelt."""
         if key != self.key:
             self.key, self.t0, self.moved = key, now, 0.0
             self.fresh()
@@ -157,16 +157,18 @@ class Band:
         if dj:
             self.set(dict(kind="dj", kit=kit if who == "dj" else []))
         else:
-            self.set(self.cast(who, kit, lean, score, drums, full, sure), drums)
+            self.set(self.cast(who, kit, lean, score, drums, full, sure, heard), drums)
         return self.act
 
-    def cast(self, who, kit, lean, score, drums, full, sure):
+    def cast(self, who, kit, lean, score, drums, full, sure, heard=None):
         """Geen dj: wie dan wel? Enkel of er drums zijn is echt te horen."""
         bare = drums < 0.35 and sure >= 1 and (lean or score < -1) or drums < 0.6 and self.act["kind"] in ("orchestra", "solo")
         if who == "orchestra" and (lean < -3 or bare or sure < 1 and drums < 0.8):        # filmmuziek kan ook een popnummer zijn: dan hoor je drums
             return dict(kind="orchestra", kit=[])
         if who == "solo":
             return dict(kind="solo", kit=kit) if drums < 0.8 else dict(kind="band", kit=["vocals", "acoustic", "bass", "drums", "keys"] if "acoustic" in kit else ["piano", "upright", "drums"])
+        if bare and not who and heard not in (None, "calm music"):       # het klinkt als pop of rock: dan is een stuk zonder drums nog geen orkest
+            return dict(kind="band", kit=POP.split())
         if bare:
             if not who or who == "orchestra":
                 return dict(kind="orchestra", kit=[]) if full > 0.215 else dict(kind="solo", kit=["piano"])

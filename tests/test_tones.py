@@ -130,6 +130,32 @@ class Wissel(unittest.TestCase):
 
 
 
+class StilEinde(unittest.TestCase):
+    def test_lampen_springen_niet_op(self):
+        """Sterft een nummer uit terwijl Spotify nog doorloopt, dan blijft het donker en blijft het genre wat het was."""
+        with tempfile.TemporaryDirectory() as d:
+            app.DATA = d
+            c, nu = app.Core(), app.time.monotonic()
+            c.sp.track, c.sp.playing = dict(id="n" * 22, name="Rustig", artist="b", dur=200.0, art=None), True
+            c.source = lambda now: None
+            c.felt, c.heard = (0.1, ["hip hop"]), nu - 2
+            cue = c.make_cue(nu)
+            self.assertLess(cue.level, 0.1)
+            self.assertEqual((cue.bare, cue.gap), (1.0, 1.0))
+            self.assertEqual(c.feel(), (0.1, ["hip hop"]))
+            for heat in (0.1, 0.9):
+                sh, out = Show(3), []
+                for i in range(400):
+                    q = dict(vars(cue), t=nu + i / 50, heat=heat, beat=i // 25, phase=i % 25 / 25)
+                    if i < 200:
+                        q.update(level=0.6, bare=0.0, gap=0.0, drive=0.6, club=heat, power=0.7)
+                    out.append(sh.render(Cue(**q), 6, dict(app.DEFAULTS), None).max())
+                self.assertLess(max(out[320:]), 0.5 * max(out[:200]))
+            c.heard = nu - 500                 # nooit gehoord: dan blijft er rustig bewegend licht
+            self.assertGreater(c.make_cue(nu).level, 0.5)
+            self.assertNotEqual(c.feel(), (0.1, ["hip hop"]))
+
+
 class Tempo(unittest.TestCase):
     def beat(self, kick, bpm=174):
         """Kick op de tellen van `kick` (in een maat van vier op dit tempo)."""

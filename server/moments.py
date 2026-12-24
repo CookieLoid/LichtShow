@@ -86,7 +86,7 @@ class Watch:
     Een drumslag telt meteen, maar enkel waar er net een slag viel is er iets te herrekenen."""
 
     def __init__(self):
-        self.at, self.slow, self.voice, self.wall, self.high, self.hit = 0, -1, 0.0, 0.0, 1e-6, None
+        self.at, self.slow, self.voice, self.wall, self.high, self.hit, self.air = 0, -1, 0.0, 0.0, 1e-6, None, 0.0
 
     def step(self, F, count, born):
         """F: het geheugen van het gehoor, `count`: hoeveel beelden er al waren, `born`: waar dit nummer begon."""
@@ -98,6 +98,8 @@ class Watch:
             self.slow = count // 5
             self.high = float(np.percentile(F[-400:, 8], 97)) + 1e-6
             self.wall = float(wall(F[-100:])[-1])
+            if self.slow % 5 == 0:
+                self.air = float(airy(w[-8 * FPS:], len(w[-8 * FPS:]))[-1])
             self.voice = float(voice(w[-320:])[-1]) if len(w) > WARM else 0.0
         if len(w) <= WARM:
             self.hit = None
@@ -106,6 +108,28 @@ class Watch:
         if ((f[1:-1] > f[:-2]) & (f[1:-1] >= f[2:]) & (f[1:-1] > 0.22)).any():
             h = drums(w)
             self.hit = (count - len(w) + h[-1][0], h[-1][1]) if h else None
+
+
+def airy(F, step=25):
+    """Hoe zweverig de muziek nu klinkt, 0..1, elke halve seconde over de laatste acht seconden: lange tonen en galm die blijven hangen en in
+    elkaar overvloeien, zonder scherpe aanslagen of tikkende hihats. Dat staat los van hoe luid of krachtig het is."""
+    F, w = np.asarray(F, np.float32), 8 * FPS
+    out = np.zeros(max(1, len(F) // step))
+    if len(F) < w // 2:
+        return out
+    v = F[:, 2] + F[:, 3]
+    dips = np.lib.stride_tricks.sliding_window_view(v, 30)[::10]
+    floor = dips.min(1) / (dips.max(1) + 1e-6)          # hoeveel er tussen twee aanslagen blijft klinken
+    move, loud = np.cumsum(np.r_[0, 0, np.abs(np.diff(v))]), np.cumsum(np.r_[0, v])
+    for j in range(len(out)):
+        b = min((j + 1) * step, len(F))
+        a = max(0, b - w)
+        if b - a < w // 2 or (loud[b] - loud[a]) / (b - a) < 0.02:
+            continue
+        keep, rough = np.median(floor[a // 10:max(a // 10 + 1, (b - 30) // 10)]), (move[b] - move[a]) / (loud[b] - loud[a])
+        hat = np.partition(F[a:b, 8], int(0.9 * (b - a)))[int(0.9 * (b - a))]
+        out[j] = np.clip((keep - 0.30) / 0.14, 0, 1) * np.clip((0.165 - rough) / 0.04, 0, 1) * np.clip((0.30 - hat) / 0.12, 0, 1)
+    return out
 
 
 def gone(F, i, span):

@@ -129,6 +129,7 @@ def clean(d):
     return out
 
 
+HUSH = 60                   # zo lang na het laatste geluid geldt stilte als deel van het nummer
 PARTS = {"break": 0, "build": 1, "groove": 2, "drop": 3, "stil": 4}
 
 
@@ -270,6 +271,7 @@ class Core:
         self.beat_key, self.beat_s, self.beat_at = None, 0.0, None  # hoelang wat er nu speelt al een beat had
         self.media, self.agent_ws = Media(), None  # video of andere speler op de pc
         self.heard = -99.0  # wanneer er het laatst geluid was
+        self.felt = None    # het laatste oordeel over genre en energie
 
     def save(self):
         tmp = self.path + ".tmp"
@@ -573,6 +575,8 @@ class Core:
                 return c
         self.known = None
         lv = self.live.get(src)
+        if lv is None and self.sp.playing and now - self.heard < HUSH:      # daarnet hoorden we het nog: dit is stilte in het nummer zelf, of het einde
+            return Cue(t=now, club=0.0, drive=0.0, pulse=False, level=0.05, power=0.0, bare=1.0, gap=1.0)
         if lv is None and self.sp.playing:  # muziek die we niet horen en niet kennen: rustig bewegend licht
             return Cue(t=now, club=0.0, drive=0.0, pulse=False, level=0.6)
         if lv is not None:
@@ -622,7 +626,8 @@ class Core:
         md, t, lv = self.media.shown(now, self.sp.playing), self.sp.track if self.sp.playing else None, self.live.get(src)
         if e and not hasattr(e, "played"):
             e.played = band.whole(e.F)
-        self.band.step(now, t["id"] if t else self.media.cur["id"] if md else (src, lv and lv.born), self.feel()[1], e and e.energy, e and e.played, (lv.F, lv.count, lv.born) if lv else None)
+        self.band.step(now, t["id"] if t else self.media.cur["id"] if md else (src, lv and lv.born), self.feel()[1], e and e.energy, e and e.played, (lv.F, lv.count, lv.born) if lv else None,
+                       (e.like if e else self.ears[src].what if src else None) or None)
 
     def sounding(self):
         """Het bekende nummer dat nu speelt, als de klank daarvan echt gehoord of gelezen is."""
@@ -633,15 +638,20 @@ class Core:
 
     def feel(self):
         """(energie, genres) van wat er nu speelt."""
-        e, src = self.sounding(), self.source(time.monotonic())
+        now = time.monotonic()
+        e, src = self.sounding(), self.source(now)
+        if not e and not src and self.felt and now - self.heard < HUSH:
+            return self.felt                # het nummer valt even stil of sterft uit: dan blijft het wat het was
         energy = e.energy if e else self.ears[src].now if src else 0.85
         t = self.sp.track if self.sp.playing else None
         tags = self.names.of(t.get("lead"), t.get("album"), t.get("name"), energy if e or src and self.ears[src].sure > 0.4 else None) if t and self.s["lookup"] and not self.wrong else []
         if e and e.genres:                 # eigen bestand: de map zegt al hoe energiek het is, de databank hooguit preciezer wat het is
             level = genre.named(*e.genres)[0]
             near = [n for n, _ in tags if genre.exact(n) == 1 and abs(genre.named(n)[0] - level) < 0.13 and genre.norm(n) not in map(genre.norm, e.genres)]
-            return energy, near[:1] + e.genres
-        return genre.tagged(energy, tags)
+            self.felt = energy, near[:1] + e.genres
+        else:
+            self.felt = genre.tagged(energy, tags)
+        return self.felt
 
     def picture(self, now):
         """Het beeld dat het ledscherm nu mag tonen, omdat het nummer erover zingt; meestal ""."""
@@ -681,7 +691,7 @@ class Core:
         drum = (d[0], (lv.count - d[0]) / A.FPS, d[1]) if d and lv.count - d[0] < 50 else None
         kaal, gat = moments.gone(lv.F, len(lv.F), moments.span_of(bpm)) if len(lv.F) else (0.0, 0.0)
         note, tune = lv.tones.at((t - lv.time_of(0)) * A.FPS)
-        return Cue(t=now, note=note, tune=tune, bare=kaal, gap=gat, lean=lv.ahead.lean(), power=lv.ahead.power(), good=lv.ahead.feel.good if lv.section == "build" or climb and climb.run else 0.5, omen=lv.ahead.omen(), mid=lv.mid, swell=lv.swell(t), wall=mo.wall, bloom=mo.voice, drum=drum, lift=ear.lift if ear else 0.0, force=ear.past[-1] if ear and ear.past else 0.0, zest=ear.nature[0] if ear else 0.0, busy=ear.nature[1] if ear else 0.4, vim=ear.nature[2] if ear else 0.0, riff=ear.riff if ear else 0.0, club=lv.style, drive=lv.drive, section=lv.section, held=held, run=climb.run if climb else 0.0, beat=beat, phase=ph, bpm=bpm,
+        return Cue(t=now, note=note, tune=tune, air=mo.air, bare=kaal, gap=gat, lean=lv.ahead.lean(), power=lv.ahead.power(), good=lv.ahead.feel.good if lv.section == "build" or climb and climb.run else 0.5, omen=lv.ahead.omen(), mid=lv.mid, swell=lv.swell(t), wall=mo.wall, bloom=mo.voice, drum=drum, lift=ear.lift if ear else 0.0, force=ear.past[-1] if ear and ear.past else 0.0, zest=ear.nature[0] if ear else 0.0, busy=ear.nature[1] if ear else 0.4, vim=ear.nature[2] if ear else 0.0, riff=ear.riff if ear else 0.0, club=lv.style, drive=lv.drive, section=lv.section, held=held, run=climb.run if climb else 0.0, beat=beat, phase=ph, bpm=bpm,
                    level=lv.level(), since_kick=now - lv.last_kick, since_drop=now - lv.last_drop,
                    progress=max(min(1.0, 0.85 * lv.brain.near + 0.2 * lv.tension * lv.swell(t)), 0.75 * climb.run) if lv.section == "build" and held is None else 0, tension=lv.tension if lv.section in ("break", "build") else 0,
                    **lv.trail.at(), dark=lv.section == "build" and lv.level() < 0.12, flash=lv.flash, pace=lv.pace * (1 if lv.seen > 40 else 0.3), high=float(np.clip(f, 0, 1)), pulse=lv.pulse,

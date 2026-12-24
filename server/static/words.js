@@ -86,6 +86,7 @@ export const WORDS = [
   ["Everything softly on", "Alles zacht aan", "Tout allumé en douceur", "Alles sanft an"],
   ["Waiting for music", "Wachten op muziek", "En attente de musique", "Warte auf Musik"],
   ["Swelling with the music", "Zwelt mee met de muziek", "Gonfle avec la musique", "Schwillt mit der Musik an"],
+  ["Drifting along with the music", "Zweeft mee met de muziek", "Flotte avec la musique", "Schwebt mit der Musik"],
   ["Soft glow, following the melody", "Zachte gloed die de melodie volgt", "Douce lueur qui suit la mélodie", "Sanftes Glühen, folgt der Melodie"],
   ["One light on every kick", "Eén lamp op elke kick", "Une lampe à chaque kick", "Eine Lampe auf jede Kick"],
   ["False alarm, saving the lights for the real drop", "Vals alarm, de lampen bewaren zich voor de echte drop", "Fausse alerte, les lampes se réservent pour le vrai drop", "Falscher Alarm, das Licht wartet auf den echten Drop"],

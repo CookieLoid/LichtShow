@@ -158,6 +158,11 @@ class Verloop(unittest.TestCase):
         self.assertEqual(band.Band().step(0, "x", ["Soundtracks"], 0.5, (-1.5, 1.0, 0.26, 20))["kind"], "band")        # filmmuziek met drums
         self.assertEqual(band.Band().step(0, "x", ["pop"], 0.2, (-1.5, 0.0, 0.17, 20)), dict(kind="solo", kit=["vocals", "piano"]))
 
+    def test_pop_zonder_drums_is_geen_orkest(self):
+        """Een intro zonder drums van een nummer dat als pop klinkt, zet geen orkest neer; klinkt het als rustige muziek, dan wel."""
+        for heard, kind in (("pop", "band"), ("rock", "band"), ("calm music", "orchestra")):
+            self.assertEqual(band.Band().cast("", [], 0.0, -2.0, 0.0, 0.4, 1.0, heard)["kind"], kind)
+
     def test_stilte_en_vreemde_invoer(self):
         for F in (np.zeros((900, A.NF), np.float32), np.ones((900, A.NF), np.float32), np.zeros((0, A.NF), np.float32)):
             self.assertIn(play(band.Band(), F)[-1:] or ["dj"], (["dj"], ["band"]))

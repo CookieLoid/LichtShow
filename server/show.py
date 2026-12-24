@@ -78,6 +78,7 @@ class Cue:
     edge: float = 0.0           # stevige gitaarmuziek: het licht mag vlugger wisselen, maar nog altijd zonder te flitsen
     wall: float = 0.0           # hoe vol het midden en hoog klinken, 0..1
     mid: float = 0.0            # er loopt een zachtere beat door, 0..1
+    air: float = 0.0            # hoe zweverig het klinkt: lange tonen en galm die in elkaar overvloeien, 0..1
     bare: float = 0.0           # bas en kick zijn net weggevallen en er blijft een stem of melodie over, 0..1
     gap: float = 0.0            # alles valt even weg, zoals vaak vlak voor een drop, 0..1
     swell: float = 0.0          # op gehoor: hoe ver we in het blok van 16 tellen zitten, want op zo'n grens vallen de meeste drops
@@ -262,6 +263,7 @@ class Show:
 
     def reset(self, n):
         self.bl_t, self.bl_a, self.bl_c = np.full(n, -99.0), np.zeros(n), np.zeros((n, 3))       # bijzondere momenten
+        self.dw_t, self.dw_k, self.dw_p, self.dw_v, self.dw_to, self.dw_part, self.sw_now = 0.0, 0.0, 0.2, 1.0, 1, None, np.zeros((n, 3))
         self.bl_last, self.bl_n, self.bl_order, self.top, self.mo_t = -99.0, 0, list(range(n)), 0.0, 0.0
         self.dr_t, self.dr_a, self.dr_c, self.dr_last, self.dr_id, self.solo, self.often = np.full(n, -99.0), np.zeros(n), np.zeros((n, 3)), [], None, 0.0, 0.0
         self.li = self.li_t = self.vi = self.zi = 0.0
@@ -429,7 +431,7 @@ class Show:
                 if not gentle:
                     glow = self.follow(cue, n, pal, glow, quiet)
                 if gentle:
-                    glow = self.sway(cue, n, pal, glow)
+                    glow = self.drift(cue, n, pal, self.sway(cue, n, pal, glow))
                 if gentle:
                     extra = self.moments(cue, n, pal)
                     glow = brightest(glow * (1 - 0.5 * self.solo), extra)         # tijdens een drumsolo wijkt de gloed voor de slagen
@@ -598,6 +600,8 @@ class Show:
                 return "Slowly growing brighter"
             if cue.t - self.sw_k < 1.2 and (self.zi > 0.52 or self.heat > 0.23 and cue.since_kick < 1):
                 return "One light on every kick"
+            if self.dw_k > 0.45:
+                return "Drifting along with the music"
             return "Swelling with the music" if self.vi > 0.3 else "Soft glow, following the melody"
         if self.beam and self.laser.lead > 0.3 and not cue.dark:
             return "Lasers lead the build-up, your lights follow" if sec == "build" else "Lasers on every note, your lights follow"
@@ -885,9 +889,37 @@ class Show:
         deep = 0.58 * v + (0.15 + 0.15 * brisk if kick else 0.1 * x + 0.12 * g) + 0.3 * max(0.0, -self.li)
         bed = glow * (1 - min(0.96, deep * (0.25 + 0.75 * s["contrast"])))
         k = env[:, None]
+        self.sw_now = self.sw_c * k
         light = np.minimum(1.0, np.maximum(bed.max(1, keepdims=True), k) * (1.1 - 0.68 * s["contrast"] ** 0.5 * (1 - self.pw)))      # stille stukken zacht, luide voluit
         mix = bed * (1 - k) + self.sw_c * k
         return mix / np.maximum(mix.max(1, keepdims=True), 1e-6) * light
+
+    def drift(self, cue, n, pal, glow):
+        """Zweverige muziek: het licht zweeft mee. Twee trage golven glijden door de kamer en vloeien in elkaar over, van kleur naar kleur en met
+        genoeg donker ertussen. Hoe krachtiger de muziek, hoe hoger en vlugger de golven en hoe meer de zwellingen erbovenuit komen, maar
+        nooit staat de hele kamer voluit."""
+        dt = float(np.clip(cue.t - self.dw_t, 0, 0.1))
+        self.dw_t = cue.t
+        hard = float(np.clip((cue.heat - 0.3) / 0.2, 0, 1))                  # stampende pop en rock houdt haar eigen puls
+        self.dw_k += min(1.0, dt / 3.0) * (cue.air * (1 - 0.7 * hard) - self.dw_k)
+        p = min(1.0, self.pw / 0.8)
+        k = 0.9 * self.dw_k
+        if k < 0.02:
+            return glow
+        if cue.beat // 64 != self.dw_part:                                   # om de zestien maten mag de golf traag keren
+            self.dw_part, self.dw_to = cue.beat // 64, self.rng.choice((-1, 1))
+        self.dw_v += min(1.0, dt / 2.5) * (self.dw_to - self.dw_v)
+        self.dw_p += self.dw_v * dt / (11 - 5 * p) * self.s["flow"]          # zoveel seconden duurt een ronde
+        x, q = np.arange(n) / max(n, 1), self.dw_p
+        one, two = (0.5 + 0.5 * np.cos(2 * np.pi * v) for v in (0.9 * x - q, 0.55 * x + 0.62 * q + 0.3))
+        wave = (0.74 * one + 0.26 * two) ** 1.6
+        v = ((0.5 * x - 0.35 * q) % 1) * len(pal)
+        a, m = v.astype(int) % len(pal), (v % 1)[:, None]
+        tint = fade(pal[a], pal[(a + 1) % len(pal)], m * m * (3 - 2 * m))
+        tint = tint / np.maximum(tint.max(1, keepdims=True), 1e-6)
+        light = 0.04 + 0.06 * p + (0.56 + 0.34 * p) * wave
+        out = glow * (1 - k) + tint * (light * k)[:, None]
+        return brightest(out, self.sw_now * (0.35 + 0.55 * p))
 
     def follow(self, cue, n, pal, glow, quiet):
         """Dansmuziek zonder beat: de lampen spelen de riff of melodie mee. Elke noot krijgt haar eigen lamp, gekozen op toon en plaats in de maat:
@@ -948,11 +980,13 @@ class Show:
         self.often *= math.exp(-dt / 25)            # gebeurt het vaak, dan is het niet meer bijzonder: dan moet het duidelijker zijn
         voice = self.s["voice"]
         if voice > 0.05 and cue.bloom > min(0.8, 0.35 + 0.2 * self.often) / max(0.6, voice) and t - self.bl_last > 2.8:
+            lit = self.bl_order[:self.bl_n] if n > 1 else []         # vlak na elkaar neemt de andere helft van de kamer het over
             self.bl_last, self.bl_n, self.often = t, 0, self.often + 1
-            self.bl_order = r.sample(range(n), n)
+            self.bl_order = sorted(r.sample(range(n), n), key=lambda i: i in lit)
             self.bl_c = [pal[r.randrange(len(pal))] for _ in range(n)]
         if t - self.bl_last < 0.9:                  # wordt het nog sterker, dan komen er lampen bij
-            for j in range(self.bl_n, n if self.top > 0.8 and self.zi < 0.5 else max(1, (n + 1) // 2)):
+            # de hele kamer samen is voor een zeldzaam moment: zwelt het telkens opnieuw aan, dan om de beurt een helft
+            for j in range(self.bl_n, n if self.top > 0.8 and self.zi < 0.5 and self.often < 1.6 else max(1, (n + 1) // 2)):
                 i = self.bl_order[j]
                 self.bl_t[i], self.bl_a[i], self.bl_n = t + 0.09 * (j - self.bl_n), 0.6 + 0.4 * self.top, j + 1
         a = t - self.bl_t

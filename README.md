@@ -183,6 +183,7 @@ A song inside a DJ set that is also in your music folder is recognised by its so
 - **A song it hears for the first time** starts calm. A small neural network listens to the last sixteen seconds, ten times per second, and estimates how hard the music is and whether a drop is coming. It can't know the future: a drop is judged on the spot and again after 0.3 and 0.6 seconds, and taken back if it was a single hit.
 - **Looking ahead:** a second small network estimates what the next thirty seconds will bring, from what it hears and from what this song did before. Build-ups and lasers use it to start in time. It is an estimate, not a certainty.
 - **Calm music** never flashes. One light at a time slowly swells, and the room opens up when a voice or a long note takes over.
+- **Floating, ethereal music** drifts: slow waves glide through the room and melt into each other. The more powerful the music, the higher the waves, but the room is never fully lit.
 - **A riff or melody without a beat** in dance music plays the lights: each note gets its own light, and when the riff returns, so does the pattern.
 - **When the band drops out** and only a voice is left, the room dims: one light breathes with the voice and the rest nearly goes out. In dance music the same happens in a real gap before the drop.
 - **Pop, rock and disco** don't flash either, but the livelier the song itself is, the more the lights move: one light per kick when the beat is danceable, quicker changes for loud guitars.
