@@ -12,7 +12,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from bounce import Bounce
+from bounce import Bounce, LAMP_RATE
 from builds import Builds
 from festival import Festival
 from fixtures import Fixtures
@@ -391,6 +391,8 @@ class Show(Glow, Flashes, Builds, Bounce):
             self.eased = None
         out = self.ease(np.clip(out, 0, 1), dt, cue, s, gentle)
         out = self.limiter.apply(np.clip(out, 0, 1), cue.t, LAMP_HZ)
+        if self.bounce_level > 0.02:  # a fast growl rolls on through the lamps, but never makes one lamp flicker
+            out = self.bounce_limit.apply(out, cue.t, LAMP_RATE)
         if n == 2 and not gentle and (sec == "build" or wild):
             out = self.apart(out, cue.t)
         self.prev = out

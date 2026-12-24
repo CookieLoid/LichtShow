@@ -66,7 +66,8 @@ def flash_group(step, n, k=1):
 class FlashLimiter:
     """Limits per lamp how often the brightness may jump up strongly."""
 
-    def __init__(self):
+    def __init__(self, step=0.25):
+        self.step = step  # a rise bigger than this counts as a flash
         self.low = self.last = self.lum = None
 
     def apply(self, rgb, now, max_hz):
@@ -78,10 +79,10 @@ class FlashLimiter:
         out = rgb.copy()
         for i in range(len(lum)):
             self.low[i] = min(self.low[i], self.lum[i])
-            if lum[i] - self.low[i] > 0.25:
-                if self.lum[i] - self.low[i] <= 0.25:  # start of a new flash
+            if lum[i] - self.low[i] > self.step:
+                if self.lum[i] - self.low[i] <= self.step:  # start of a new flash
                     if now - self.last[i] < 0.9 / max_hz:
-                        cap = self.low[i] + 0.25
+                        cap = self.low[i] + self.step
                         out[i] *= cap / lum[i]
                         self.lum[i] = cap
                         continue

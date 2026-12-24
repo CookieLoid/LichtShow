@@ -52,6 +52,28 @@ class Veren(unittest.TestCase):
         print("volgt de grom: %.2f" % r)
         self.assertGreater(r, 0.6)
 
+    def test_een_lamp_flikkert_nooit(self):
+        """However fast the bass growls: one lamp swells at most about four times per second, also at High."""
+        for hz in (4, 7, 10):
+            for stand in (1.0, 1.3):
+                o, _ = play(lambda t: 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * hz * t)), intensity=stand)
+                for x in o.T:
+                    at, low, high, up = [], x[0], x[0], False
+                    for i, v in enumerate(x):
+                        if up:
+                            high = max(high, v)
+                            if high - v >= 0.2:
+                                up, low = False, v
+                        else:
+                            low = min(low, v)
+                            if v - low >= 0.2:
+                                up, high = True, v
+                                at.append(i / 50)
+                    at = np.array(at)
+                    most = max((((at >= t) & (at < t + 1)).sum() for t in at), default=0)
+                    self.assertLessEqual(most, 5, (hz, stand))
+                    self.assertLessEqual(len(at) / 8, 4.0, (hz, stand))
+
     def test_andere_muziek_en_rustige_stand_merken_niets(self):
         for k in (dict(bounce=0.0), dict(section="break"), dict(heat=0.1), dict(strobe=False)):
             self.assertLess(play(stroke, secs=3, **k)[1].bounce_level, 0.02, k)

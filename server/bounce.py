@@ -7,12 +7,13 @@ import re
 import numpy as np
 
 from genre import norm
-from lamps import brightest
+from lamps import FlashLimiter, brightest
 from maths import clamp
 from tuning import GENTLE
 
 WUB = re.compile(r"\b(dubstep|brostep|riddim|drumstep|tearout|halftime)\b")
 SOFT_WUB = re.compile(r"\b(bass music|trap edm|festival trap|future bass|glitch hop)\b")
+LAMP_RATE = 3.2  # a single lamp swells at most about this often per second, however fast the bass growls
 SPRING = 0.2  # damping: lower swings on for longer
 
 
@@ -39,6 +40,7 @@ class Bounce:
     def bounce_reset(self, n):
         self.bounce_level = self.bounce_open = self.bounce_place = self.bounce_speed = self.bounce_glow = 0.0
         self.bounce_t, self.bounce_last, self.bounce_side, self.bounce_count = 0.0, -99.0, 1, 0
+        self.bounce_limit = FlashLimiter(0.12)
         self.bounce_low = 1.0  # how far the bass has closed since the last stroke
 
     def rebound(self, cue, n, pal, out, max_hz, white):
