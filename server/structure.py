@@ -3,6 +3,7 @@ import numpy as np
 
 import steps
 from features import FPS, smooth
+from maths import clamp
 
 
 def roll_drops(F, p, drops):
@@ -216,7 +217,7 @@ def real_build(raw, rate, d, e, best, per):
     # how long being busy alone may count as a build-up, in beats: gradual, so a small difference in sound (your own
     # file or Spotify) never makes the difference between three and thirty seconds of flashing
     busy = float(rate[max(0, int((d - 32 * per) * 10)):max(e, 2)].mean())
-    most = 4 * round(2 * 16 ** float(np.clip((busy - DENSE) / 2.5, 0, 1)))
+    most = 4 * round(2 * 16 ** clamp((busy - DENSE) / 2.5, 0, 1))
     for k in [k for k in (best, 96, 64, 48, 32, 16, 8) if k <= best]:
         s = max(0, int((d - k * per) * 10))
         w, q = line[s:max(e, s + 2)], rate[s:max(e, s + 2)]
@@ -224,7 +225,7 @@ def real_build(raw, rate, d, e, best, per):
         if k <= 8:
             break
         if climbs:  # the more it rises, the longer the build-up may count
-            k = min(k, max(most, 4 * round(2 * 16 ** float(np.clip((w[-1] - w[0] - 0.1) / 0.2, 0, 1)))))
+            k = min(k, max(most, 4 * round(2 * 16 ** clamp((w[-1] - w[0] - 0.1) / 0.2, 0, 1))))
             s = max(0, int((d - k * per) * 10))
             break
         if (q >= DENSE).mean() > 0.6:
@@ -546,4 +547,4 @@ def tonal_change(F):
     a, b = F[-20:, 9:21].mean(0), F[-95:-20, 9:21].mean(0)
     a, b = a - a.mean(), b - b.mean()
     q = np.linalg.norm(a) * np.linalg.norm(b)
-    return float(np.clip(1 - a @ b / q, 0, 1)) if q > 1e-9 else 0.0
+    return clamp(1 - a @ b / q, 0, 1) if q > 1e-9 else 0.0

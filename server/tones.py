@@ -4,6 +4,8 @@ notes, with their pitch: the same note will get the same lamp, so a riff that co
 Continuous sounds without a clear start give nothing."""
 import numpy as np
 
+from maths import clamp
+
 FPS, GAP = 50, 0.17  # notes closer together than 0.17 s belong together
 
 
@@ -103,7 +105,7 @@ class Ear:
 
     def at(self, count):
         """Like at() above, for the note of now."""
-        c = float(np.clip((sum(v for i, v in self.got if count - i < 4 * FPS) / 4 - 0.4) / 0.7, 0, 1))
+        c = clamp((sum(v for i, v in self.got if count - i < 4 * FPS) / 4 - 0.4) / 0.7, 0, 1)
         if not self.last or count - self.last[0] > 1.5 * FPS:
             return None, c
         return (self.last[0], (count - self.last[0]) / FPS, self.last[1], float(self.last[2]), self.last[3]), c

@@ -5,6 +5,7 @@ from dataclasses import replace
 import numpy as np
 
 from lamps import brightest, fade, many
+from maths import clamp
 from tuning import GENTLE
 
 
@@ -40,20 +41,20 @@ class Glow:
         anyway."""
         x = 0.6 * (1 - cue.heat) + 0.35 * (1 - cue.drive) - 0.12
         if cue.section == "drop":
-            x *= float(np.clip((cue.since_drop - 6) / 12, 0, 0.6))
+            x *= clamp((cue.since_drop - 6) / 12, 0, 0.6)
         elif cue.section == "build":
             x *= 1 - 0.9 * max(cue.progress, float(cue.flash))
         if cue.t - self.h_t < 0.6 or cue.riff > 0.5:  # fast hits must remain visible as separate
             x *= 0.2
-        x = float(np.clip(x, 0, 0.5)) * (1 - 0.7 * self.wild)
-        x, own = max(x, 0.3 * float(np.clip((1 - s["intensity"]) / 0.3, 0, 1))), s["softness"]
+        x = clamp(x, 0, 0.5) * (1 - 0.7 * self.wild)
+        x, own = max(x, 0.3 * clamp((1 - s["intensity"]) / 0.3, 0, 1)), s["softness"]
         # the own slider: in the middle the algorithm chooses alone, left sharper, right softer
         return x * 2 * own if own < 0.5 else x + (1 - x) * (2 * own - 1)
 
     # --- glow: calm light that flows from lamp to lamp on the beat -------
     def glowing(self, cue, busy):
         """How much glow fits: full when nothing flashes, and gone as soon as the flashes follow closely."""
-        want = 0.0 if busy else float(np.clip(1.25 - 1.2 * self.dense, 0, 1))
+        want = 0.0 if busy else clamp(1.25 - 1.2 * self.dense, 0, 1)
         # the calmer the genre, the more glow stays between the hits
         want = max(want, 0.5 * (1 - cue.heat))
         # no hit for a moment in a hard part: do not stay black
@@ -74,7 +75,7 @@ class Glow:
         self.lev += min(1.0, dt / 0.8) * (cue.level - self.lev)
         # this control applies to all lamps together: in softer genres you must never see it jump
         slow = 1.5 * (1 - cue.heat)
-        self.g += float(np.clip(want - self.g, -dt / (0.15 + slow), dt / (0.3 + slow)))
+        self.g += clamp(want - self.g, -dt / (0.15 + slow), dt / (0.3 + slow))
         busy = min(1.0, 0.6 * cue.pace + 0.4 * self.lev + 0.5 * cue.tension)
         beat = 60 / max(cue.bpm, 40)
         # the light already knows where the song is heading: it gathers for a climax and eases off in time for a calm
@@ -122,16 +123,16 @@ class Glow:
         """Long, calm run-up: the colour gradient rolls like a wave through the lamps. Slow at first, faster and
         fuller toward the drop, never as a flash. With unknown music it counts how long it has been calm."""
         t, r = cue.t, self.rng
-        dt = float(np.clip(t - self.st_t, 0, 0.1))
+        dt = clamp(t - self.st_t, 0, 0.1)
         self.st_t = t
         quiet = cue.section == "break" and not cue.run  # in the real build-up the flashes take over
         self.st_calm = self.st_calm + dt if quiet else 0.0
-        c = cue.climb if cue.climb is not None else float(np.clip((self.st_calm - 7) / 35, 0, 0.7))
+        c = cue.climb if cue.climb is not None else clamp((self.st_calm - 7) / 35, 0, 0.7)
         # the longer it has been calm and the more points to a drop, the more it rolls
         if cue.climb is None and cue.omen is not None:
             c = min(c, 0.25 + cue.omen) if cue.omen < 0.45 else max(c, min(0.75, 0.9 * cue.omen))
         goal = float(np.clip(c / 0.15, 0, 1) * np.clip((cue.heat - GENTLE) / 0.1, 0, 1)) if quiet else 0.0
-        self.st_k += float(np.clip(goal - self.st_k, -dt / 0.4, dt / 3))
+        self.st_k += clamp(goal - self.st_k, -dt / 0.4, dt / 3)
         if self.st_k <= 0:
             return glow
         part = cue.beat // 32
@@ -166,7 +167,7 @@ class Glow:
         pace of changing stays calm, also in a chorus: no jump and no build-up like in dance music. Only danceable
         pop that keeps up its power the whole song moves softly with the beat. In a quiet part the glow drops."""
         s, t, r, x, v, z = self.s, cue.t, self.rng, max(0.0, self.li), self.vi, self.zi * self.vi
-        tame = float(np.clip((0.4 - s["intensity"]) / 0.3, 0, 1))  # mode Calm: slower and softer on the beat
+        tame = clamp((0.4 - s["intensity"]) / 0.3, 0, 1)  # mode Calm: slower and softer on the beat
         g = cue.edge * min(1.0, 1.6 * v)  # the harder the playing, the faster
         beat = 60 / max(cue.bpm, 40)
         # with few lamps each lamp still gets time to fade out
@@ -180,7 +181,7 @@ class Glow:
         tick = cue.beat // per
         go, self.sw_tick = tick != self.sw_tick, tick
         # stomping rock or pop: brighter and shorter, but still no flash
-        brisk = float(np.clip((cue.heat - 0.22) / 0.26, 0, 1)) * min(1.0, s["beat"])
+        brisk = clamp((cue.heat - 0.22) / 0.26, 0, 1) * min(1.0, s["beat"])
         # Calm also breathes with a clear beat
         zi = self.zi + (0.53 * tame if cue.zest > 0.4 and s["beat"] > 0.3 else 0.0)
         kick = (zi > 0.52 or brisk > 0.03) and v > 0.15 and cue.since_kick < 2.5 * beat
@@ -239,14 +240,14 @@ class Glow:
         """Dreamy music: the light floats along. Two slow waves glide through the room and blend into each other,
         from colour to colour and with enough dark in between. The more powerful the music, the higher and faster
         the waves and the more the swells rise above them, but the whole room is never at full."""
-        dt = float(np.clip(cue.t - self.dw_t, 0, 0.1))
+        dt = clamp(cue.t - self.dw_t, 0, 0.1)
         self.dw_t = cue.t
         # stomping pop and rock keeps its own pulse
-        hard = float(np.clip((cue.heat - 0.3) / 0.2, 0, 1))
+        hard = clamp((cue.heat - 0.3) / 0.2, 0, 1)
         self.dw_k += min(1.0, dt / 3.0) * (cue.air * (1 - 0.7 * hard) - self.dw_k)
         p = min(1.0, self.pw / 0.8)
         # dreamy but with power: faster, deeper and moving with the beat
-        z = p * float(np.clip((cue.heat - 0.1) / 0.12, 0, 1))
+        z = p * clamp((cue.heat - 0.1) / 0.12, 0, 1)
         k = 0.9 * self.dw_k
         if k < 0.02:
             return glow
@@ -274,11 +275,11 @@ class Glow:
         chosen by pitch and place in the bar: if the riff returns, the pattern returns. The glow underneath gives
         way, so you really see the notes. A note swells quickly and fades out softly: lively, but no strobe."""
         t, r = cue.t, self.rng
-        dt = float(np.clip(t - self.tn_p, 0, 0.1))
+        dt = clamp(t - self.tn_p, 0, 0.1)
         self.tn_p = t
-        goal = (cue.tune * float(np.clip((cue.heat - GENTLE) / 0.15, 0, 1))
+        goal = (cue.tune * clamp((cue.heat - GENTLE) / 0.15, 0, 1)
                 if quiet and not cue.dark and cue.gap < 0.5 else 0.0)
-        self.tn_k += float(np.clip(goal * (1 - 0.35 * self.st_k) - self.tn_k, -dt / 0.4, dt / 1.2))
+        self.tn_k += clamp(goal * (1 - 0.35 * self.st_k) - self.tn_k, -dt / 0.4, dt / 1.2)
         if self.tn_k <= 0.02:
             return glow
         part = cue.beat // 64
@@ -305,8 +306,8 @@ class Glow:
                     min(max(0, len(free) - 1), many(n, 1 + (q[2] > 0.85 and n > 4 and gap > 0.3)) - 1)))
             c = pal[int(q[3]) % len(pal)]
             for j in lamps:
-                self.tn_t[j], self.tn_a[j], self.tn_c[j], self.tn_d[j] = t, 0.62 + 0.38 * q[2], c, float(
-                        np.clip(1.5 * gap, 0.4, 1.3))
+                self.tn_t[j], self.tn_a[j], self.tn_c[j], self.tn_d[j] = t, 0.62 + 0.38 * q[2], c, clamp(1.5 * gap,
+                        0.4, 1.3)
                 self.tn_last = (self.tn_last + [j])[-max(1, n // 2):] if n > 1 else []
             self.tn_s = t
         x, up = t - self.tn_t, 0.07 + 0.13 * (1 - hard) + 0.05 * (1 - cue.heat)
@@ -329,7 +330,7 @@ class Glow:
         with a very strong onset all of them: slowly and just after each other, so never a flash. In a short drum
         solo each hit gives another lamp a tap."""
         t, r = cue.t, self.rng
-        dt = float(np.clip(t - self.mo_t, 0, 0.1))
+        dt = clamp(t - self.mo_t, 0, 0.1)
         self.mo_t = t
         if self.s["intensity"] < 0.25 and cue.drum:  # mode Calm gets no taps
             cue = replace(cue, drum=None)

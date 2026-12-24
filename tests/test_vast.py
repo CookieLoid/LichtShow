@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -61,7 +62,6 @@ class TegelijkKlaarmaken(unittest.TestCase):
     def test_twee_draden_een_nummer(self):
         """The light follows a song while the re-analysis is also preparing it: that gave an error in the light loop.
         """
-        import threading
         import library
         from synth import techno
         F = features.Extractor().feed(techno(128, seed=4)[0]).astype(np.float32)

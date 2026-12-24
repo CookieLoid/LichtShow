@@ -19,6 +19,7 @@ from flashes import Flashes
 from glow import Glow
 from lamps import Brake, FlashLimiter, LAMP_HZ, auto_palette, beat_sub, brightest, flash_group, focus_pace
 from laser import Lasers
+from maths import clamp
 from motion import Motion, of
 from tuning import CALM_LAG, GENTLE, MODES, TUNE, allowed
 
@@ -144,8 +145,7 @@ class Show(Glow, Flashes, Builds):
         s = {**TUNE, **s}
         if not s["strobe"]:  # flashes switched off: never beyond mode Soft
             s["intensity"] = min(s["intensity"], MODES["soft"])
-        self.s, tame, wild = s, float(np.clip((0.4 - s["intensity"]) / 0.3, 0, 1)), float(
-                np.clip((s["intensity"] - 1) / 0.3, 0, 1))
+        self.s, tame, wild = s, clamp((0.4 - s["intensity"]) / 0.3, 0, 1), clamp((s["intensity"] - 1) / 0.3, 0, 1)
         self.wild = wild
         if wild:  # High: harder on kick and bass, more hits and bigger drops
             s.update(beat=min(2.0, s["beat"] + 0.6 * wild), flow=min(2.0, s["flow"] + 0.2 * wild),
@@ -161,15 +161,15 @@ class Show(Glow, Flashes, Builds):
         if (cue.section == "build" or cue.run) and self.grade(cue) and cue.flash and cue.to_drop is None:
             cue = replace(cue, flash=False)
         self.heat, gentle = cue.heat, cue.heat < GENTLE
-        dt = float(np.clip(cue.t - self.li_t, 0, 0.1))
+        dt = clamp(cue.t - self.li_t, 0, 0.1)
         self.li_t = cue.t
         self.li += min(1.0, dt / 1.0) * ((cue.lift if gentle else 0.0) - self.li)
         self.vi += (min(1.0, dt / 1.5)
-                * ((max(float(np.clip((cue.force - 0.2) / 0.5, 0, 1)), 0.9 * cue.edge * cue.wall) if gentle else 0.0)
+                * ((max(clamp((cue.force - 0.2) / 0.5, 0, 1), 0.9 * cue.edge * cue.wall) if gentle else 0.0)
                 - self.vi))
         self.zi += (min(1.0, dt / 3.0)
                 * ((cue.zest * min(1.0, s["beat"]) * (1 - 0.4 * tame)
-                * (0.7 + 0.3 * float(np.clip(cue.heat / 0.08, 0, 1)))
+                * (0.7 + 0.3 * clamp(cue.heat / 0.08, 0, 1))
                 if gentle else 0.0)
                 - self.zi))
         self.pw += min(1.0, dt / (0.9 if cue.power > self.pw else 1.8)) * (cue.power - self.pw)
@@ -304,7 +304,7 @@ class Show(Glow, Flashes, Builds):
             out = hue * (lo + (hi - lo) * lum)
         if not fast and self.prev is not None and len(self.prev) == n:
             out = self.prev + 0.12 * (out - self.prev)
-        dt, self.prev_t = float(np.clip(cue.t - self.prev_t, 0, 0.1)), cue.t
+        dt, self.prev_t = clamp(cue.t - self.prev_t, 0, 0.1), cue.t
         # safety net: whatever happens, calm light never changes abruptly
         if gentle and not hold and self.prev is not None and len(self.prev) == n:
             k = (1
@@ -408,7 +408,7 @@ class Show(Glow, Flashes, Builds):
         everything that flashes."""
         was = self.mild if self.mild is not None and 0 <= cue.t - self.mild_t < 1 else self.prev
         # if the server stutters, the light does not catch up with a jump
-        dt, self.mild_t = float(np.clip(cue.t - self.mild_t, 0, 0.04)), cue.t
+        dt, self.mild_t = clamp(cue.t - self.mild_t, 0, 0.04), cue.t
         if was is None:
             was = np.zeros((n, 3))
         # Focus just turned on, or a lamp joined or left: carry on from the current light

@@ -15,7 +15,8 @@ These lamps only exist on the stage in the app. What is decided here depends on 
 import math
 import random
 
-import numpy as np
+
+from maths import clamp
 
 FIGURES = {"calm": ("tide", "breath"), "build": ("rise",), "groove": ("run", "swap", "wave", "meter"),
         "drop": ("fan", "split", "run", "swap")}
@@ -65,7 +66,7 @@ class Fixtures:
             self.name, self.block = "fan" if kind == "drop" and (self.block
                     or (0,))[0] != "drop" else "solo" if alone else self.rng.choice(
                     menu), block
-        prog = float(np.clip(max(cue.progress, cue.run), 0, 1))
+        prog = clamp(max(cue.progress, cue.run), 0, 1)
         goal, tilt = {"calm": (0.2 + 0.3 * cue.power + 0.25 * cue.bloom, 0.18 + 0.2 * cue.bloom),
                 "build": (0.35 + 0.55 * prog, 0.35 * (1 - prog)),
                       "groove": (0.45 + 0.3 * cue.drive * cue.heat, 0.35), "drop": (0.8 + 0.2 * cue.power, 0.7)}[kind]

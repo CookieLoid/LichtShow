@@ -98,7 +98,8 @@ class Orkest(unittest.TestCase):
     def setUpClass(cls):
         with open(os.path.join(HERE, "..", "server", "static", "orchestra.js"), encoding="utf8") as f:
             cls.js = f.read()
-        deel = lambda a, b: re.sub(r"\s+", " ", cls.js.split(a)[1].split(b)[0])        # the layout of the file does not matter
+        # the layout of the file does not matter
+        deel = lambda a, b: re.sub(r"\s+", " ", cls.js.split(a)[1].split(b)[0])
         cls.seat = {k: (int(w), float(n))
                 for k, w, n in re.findall(r"(\w+): \[(\d+), ([\d.]+)\]", deel("const SEAT = {", "};"))}
         rijen = re.split(r"(?:^|,) (\d): ", deel("const ROWS = {", "\n};"))[1:]

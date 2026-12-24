@@ -14,6 +14,7 @@ import random
 import numpy as np
 
 from laserist import Laserist, seed
+from maths import clamp
 
 SIDE = 5  # lasers per row
 N = 2 * SIDE
@@ -95,7 +96,7 @@ class Lasers:
     def step(self, cue, pal, first):
         """One frame further. Returns what the page must draw, or None if no lasers are on."""
         t, x = cue.t, cue.beat + cue.phase
-        dt, self.t = float(np.clip(t - self.t, 0, 0.1)), t
+        dt, self.t = clamp(t - self.t, 0, 0.1), t
         if cue.song != self.last or self.x0 is not None and not -0.6 < x - self.x0 < 4:
             self.bars, self.last = {}, cue.song  # other song or a jump: read the notes again
         self.x0 = x

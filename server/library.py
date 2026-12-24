@@ -27,6 +27,7 @@ import toll
 import tease
 import tones
 import vibe
+from maths import clamp
 
 EXT = (".mp3", ".flac", ".wav", ".m4a", ".ogg", ".opus", ".aac", ".wma", ".aif", ".aiff")
 VERSION = 2  # layout of the features; other versions are unusable
@@ -314,13 +315,13 @@ class Entry:
         flash = sec != "break"
         for (s, e), first in zip(builds, a["flash"]):
             if s <= pos < e:
-                sec, to, prog, flash = "build", e - pos, float(np.clip((tension - 0.2) / 0.8, 0, 1)), pos >= first
+                sec, to, prog, flash = "build", e - pos, clamp((tension - 0.2) / 0.8, 0, 1), pos >= first
         run, good = 0.0, 0.5
         for (s, e), r, first, q in zip(builds, a["run"], a["flash"], self.good):
             if s <= pos < e:
                 good = q
             if r <= pos < e:  # full at the moment the flashes start
-                good, run = q, float(np.clip((pos - r) / max(first - r, 0.1), 0.01, 1))
+                good, run = q, clamp((pos - r) / max(first - r, 0.1), 0.01, 1)
         lv, hit = a["level"], None
         q = bisect.bisect_right(self.boom_t, pos) - 1
         boom = (q, pos - self.boom_t[q], a["boom"][q][1]) if q >= 0 and pos - self.boom_t[q] < 2 else None
@@ -337,13 +338,13 @@ class Entry:
                 x, good = (pos - q["s"]) / (q["top"] - q["s"]), q["good"]
                 sec, to, flash, prog = "build", q["top"] - pos, pos >= q["first"], float(max(0.15 + 0.85 * x,
                         prog if sec == "build" else 0))
-                run = float(np.clip((pos - q["s"]) / max(q["first"] - q["s"], 0.1), 0.01, 1))
+                run = clamp((pos - q["s"]) / max(q["first"] - q["s"], 0.1), 0.01, 1)
                 tension = max(tension, 0.2 + 0.8 * x)
             elif q["top"] <= pos < q["end"]:
                 left = q["d"] - pos if q["d"] else None
                 if pos >= q["again"]:
-                    sec, to, flash, run, prog = "build", left, True, 1.0, float(
-                            np.clip(1 - left / (q["d"] - q["again"]), 0.3, 1))
+                    sec, to, flash, run, prog = "build", left, True, 1.0, clamp(1 - left / (q["d"] - q["again"]),
+                            0.3, 1)
                 else:
                     sec, to, flash, run, prog, hit, boom = "build", left, False, 0.0, 0.0, None, None
                     held = (pos - q["top"]) * a["bpm"] / 60
@@ -364,7 +365,7 @@ class Entry:
             sec, drive, flash = "groove", max(drive, 0.6), True
         hi = F[int(np.clip(pos * features.FPS, 0, len(F) - 1)), 8] / a["hi"]
         pace = float(self.pace[min(max(int(pos * 10), 0), len(self.pace) - 1)])
-        climb = next((float(np.clip((pos - s) / (e - s), 0, 1)) for s, e in self.climbs if s <= pos < e), 0.0)
+        climb = next((clamp((pos - s) / (e - s), 0, 1) for s, e in self.climbs if s <= pos < e), 0.0)
         lift = float(self.lift[min(max(int(pos * 10), 0), len(self.lift) - 1)]) if len(self.lift) else 0.0
         force = float(self.force[min(max(int(pos * 10), 0), len(self.force) - 1)]) if len(self.force) else 0.0
         bloom = (float(self.bloom[min(max(int(pos * features.FPS), 0), len(self.bloom) - 1)]) if len(self.bloom)
@@ -382,7 +383,7 @@ class Entry:
                 lean=float(self.lean[min(max(int(pos * 2), 0), len(self.lean) - 1)]), held=held, wall=wall,
                 bloom=bloom, drum=drum, mid=mid, lift=lift, force=force, zest=self.nature[0], busy=self.nature[1],
                 vim=self.nature[2], climb=climb, club=self.club, drive=drive, section=sec, beat=beat,
-                phase=float(np.clip(ph, 0, 0.999)), bpm=bpm,
+                phase=clamp(ph, 0, 0.999), bpm=bpm,
                     level=lv[int(np.clip(pos * 10, 0, len(lv) - 1))] if lv else 0.5,
                     since_kick=pos - a["kicks"][k] if k >= 0 else 9.0, since_drop=since, to_drop=to, tension=tension,
                         **{"arc": float(np.interp(pos * 10, np.arange(len(arc)), arc)),
@@ -390,7 +391,7 @@ class Entry:
                         dark=any(s <= pos < e for s, e in stops),
                     progress=prog, run=run, flash=flash, pace=pace, hit=hit, boom=boom,
                         riff=float(self.riff[min(max(int(pos * 10), 0), len(self.riff) - 1)]),
-                        high=float(np.clip(hi, 0, 1)), pattern=self.pattern,
+                        high=clamp(hi, 0, 1), pattern=self.pattern,
                     change=structure.tonal_change(
                         F[max(0, int(pos * features.FPS) - 85):max(0, int(pos * features.FPS) + 10)]))
 

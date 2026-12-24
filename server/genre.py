@@ -13,6 +13,7 @@ import numpy as np
 import features
 import rhythm
 import structure
+from maths import clamp
 
 # energy per genre; the longest word that fits counts, several genres are averaged
 LEVELS = {
@@ -204,7 +205,7 @@ def ceiling(vim, like):
     """A song that stomps nowhere does not deserve more energy than this: echoing guitars or wide synths often sound
     as full as dance music. If it clearly sounds like a hard genre, this does not apply: a drum & bass beat just
     never falls evenly on the beat."""
-    hard = float(np.clip((max(like[:6]) - 0.25) / 0.3, 0, 1)) if like is not None else 0.0
+    hard = clamp((max(like[:6]) - 0.25) / 0.3, 0, 1) if like is not None else 0.0
     # without kick, notes or hits even a dark drone is not techno
     return 0.45 + 1.1 * vim + 0.6 * hard * min(1.0, vim / 0.12)
 
@@ -234,7 +235,7 @@ def remade(e, found, X, z, drops):
     often in such a folder too. But its drops really are dance music. `z`: how sure listening by ear is of that
     itself (see band.dance), `drops`: how many drops there are. Then what counts is how hard the hard parts sound,
     up to ordinary club music, and dance is added to the genres. Returns (energy, genres)."""
-    w = float(np.clip((z - 0.85) / 0.6, 0, 1)) if drops and len(X) else 0.0
+    w = clamp((z - 0.85) / 0.6, 0, 1) if drops and len(X) else 0.0
     if e is None or not w:
         return e, found
     e = max(e, (1 - w) * e + w * min(float(np.percentile(sound(X), 90)), 0.81))
@@ -302,12 +303,12 @@ def heat(e, vim=0.0, names=()):
     only glow. Outside dance music what counts most is how lively the song itself is (`vim`): a stomping rock song
     gets much more than a ballad from the same genre. It always stays below the limit where there is real
     flashing."""
-    x = float(np.clip((e - 0.6) / 0.22, 0, 1))  # danceable pop about half
+    x = clamp((e - 0.6) / 0.22, 0, 1)  # danceable pop about half
     # pop and rock keep a soft pulse
-    h = 0.12 * float(np.clip((e - 0.3) / 0.15, 0, 1)) + 0.88 * x * x * (3 - 2 * x)
+    h = 0.12 * clamp((e - 0.3) / 0.15, 0, 1) + 0.88 * x * x * (3 - 2 * x)
     # house and techno one step lower; only hardstyle and harder goes full out
-    h = min(h, CLUB + (1 - CLUB) * float(np.clip((e - 0.81) / 0.08, 0, 1)))
-    h = max(h, 0.47 * vim * float(np.clip((e - 0.1) / 0.2, 0, 1)))
+    h = min(h, CLUB + (1 - CLUB) * clamp((e - 0.81) / 0.08, 0, 1))
+    h = max(h, 0.47 * vim * clamp((e - 0.1) / 0.2, 0, 1))
     return min(h, 0.48) if guitars(names) else h
 
 
@@ -379,7 +380,7 @@ def edge(names):
     v = [named(n)[0]
             for n in names if named(n) and GUITAR.search(norm(n))
             and not re.search(r"rap|hip hop|drill|trap", norm(n))]
-    return float(np.clip((max(v) - 0.5) / 0.2, 0, 1)) if v else 0.0
+    return clamp((max(v) - 0.5) / 0.2, 0, 1) if v else 0.0
 
 
 def lively(names, vim):
@@ -403,7 +404,7 @@ def nature(x, P, F=None):
     if x is None or len(P) < 4:
         return 0.0, 0.4, 0.0
     even = np.clip((0.75 - x[11]) / 0.42, 0, 1) * np.clip((x[2] - 0.6) / 0.26, 0, 1)
-    busy = float(np.clip((x[7] - 3.0) / 3.0, 0, 1))
+    busy = clamp((x[7] - 3.0) / 3.0, 0, 1)
     # a steady but sparse pulse invites less to dance
     full = 0.2 + 0.8 * min(1.0, busy / 0.28)
     m = np.median(P)
@@ -431,7 +432,7 @@ def course(P, now=None):
     if len(live) < 10:
         return np.zeros_like(x)
     lo, mid, hi = np.percentile(live, [12, 45, 88])
-    trust = float(np.clip((hi - lo - 0.14) / 0.22, 0, 1))
+    trust = clamp((hi - lo - 0.14) / 0.22, 0, 1)
     up, down = (x - mid) / max(hi - mid, 0.12), (x - mid) / max(mid - lo, 0.12)
     return trust * np.clip(np.where(x > mid, up, down), -1, 1)
 
@@ -476,8 +477,8 @@ def quick(F):
 def presence(f):
     """0..1: is there already real volume or a real hit in it? To the quick verdict, soft synth notes sometimes sound
     like dance music."""
-    return float(np.clip(max((f[:, 0].mean() - 0.03) / 0.06, (np.percentile(f[:, 5:9].max(1), 95) - 0.45) / 0.3), 0,
-            1))
+    return clamp(max((f[:, 0].mean() - 0.03) / 0.06, (np.percentile(f[:, 5:9].max(1), 95) - 0.45) / 0.3), 0,
+            1)
 
 
 class Ear:

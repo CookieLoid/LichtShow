@@ -11,6 +11,7 @@ import numpy as np
 
 import turns
 import vibe
+from maths import clamp
 
 FPS, ROW = 50, 25  # one row per half second
 AT = (2, 4, 8, 16, 24, 30)  # this many seconds ahead
@@ -58,7 +59,7 @@ def power(e):
 def lean(change):
     """-1..1: will it go up or down in the next half minute? `change`: seconds ahead -> expected change of the power.
     """
-    return float(np.clip(1.4 * sum(w * change(h) for h, w in WEIGH.items()), -1, 1))
+    return clamp(1.4 * sum(w * change(h) for h, w in WEIGH.items()), -1, 1)
 
 
 def think(net, x):

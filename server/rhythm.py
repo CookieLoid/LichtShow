@@ -4,6 +4,7 @@ import os
 import numpy as np
 
 from features import FPS, onset, smooth
+from maths import clamp
 
 
 def tempo(F, near=None):
@@ -39,7 +40,7 @@ def tempo(F, near=None):
         near_q = lags[np.abs(lags / q - 1) < 0.03]
         p = float(near_q[at(4 * near_q).argmax()])
     slow = bool(at(p) < 0.6 * at(2 * p))
-    clar = float(np.clip(max(at(p), at(2 * p), at(4 * p)), 0, 1))
+    clar = clamp(max(at(p), at(2 * p), at(4 * p)), 0, 1)
     for k in (4, 8):  # refine on multiples: much more precise than a 20 ms frame
         if p * k < n * 0.6:
             c = np.arange(p * k - 1.5, p * k + 1.5, 0.05)

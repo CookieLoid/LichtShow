@@ -1,5 +1,6 @@
 """Videos and music other than Spotify: title, waveform and no standstill in a long break."""
 import io
+import math
 import os
 import sys
 import tempfile
@@ -15,6 +16,8 @@ import config
 import media
 from spotify import art_palette
 from video import choose
+from library import is_sample
+from tuning import Cue
 
 
 def msg(**k):
@@ -121,7 +124,6 @@ class Video(unittest.TestCase):
 class Samples(unittest.TestCase):
     def test_samples(self):
         """Loops from a sample pack do not count in recognition, real songs do."""
-        from library import is_sample
         f = lambda pad, titel, bron="bestand": is_sample(dict(id=f"file:{pad}:1:2", title=titel, source=bron))
         self.assertTrue(f("Soundtracks/Cymatics - Alchemy/x.wav", "Shogun"))
         self.assertTrue(f("a/b.wav", "Shogun - 128 BPM C Min Sweep"))
@@ -146,9 +148,7 @@ class NooitBevriezen(unittest.TestCase):
     def test_vangnet(self):
         """If the calculation goes wrong anyway, the lamps keep following the music."""
         import asyncio
-        import math
         import numpy as np
-        from tuning import Cue
         for fout in ("nan", "crash"):
             with tempfile.TemporaryDirectory() as d:
                 config.DATA = d
@@ -179,9 +179,6 @@ class Tussenstand(unittest.TestCase):
     """Calm music must not strobe, and music without a kick that keeps going must not stay almost dark."""
 
     def test_luider_is_nog_geen_opbouw(self):
-        import analysis
-        import features
-        import hearing
         import structure
         per, d = 0.375, 34.0
         raw = np.r_[np.zeros(50), np.full(170, 0.45), np.full(30, 0.15), np.linspace(0.4, 0.85, 90)]
@@ -232,7 +229,8 @@ class LangeOpbouw(unittest.TestCase):
         """A long build-up without drums, with the bass playing on: the drop after it belongs to it (as in Gimme
         Bass)."""
         import numpy as np
-        import analysis as A
+        import structure
+        import analysis
         r = np.random.default_rng(5)
         n, per = 160 * 50, 20                         # 150 bpm
         F = np.zeros((n, 21), np.float32)
@@ -276,7 +274,7 @@ class Rustig(unittest.TestCase):
 
     def test_bewijs(self):
         """A roll that gets faster and louder sounds like a build-up, the calm part before it does not."""
-        import analysis as A
+        import hearing
         from synth import SR, techno
         x, drop = techno(130)
         lv, rust, op = hearing.Live(), [], []
@@ -292,7 +290,8 @@ class Rustig(unittest.TestCase):
 class Klap(unittest.TestCase):
     def speel(self, echt):
         """20 s beat, 12 s calm, then a hit that keeps going (drop) or just stands alone."""
-        import analysis as A
+        import features
+        import hearing
         r = np.random.default_rng(1)
         F = np.zeros((44 * 50, features.NF), np.float32)
         F[:, 0], F[:, 3], F[:, 4] = 0.25, 0.25, 0.2

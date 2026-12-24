@@ -14,6 +14,7 @@ import numpy as np
 import features
 import genre
 import moments
+from maths import clamp
 
 DJ, STEP = dict(kind="dj", kit=[]), int(2.5 * features.FPS)
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "band.json")) as f:
@@ -99,7 +100,7 @@ def dance(f):
     """Does this piece of a few seconds sound like dance music (above zero) or like played music (below zero)?
     Learned from 580 songs."""
     x = genre.brief(f)
-    return float(np.clip(np.clip((x - M) / S, -4, 4) @ W + B, -4, 4)) if len(x) == len(M) else 0.0
+    return clamp(np.clip((x - M) / S, -4, 4) @ W + B, -4, 4) if len(x) == len(M) else 0.0
 
 
 def beaten(f):
@@ -109,7 +110,7 @@ def beaten(f):
     if len(on) < features.FPS:
         return 0.0, 0.2
     snare, hat = np.percentile(on[:, 2], 97), np.percentile(on[:, 3], 97)
-    return float(np.clip(max((snare - 0.27) / 0.08, (hat - 0.36) / 0.12), 0, 1)), float(np.median(on.sum(1)))
+    return clamp(max((snare - 0.27) / 0.08, (hat - 0.36) / 0.12), 0, 1), float(np.median(on.sum(1)))
 
 
 def colour(F):
@@ -192,7 +193,7 @@ class Band:
         self.sound = None
         if song and song[3]:
             z, drums, full, n, sound = (*song, None)[:5]
-            x = 2.2 * z + (float(np.clip((energy - 0.67) / 0.06, -3, 3)) if energy is not None else 0)
+            x = 2.2 * z + (clamp((energy - 0.67) / 0.06, -3, 3) if energy is not None else 0)
             sure = 1.0
         else:
             if live and len(live[0]):
@@ -216,7 +217,7 @@ class Band:
             x += (3.0 if (energy or 0) >= 0.8 else 1.5) * sure
             if (energy or 0) >= 0.85:
                 x = max(x, 1.3)
-        x = float(np.clip(x, -3.4, 3.4))  # a clear genre name always beats listening by ear
+        x = clamp(x, -3.4, 3.4)  # a clear genre name always beats listening by ear
         score = lean + x + (0.6 * 3 / (3 + n) if not lean else 0)
         # every change within a song makes the next one harder
         hard = 1 + 0.5 * min(1.0, max(0.0, now - self.t0) / 30) + self.moved

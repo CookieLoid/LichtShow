@@ -1,5 +1,4 @@
 """Fast hits, tempo and meters."""
-import json
 import os
 import sys
 import tempfile

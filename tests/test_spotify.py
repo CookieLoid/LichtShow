@@ -1,6 +1,5 @@
 """Spotify on the PC: title and cover come from Windows, and the web API is left alone when it asks for that."""
 import asyncio
-import io
 import os
 import sys
 import tempfile
@@ -8,11 +7,11 @@ import time
 import unittest
 
 import numpy as np
-from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "server")]
 import app
+import library
 import config
 import features
 import spotify
@@ -164,7 +163,7 @@ class InDeApp(unittest.TestCase):
             config.DATA = d
             c = app.Core()
             F = np.random.default_rng(1).random((200 * 50, features.NF)).astype(np.float32)
-            c.lib.add("spotify:" + "k" * 22, "Een", "De Band", "spotify", F, heard=app.HEARD)
+            c.lib.add("spotify:" + "k" * 22, "Een", "De Band", "spotify", F, heard=library.HEARD)
             c.command(dict(cmd="song", **song()), 1)
             self.assertEqual(c.sp.track["id"], "k" * 22)
             self.assertEqual(c.entry().meta["title"], "Een")

@@ -3,8 +3,8 @@ import asyncio
 import os
 import sys
 import tempfile
+import types
 import unittest
-from collections import Counter
 
 import numpy as np
 from aiohttp import web
@@ -17,7 +17,6 @@ import structure
 import app
 import config
 import genre
-import library
 import names
 from show import Show
 from tuning import Cue
@@ -314,7 +313,6 @@ class Energielaag(unittest.TestCase):
 
     def lampen(self, lift, force, n=6, zest=0.0, heat=0.12, kick=False):
         from show import Show
-        from tuning import Cue
         s = dict(palette="custom", custom=["#ff2010", "#ff8a10", "#2060ff"], saturation=1, bright=[0, 1],
                 strobe=True, white=1.0,
                  strobe_level=0.7, energy=0.9, size="auto", panic=False)
@@ -389,7 +387,6 @@ class Energielaag(unittest.TestCase):
 
     def test_genre_van_onbekende_muziek_snel(self):
         """After a hard song: a calm intro starts as pop, and dance music is recognised within a few seconds."""
-        import types
         F = features.Extractor().feed(techno(135, seed=3)[0])
         zacht = F.copy()
         zacht[:, 5:9] *= 0.05

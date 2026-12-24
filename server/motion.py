@@ -23,6 +23,7 @@ import random
 import numpy as np
 
 from laserist import seed
+from maths import clamp
 
 # the app drives this many spots; a stage with more or fewer divides them, like the lamps
 HEADS = 8
@@ -171,7 +172,7 @@ class Motion:
     # --- one frame further --------------------------------------------------------
     def step(self, cue, first=0, together=False):
         """Moves each spot one frame further. Whatever is asked, it never goes faster than the motors."""
-        dt = float(np.clip(cue.t - self.t, 0, 0.1)) if self.t is not None else 0.0
+        dt = clamp(cue.t - self.t, 0, 0.1) if self.t is not None else 0.0
         self.t = cue.t
         true = cue.beat + cue.phase
         jump = cue.song != self.song or abs(true - self.x) > 3
@@ -232,9 +233,9 @@ class Motion:
         want = self.start + (self.pose(x) - self.start) * ease((x - self.from_ - self.wait) / self.dur)
         self.drive(want, dt)
         meet = float(ease((self.near - 0.3) / 0.55)) if self.name == "gather" else 0.0
-        self.meet += float(np.clip(meet - self.meet, -1.6 * dt, 1.6 * dt))
+        self.meet += clamp(meet - self.meet, -1.6 * dt, 1.6 * dt)
         zoom = 1 - 0.5 * self.near if part == "build" else 1.12 if part == "drop" else 1.0
-        self.zoom += float(np.clip((zoom - self.zoom) * (1 - math.exp(-dt / 0.3)), -1.2 * dt, 1.2 * dt))
+        self.zoom += clamp((zoom - self.zoom) * (1 - math.exp(-dt / 0.3)), -1.2 * dt, 1.2 * dt)
         self.feel(dt)
 
     def drive(self, want, dt):

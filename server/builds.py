@@ -5,6 +5,7 @@ from dataclasses import replace
 import numpy as np
 
 from lamps import brightest, fade, ladder, many
+from maths import clamp
 
 
 class Builds:
@@ -60,7 +61,7 @@ class Builds:
     @staticmethod
     def whiter(q):
         """How much white is in the build-up flashes: the build-up starts in colour and is white halfway."""
-        return float(np.clip((q - 0.12) / 0.35, 0, 1))
+        return clamp((q - 0.12) / 0.35, 0, 1)
 
     @staticmethod
     def power(s, q):
@@ -91,7 +92,7 @@ class Builds:
             if not 0 <= dt < 6:  # a moment of doubt is not a new build-up
                 self.push_at, self.push_q, dt = cue.t, 0.0, 0.0
             self.push_t = cue.t
-            run, near = (cue.t - self.push_at) * cue.bpm / 60, float(np.clip((cue.progress - 0.45) / 0.35, 0, 1))
+            run, near = (cue.t - self.push_at) * cue.bpm / 60, clamp((cue.progress - 0.45) / 0.35, 0, 1)
             # the last speed-up falls at the end of a block of 16 beats; if no drop comes then, it starts again
             self.push_q = max(self.push_q - 0.4 * min(dt, 0.1),
                     0.2 + 0.45 * min(1.0, run / 20) + 0.35 * near * cue.swell ** 1.5)
@@ -102,7 +103,7 @@ class Builds:
             self.push0 = max(cue.to_drop, 0.5)
         self.push_t = cue.t
         left = 1 - cue.to_drop / self.push0
-        return float(np.clip(left if self.push0 * cue.bpm < 60 * 17 else max(cue.progress, left ** 2), 0, 1))
+        return clamp(left if self.push0 * cue.bpm < 60 * 17 else max(cue.progress, left ** 2), 0, 1)
 
     def grade(self, cue):
         """Tracks how good this build-up is compared with an average build-up, -1..1, and says whether it is too weak
@@ -164,7 +165,7 @@ class Builds:
             c = x / 8 + j / n  # lamp after lamp moves on to the next colour
             mix = min(1.0, max(0.0, (c % 1 - 0.8) / 0.2))
             tint = fade(turn[(j + int(c)) % 4], turn[(j + int(c) + 1) % 4], mix)
-            bed[i] = (tint * (1 - white) + white) * float(np.clip(lit - j, 0, 1)) * size * pulse
+            bed[i] = (tint * (1 - white) + white) * clamp(lit - j, 0, 1) * size * pulse
         short = self.push0 is not None and self.push0 * cue.bpm < 60 * 17 and cue.to_drop is not None
         steps = ladder(cue.bpm / 60,
                 max(max_hz, 3.5 + 2.5 * s["energy"] * q) if short or cue.to_drop is None else max_hz,
@@ -193,14 +194,14 @@ class Builds:
             if not cue.run:  # not sure a drop is coming: only grow along softly
                 self.fade, self.fade_t = 1.0, t
                 return np.minimum(calm * (0.75 + 0.35 * min(1.0, p / 0.7)) + 0.5 * bed, 1), False
-            self.fade, self.fade_t = float(np.clip(1 - 2.5 * u, 0, 1)), t
+            self.fade, self.fade_t = clamp(1 - 2.5 * u, 0, 1), t
             return brightest(bed, calm * self.fade), False
         # the first flashes are soft and swell: the longer the build-up, the more gradual
         gone = ((self.push0 - cue.to_drop if cue.to_drop is not None and self.push0 is not None else t - self.push_at)
                 * cue.bpm / 60)
         full = (min(12.0, 0.6 * self.push0 * cue.bpm / 60) if cue.to_drop is not None and self.push0 is not None
                 else 12.0)
-        soft = 0.4 + 0.6 * float(np.clip(gone / max(full, 2.0), 0, 1))
+        soft = 0.4 + 0.6 * clamp(gone / max(full, 2.0), 0, 1)
         # the flashes: as fast as the moment asks; single hits in the music do not stop the speed-up
         key = (rate, int(x * rate * 2 + 1e-6) // 2)
         if key != self.done:
@@ -216,11 +217,11 @@ class Builds:
                 k += n > 5 and k == 2 and r.random() < 1.5 * q * g  # and in a very good build-up three
                 self.fire(self.pick(n, many(n, k), "random"),
                         c * soft * (0.7 + 0.3 * q) * (1 + 0.25 * g) * (1 - w + w * self.power(s, q)), t,
-                        float(np.clip(0.42 * gap, 0.07, 0.15)), 0.03)
+                        clamp(0.42 * gap, 0.07, 0.15), 0.03)
         on = (t - self.ft < self.fdur)[:, None]
         # the glow gradually gives way to the flashes
-        want, dt = float(np.clip(0.8 - 1.6 * max(u - 0.5, q), 0, 1)), t - self.fade_t
+        want, dt = clamp(0.8 - 1.6 * max(u - 0.5, q), 0, 1), t - self.fade_t
         self.fade = (min(want, 0.4) if not 0 <= dt < 0.5
-                else self.fade + float(np.clip(want - self.fade, -dt / 0.5, dt / 0.8)))
+                else self.fade + clamp(want - self.fade, -dt / 0.5, dt / 0.8))
         self.fade_t = t
         return np.where(on, brightest(self.fcol, bed), brightest(bed, calm * self.fade)), self.fade < 0.5

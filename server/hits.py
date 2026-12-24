@@ -4,6 +4,8 @@ This layer sits on top of the rest of the show. A steady hi-hat is expected and 
 or a sudden fill is followed hit by hit."""
 import numpy as np
 
+from maths import clamp
+
 FPS, MIN_GAP = 50, 0.075                 # closer together than 75 ms can't be seen on the lamps
 
 
@@ -43,9 +45,9 @@ def expected(s, i, bar):
 def weight(s, i, bar, context):
     """0..1: how much this hit deserves its own flash. `context`: 1 = right before a drop, 0 = in the middle of a groove."""
     e = expected(s, i, bar)
-    new = 0.0 if e is None else float(np.clip((s[i] - 0.85 * e) / 0.45, 0, 1))
+    new = 0.0 if e is None else clamp((s[i] - 0.85 * e) / 0.45, 0, 1)
     around = s[max(0, i - int(bar / 4)):i + 1]
-    clear = float(np.clip((s[i] - np.median(around)) / 0.5, 0, 1))      # does it stand out from what lies between?
+    clear = clamp((s[i] - np.median(around)) / 0.5, 0, 1)      # does it stand out from what lies between?
     return float(min(1.0, s[i] / 0.8)) * max(0.75 * new + 0.25 * new * clear, context * clear)
 
 

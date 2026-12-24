@@ -26,6 +26,7 @@ from journey import Trail
 from lamps import Brake, focus_pace
 from library import Entry, HEARD, Heard, Learner, Library, REV, is_sample, same, wave
 from lyrics import Lyrics
+from maths import clamp
 from media import Media
 from names import Names
 from plans import Plans
@@ -86,6 +87,7 @@ class Core:
         self.show, self.lock = Show(), None
         self.brake, self.brake_t = Brake(), 0.0  # Focus: the last brake, right before the real lamps
         self.colours, self.cue, self.known = np.zeros((6, 3)), Cue(), None
+        self.gone_key, self.gone = None, (0.0, 0.0)     # what just dropped away in the music, and for which sound
         self.frames = []  # the last frames, for the stage on the page
         # and what else happens on that stage, delayed just like the lamps
         self.scenes = collections.deque(maxlen=100)
@@ -595,7 +597,11 @@ class Core:
         climb, d = lv.climb if lv.section in ("break", "build") else None, mo.hit
         held = climb and climb.held  # after a fake peak everything holds back until the bass returns
         drum = (d[0], (lv.count - d[0]) / features.FPS, d[1]) if d and lv.count - d[0] < 50 else None
-        kaal, gat = moments.gone(lv.F, len(lv.F), moments.span_of(bpm)) if len(lv.F) else (0.0, 0.0)
+        # new sound comes in ten times a second, a cue goes out fifty times
+        key = lv, lv.count, moments.span_of(bpm)
+        if key != self.gone_key:
+            self.gone_key, self.gone = key, moments.gone(lv.F, len(lv.F), key[2]) if len(lv.F) else (0.0, 0.0)
+        kaal, gat = self.gone
         note, tune = lv.tones.at((t - lv.time_of(0)) * features.FPS)
         return Cue(t=now, step=lv.step, note=note, tune=tune, air=mo.air, toll=mo.toll, bare=kaal, gap=gat,
                 lean=lv.ahead.lean(), power=lv.ahead.power(),
@@ -610,7 +616,7 @@ class Core:
                        if lv.section == "build" and held is None else 0,
                        tension=lv.tension if lv.section in ("break", "build") else 0,
                    **lv.trail.at(), dark=lv.section == "build" and lv.level() < 0.12, flash=lv.flash,
-                       pace=lv.pace * (1 if lv.seen > 40 else 0.3), high=float(np.clip(f, 0, 1)), pulse=lv.pulse,
+                       pace=lv.pace * (1 if lv.seen > 40 else 0.3), high=clamp(f, 0, 1), pulse=lv.pulse,
                    change=lv.change(), pattern=lv.pattern, big=lv.big, hit=lv.ear.at(t) if held is None else None,
                    boom=(lv.boom[0], t - lv.boom[0], lv.boom[1])
                        if lv.boom and held is None and 0 <= t - lv.boom[0] < 2 else None)
@@ -673,7 +679,7 @@ class Core:
                 self.cue.vim = genre.lively(names, self.cue.vim)
                 want = genre.heat(e, self.cue.vim, names)
                 # a new genre verdict slides in, without a jolt
-                self.heat += float(np.clip(want - self.heat, -0.01, 0.01))
+                self.heat += clamp(want - self.heat, -0.01, 0.01)
                 self.cue.heat = self.heat
                 self.cue.zest = genre.groovy(names, self.cue.zest)
                 self.cue.edge = genre.edge(names)
@@ -762,7 +768,7 @@ class Core:
     def braked(self, out, now):
         """In Focus nothing can startle the real lamps: not a lamp that joins, an error, a start or another delay
         either. Outside Focus the light passes through here unchanged."""
-        dt, self.brake_t = float(np.clip(now - self.brake_t, 0, 0.04)), now
+        dt, self.brake_t = clamp(now - self.brake_t, 0, 0.04), now
         if self.s["focus"]:
             return self.brake.apply(out, dt, *focus_pace(self.s["intensity"])).copy()
         self.brake.last = np.array(out, float)

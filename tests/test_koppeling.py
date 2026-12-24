@@ -26,6 +26,8 @@ from hue import Hue, HueError
 from library import HEARD, Learner, Library, wave
 from spotify import art_palette
 from synth import SR, techno
+import app
+import config
 
 # The native Windows build of "openssl s_server" does not answer DTLS; the Git Bash version does.
 GIT = r"C:\Program Files\Git\usr\bin\openssl.exe"
@@ -208,8 +210,6 @@ class LearnTest(unittest.TestCase):
     def test_ander_geluid_verdringt_eigen_bestand_niet(self):
         """Music that is briefly disturbed by other sound keeps following your own file. A really different version
         does not."""
-        import app
-        import config
         from library import same
         F, G = (features.Extractor().feed(techno(b, seed=s)[0]) for b, s in ((130, 4), (127, 9)))
         self.assertTrue(same(F[12:], F))

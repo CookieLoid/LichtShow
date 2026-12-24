@@ -20,6 +20,8 @@ import random
 
 import numpy as np
 
+from maths import clamp
+
 # a colour world stays at least this long (s) if by ear nothing else points to a new song
 HOLD = 180.0
 FIGURES = {"calm": ("tide", "lone", "breath"), "groove": ("pairs", "halves", "wave", "heart", "wash"),
@@ -97,7 +99,8 @@ class Festival:
         # halfway a lamp dims briefly: then nothing mixes into muddy light
         return np.where(k < 0.5, self.old[None], self.new[None]), 1 - 0.75 * (1 - np.abs(2 * k[:, 0, 0] - 1))
 
-    # --- looks: 0..1 per lamp, and which colour: 0 main colour, 1 neighbour colour, 2 accent. self.pale: how far a lamp
+    # --- looks: 0..1 per lamp, and which colour: 0 main colour, 1 neighbour colour, 2 accent. self.pale: how far a
+    # lamp
     # goes towards white ---------
     def figure(self, name, x, deep):
         """x: beats since the start of the phrase. deep: how far the light dips on the beat."""
@@ -167,7 +170,7 @@ class Festival:
     def light(self, cue, pal, s, first=0):
         """The light of this moment, (n, 3) in 0..1. The show does the build-up itself and the strobes of the drop;
         here is what goes under and around it."""
-        dt = 0.02 if self.t is None else float(np.clip(cue.t - self.t, 0, 0.1))
+        dt = 0.02 if self.t is None else clamp(cue.t - self.t, 0, 0.1)
         self.t = cue.t
         gentle = cue.heat < 0.5
         kind = ("drop" if cue.section == "drop" and not gentle
@@ -182,21 +185,21 @@ class Festival:
             self.name = self.choose(cue, kind)
             self.block, self.part, self.start = block, kind, 4 * (first + block[1] * BARS[kind])
         self.kind = kind
-        self.lev += min(1.0, dt / 0.8) * (float(np.clip(cue.level, 0, 1)) - self.lev)
+        self.lev += min(1.0, dt / 0.8) * (clamp(cue.level, 0, 1) - self.lev)
         self.pow += min(1.0, dt / 1.2) * (cue.power - self.pow)
         x = max(0.0, cue.beat - self.start + cue.phase)
         fast = s["flow"] if kind == "calm" else 1.0
         # in calm music time, not tempo, decides how fast the wave runs
         if kind == "calm" and gentle:
-            fast *= float(np.clip(90 / max(cue.bpm, 40), 0.5, 1.2)) * (1 + 0.8 * cue.heat)
+            fast *= clamp(90 / max(cue.bpm, 40), 0.5, 1.2) * (1 + 0.8 * cue.heat)
         deep = (0.0 if kind == "calm"
-                else float(np.clip((0.25 + 0.65 * cue.drive * cue.heat) * (0.4 + 0.6 * s["beat"]), 0, 0.92)))
+                else clamp((0.25 + 0.65 * cue.drive * cue.heat) * (0.4 + 0.6 * s["beat"]), 0, 0.92))
         self.pale = np.zeros(self.n)
         v, near = self.figure(self.name, x * fast, deep)
         size = {"calm": 0.3 + 0.3 * self.pow
                 + (0.3 * cue.force + 0.25 * cue.bloom * s["voice"] + 0.15 * cue.lift if gentle else 0.12 * cue.bloom),
                 "groove": 0.5 + 0.25 * self.pow + 0.15 * cue.drive, "drop": 0.85 + 0.15 * self.pow}[kind]
-        v = np.clip(v, 0, 1) * float(np.clip(size, 0, 1)) * turn
+        v = np.clip(v, 0, 1) * clamp(size, 0, 1) * turn
         if block_new:
             self.was = (self.v, self.near, cue.t) if kind != "drop" and len(self.v) == self.n else None
         # a new look slides over the previous one; only a drop slams in

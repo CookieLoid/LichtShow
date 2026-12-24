@@ -17,6 +17,8 @@ import zlib
 
 import numpy as np
 
+from maths import clamp
+
 # how well each figure fits what is sounding
 FIGURES = {
     "wall": dict(riff=1.0, punch=0.35, lift=0.75), "scissor": dict(riff=0.6, punch=0.75, lift=0.2),
@@ -66,16 +68,16 @@ def ear(cue, bar, bars=4):
     P = np.mean(P, 0)
     m, top = P[:, 2], max(float(P[:, 2].max()), 1e-3)
     hard = m > 0.6 * top  # the notes that stand out, and how clearly
-    clear = (float(np.clip((m[hard].mean() - (m[~hard].mean() if (~hard).any() else 0)) * 1.8, 0, 1)) if top > 0.2
+    clear = (clamp((m[hard].mean() - (m[~hard].mean() if (~hard).any() else 0)) * 1.8, 0, 1) if top > 0.2
             else 0.0)
     off = sum(1 for i in np.flatnonzero(hard) if i % 4)  # off the beat: then it is a riff and not the snare
-    punch = float(np.clip(P[::4, 0].mean() * 1.2, 0, 1)) * min(1.0, cue.drive * 1.2)
+    punch = clamp(P[::4, 0].mean() * 1.2, 0, 1) * min(1.0, cue.drive * 1.2)
     dense = float(((P[:, 2] + P[:, 3]) / 2 > 0.4).mean())
     riff = max(clear * min(1.0, off / 4) * (0.6 if hard.sum() > 9 else 1.0), 0.8 * cue.riff)
     lift = max(cue.progress, 0.8 * cue.run, 0.6 * cue.tension)
     return dict(riff=float(riff), flow=float((1 - clear) * min(1.0, m.mean() * 1.6) * (1.15 - cue.busy)),
             air=float((1 - punch) * max(cue.bloom, 0.8 * cue.wall, 0.7 * cue.tension)),
-                roll=float(np.clip(dense * 1.3 - 0.35, 0, 1)), punch=punch, lift=float(lift))
+                roll=clamp(dense * 1.3 - 0.35, 0, 1), punch=punch, lift=float(lift))
 
 
 class Laserist:

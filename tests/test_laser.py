@@ -10,8 +10,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "server"))
 import structure
-import app
 import config
+import hearing
 import laser
 import lyrics
 from laserist import CALM, FIGURES, FIT, SOFT
@@ -148,8 +148,7 @@ class Beweging(unittest.TestCase):
 class ValseDrop(unittest.TestCase):
     def na(self, drive):
         """Two seconds after a drop that came out of a build-up: what is it now?"""
-        import analysis
-        lv = analysis.Live()
+        lv = hearing.Live()
         lv.F = np.zeros((600, 21), np.float32)
         lv.section, lv.last_drop, lv.mild_t, lv.calm_t = "drop", 98.0, 98.8 if drive < 0.45 else None, 99.0
         lv.period, lv.style = 23.0, 0.9  # 130 bpm, club music

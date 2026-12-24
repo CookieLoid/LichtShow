@@ -4,6 +4,7 @@ import copy
 import numpy as np
 
 from lamps import LAMP_HZ, many
+from maths import clamp
 from tuning import BAND, CHOOSE_C, CHOOSE_W, GENTLE, HARDER, Scene, basic_pattern, voice_or_bass
 
 
@@ -102,7 +103,7 @@ class Flashes:
             glow = out.max(1)  # on a lamp that already glows brightly you do not see the hit: take the darkest
             self.boom_l = sorted(free, key=lambda i: glow[i] + 0.25 * self.rng.random())[:k]
             self.boom_c = (self.boom_c + 1) % min(2, len(pal))
-        soft = float(np.clip((0.5 - cue.club) / 0.3, 0, 1))
+        soft = clamp((0.5 - cue.club) / 0.3, 0, 1)
         on, stay = 0.18 * soft, 0.12 + 0.1 * soft
         x = (age / on if age < on
                 else 1.0 if age < on + stay else float(np.exp(-(age - on - stay) / (0.3 + 0.3 * soft))))
@@ -124,7 +125,7 @@ class Flashes:
         fast, slow = fast + min(1, dt / 0.25) * (cue.level - fast), slow + min(1, dt / 4) * (cue.level - slow)
         self.lv = [fast, slow, t]
         swell = fast / (slow + 0.03) - 1
-        power = float(np.clip(max((cue.change - 0.4) / 0.5, swell / 0.6), 0, 1))
+        power = clamp(max((cue.change - 0.4) / 0.5, swell / 0.6), 0, 1)
         push = (max(cue.tension if cue.section in ("break", "build") else 0.0, cue.pace)
                 * (1 - 0.8 * self.softness(cue.heat)))
         if power > 0.25 and t - self.ac_last > 1.8 - 1.2 * push and cue.section != "drop" and not cue.dark:
@@ -212,7 +213,7 @@ class Flashes:
         base, hard, _, luck = self.notes
         w = CHOOSE_W
         # a soft part without a hard beat gets a brake: there the glow moves, flashes are for real hits
-        full = float(np.clip((self.lev - 0.6) / 0.2, 0, 1))
+        full = clamp((self.lev - 0.6) / 0.2, 0, 1)
         drive = cue.drive
         z = base + hard * drive + (w[5] + HARDER) * drive + w[6] * self.lev + w[7] * cue.arc + luck
         # more or less emphasis on the beat itself
@@ -220,8 +221,8 @@ class Flashes:
         # the bass leads, unless the voice stutters
         z = z - np.where(np.repeat(self.vocal, 16), -0.4, 3.5) * self.alone * drive
         # calm genre: only real hits
-        soft = ((1 - (1 - s["genre"]) ** 0.5) * float(np.clip((0.4 - cue.club) / 0.4, 0, 1)) if s["genre"] < 1
-                else float(np.clip((0.4 - cue.club) / 0.4, 0, 1)))
+        soft = ((1 - (1 - s["genre"]) ** 0.5) * clamp((0.4 - cue.club) / 0.4, 0, 1) if s["genre"] < 1
+                else clamp((0.4 - cue.club) / 0.4, 0, 1))
         if not cue.pulse or cue.section == "build" and not cue.flash:
             return np.full(48, -9.0)  # without an audible beat or without evidence for a build-up: no flashes
         return self.sparse(z - 0.5 - 0.8 * (cue.section == "break") - 1.6 * (1 - s["energy"]) ** 1.5 - 5 * soft
@@ -297,7 +298,7 @@ class Flashes:
                 # softer genre: the flash becomes a warm pulse, unless something really hits
                 if not flash_white:
                     som = self.notes[2]
-                    heavy = float(np.clip((som[q] / max(som[16:32].max(), 0.3) - 0.55) / 0.35, 0, 1))
+                    heavy = clamp((som[q] / max(som[16:32].max(), 0.3) - 0.55) / 0.35, 0, 1)
                     # the more danceable, the more punch the heaviest hits keep
                     soft = (1 - cue.heat) * (1 - 0.6 * heavy * min(1.0, cue.heat / 0.45))
                     amp, tail, rise = amp * (1 - 0.45 * soft), tail + 0.35 * soft, 0.02 + 0.16 * soft

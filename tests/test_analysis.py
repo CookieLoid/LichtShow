@@ -1,3 +1,4 @@
+import colorsys
 import os
 import sys
 import unittest
@@ -263,7 +264,7 @@ class ZwareKlap(unittest.TestCase):
     """A single heavy kick in the middle of a calm part must be visible, without the calm part starting to flicker."""
 
     def muziek(self):
-        import analysis as A
+        import features
         rng = np.random.default_rng(3)
         F = np.zeros((3000, features.NF), np.float32)
         F[:, 0], F[:, 3:5], F[:, 9:] = 0.05, 0.3, 0.3
@@ -279,7 +280,8 @@ class ZwareKlap(unittest.TestCase):
         return F, np.r_[np.ones(200), np.zeros(400)]
 
     def test_gevonden(self):
-        import analysis as A
+        import structure
+        import hearing
         F, drive = self.muziek()
         self.assertEqual([round(t) for t, _ in structure.booms(F, drive, 0.4)], [30, 36, 42, 48])
         live, got = hearing.Live(), []
@@ -292,7 +294,7 @@ class ZwareKlap(unittest.TestCase):
         self.assertEqual([round(t) for t in got if t > 22], [30, 36, 42, 48])
 
     def test_ritme_is_geen_losse_klap(self):
-        import analysis as A
+        import structure
         F, drive = self.muziek()
         for i in range(1100, 3000, 70):  # every 1.4 s: that is a rhythm
             F[i, 5:7] = 0.6
@@ -325,7 +327,7 @@ class ZwareKlap(unittest.TestCase):
 class EigenKleur(unittest.TestCase):
     def test_hoes_zonder_groen(self):
         """A small dark green corner on a blue-red cover must not give bright green lamps."""
-        import colorsys, io
+        import io
         from PIL import Image
         from spotify import art_palette
         im = Image.new("RGB", (96, 96), (40, 40, 44))
@@ -384,7 +386,7 @@ class Overgang(unittest.TestCase):
         return F
 
     def test_wissels_op_de_slag(self):
-        import analysis as A
+        import structure
         F = self.nummer()
         ruw = np.full(440, 0.0)
         # as the coarse measurement sees it: too wide
@@ -399,7 +401,8 @@ class Overgang(unittest.TestCase):
 class NieuwNummer(unittest.TestCase):
     def test_intro_is_geen_break_van_het_vorige(self):
         """After a hard song a calm intro starts: nothing should flash there."""
-        import analysis as A
+        import features
+        import hearing
         rng = np.random.default_rng(5)
         F = np.zeros((2600, features.NF), np.float32)
         F[:, 0], F[:, 3:5] = 0.2, 0.3
@@ -426,7 +429,7 @@ class NieuwNummer(unittest.TestCase):
 class Opbouwduur(unittest.TestCase):
     def test_intro_flitst_pas_als_het_oploopt(self):
         """Busy singing in an intro is not a build-up: then it flashes at most during the last eight beats."""
-        import analysis as A
+        import structure
         vlak, op = np.full(400, 7.5), np.r_[np.full(200, 5.0), np.linspace(5, 11, 200)]
         self.assertAlmostEqual(structure.intro_flash(np.full(400, 0.5), vlak, 40.0, 30.0, 0.4), 36.8)
         # ramps up: at most sixteen beats
@@ -439,7 +442,8 @@ class Opbouwduur(unittest.TestCase):
 
     def test_niet_gehoord_is_geen_rust(self):
         """A learned song can have a gap. That must never look like a rise."""
-        import analysis as A
+        import features
+        import structure
         F = np.ones((3000, features.NF), np.float32)
         F[:400] = 0
         F[1500:1700] = 0
@@ -453,7 +457,7 @@ class Opbouwduur(unittest.TestCase):
     def test_geleidelijk(self):
         """A small difference in how busy the music is must never make the difference between flashing briefly and
         very long."""
-        import analysis as A
+        import structure
         rng = np.random.default_rng(1)
         n, per, d = 1200, 0.4, 100.0
         raw = 0.5 + 0.02 * rng.standard_normal(n)

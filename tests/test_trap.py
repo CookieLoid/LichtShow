@@ -205,7 +205,6 @@ class Brand(unittest.TestCase):
 
     def test_klok(self):
         import app
-        import config
         c = mock.Mock(age=0.0, age_t=100.0, loud_t=100.0, s=dict(running=True), cue=mock.Mock(section="groove"))
         c.fate = lambda: 5.0
         def loop(van, n, luid=True):

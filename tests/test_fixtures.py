@@ -4,7 +4,6 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
-import app
 import config
 import preview
 from fixtures import FASTEST, NAMES, Fixtures

@@ -10,7 +10,6 @@ sys.path[:0] = [os.path.join(os.path.dirname(__file__), "..", "server"), os.path
 import analysis
 import features
 import structure
-import tease
 from library import Entry
 from show import Show
 from tuning import Cue

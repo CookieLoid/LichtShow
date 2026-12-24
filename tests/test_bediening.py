@@ -8,6 +8,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 import app
+import tuning
 import config
 import features
 import hearing
@@ -168,7 +169,7 @@ class Bediening(unittest.TestCase):
             self.assertEqual(c.make_cue(now).section, "drop")  # nothing to hear: Spotify's plan
             self.assertEqual(c.wave()["drops"], ent.a["drops"])
             c.source, c.from_spotify = lambda now: "pc", lambda src, now: True
-            c.live_cue = lambda lv, t, now: app.Cue(t=now, section="break", song="gehoor")
+            c.live_cue = lambda lv, t, now: tuning.Cue(t=now, section="break", song="gehoor")
             self.assertEqual(c.make_cue(now).song, "gehoor")
             self.assertIsNone(c.known)
             # the page shows no drops that the light does not follow
@@ -255,7 +256,7 @@ class Bediening(unittest.TestCase):
     def test_al_gehoord_na_terugspoelen(self):
         """Whoever rewinds halfway gets the planned show at once for the part already heard."""
         from test_koppeling import techno
-        import analysis as A
+        import features
         x, drop = techno(130, seed=4)
         F = features.Extractor().feed(x)
         with tempfile.TemporaryDirectory() as d:

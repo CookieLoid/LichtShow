@@ -7,6 +7,8 @@ import os
 
 import numpy as np
 
+from maths import clamp
+
 W = np.array([10, 25, 50, 100, 200, 400, 800])
 _f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain.npz")
 NET = {k: v.astype(np.float32) for k, v in np.load(_f).items()} if os.path.exists(_f) else None
@@ -54,7 +56,7 @@ class Brain:
         even = min(float(g.std() / g.mean()), 1.5) if len(g) > 3 else 1.0
         gap = float(np.median(g)) / per if len(g) > 2 else 1.5
         old = np.diff(pk[pk < z - 60])
-        faster = (float(np.clip(np.log((np.median(old) + 1) / (np.median(g[-4:]) + 1)), -1.5, 1.5))
+        faster = (clamp(np.log((np.median(old) + 1) / (np.median(g[-4:]) + 1)), -1.5, 1.5)
                 if len(g) > 3 and len(old) > 3 else 0.0)
         # a sung intro quickly sounds exciting, but only when the onsets increase or become a drum roll is something
         # really coming

@@ -10,6 +10,7 @@ import tones
 from features import Extractor, FPS, LONG, NF, smooth
 from hits import Ear
 from journey import Trail
+from maths import clamp
 from rhythm import BINS, FAST, HEAVY, MEM, NUDGE, PHASE, SLOW, TURN, click, club_score, comb, lock, tempo, twice, vote
 from structure import HIT, LOW, bass_gate, heavy, middle, pace_of, punch, tonal_change
 
@@ -37,7 +38,7 @@ def speaker_delay(pc, mic, now, secs):
     d = float(i)
     if 0 < i < top - 1:
         l, q, r = tot[i - 1:i + 2]
-        d += float(np.clip(0.5 * (l - r) / (l - 2 * q + r - 1e-9), -0.5, 0.5))
+        d += clamp(0.5 * (l - r) / (l - 2 * q + r - 1e-9), -0.5, 0.5)
     return d / FPS, float(tot[i] / max(rest, 0.02)) if tot[i] > 0.25 else 0.0
 
 
@@ -658,4 +659,4 @@ class Live:
         f = self.F[:, 0]
         if self.count // 5 != self.loud_n:  # how loud the song sounds changes slowly
             self.loud_n, self.loud = self.count // 5, float(np.percentile(f[-20 * FPS:], 95))
-        return float(np.clip(f[-10:].mean() / (max(self.loud, 0.8 * self.vref) + 1e-9), 0, 1))
+        return clamp(f[-10:].mean() / (max(self.loud, 0.8 * self.vref) + 1e-9), 0, 1)
