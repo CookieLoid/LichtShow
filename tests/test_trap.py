@@ -4,12 +4,14 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
 SRV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server")
 sys.path.insert(0, SRV)
 import analysis as A
+import genre
 import stages
 import steps
 import toll
@@ -140,6 +142,24 @@ class Wissel(unittest.TestCase):
             self.assertIn("Still listening", f.read())
         with open(os.path.join(SRV, "static", "words.js"), encoding="utf8") as f:
             self.assertIn('["Still listening",', f.read())
+
+
+class Dansversie(unittest.TestCase):
+    """Een dansversie in een map met rap of pop moet flitsen; een gewoon rap- of popnummer niet."""
+
+    def test_drops_van_dansmuziek_winnen_van_de_map(self):
+        X = np.zeros((12, len(genre.M["m"])))
+        hard = lambda X: np.array([0.4] * 6 + [0.9] * 6)
+        with mock.patch.object(genre, "sound", hard):
+            e, g = genre.remade(0.53, ["rap"], X, 2.2, 2)
+            self.assertAlmostEqual(e, 0.81)
+            self.assertEqual(g, ["rap", "dance"])
+            self.assertGreaterEqual(genre.heat(e, 0.8, g), 0.55, "hier mag het licht flitsen")
+            for z, drops in ((0.6, 3), (2.2, 0), (-1.0, 4)):
+                self.assertEqual(genre.remade(0.53, ["rap"], X, z, drops), (0.53, ["rap"]))
+            self.assertEqual(genre.remade(0.95, ["hardstyle"], X, 3.0, 2), (0.95, ["hardstyle"]), "nooit zachter")
+            self.assertEqual(genre.remade(0.8, ["house"], X, 3.0, 2)[1], ["house"])
+        self.assertLess(genre.heat(0.53, 0.8, ["rap"]), 0.5)
 
 
 class Stijl(unittest.TestCase):

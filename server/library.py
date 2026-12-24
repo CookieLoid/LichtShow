@@ -15,6 +15,7 @@ import numpy as np
 
 import ahead
 import analysis as A
+import band
 import genre
 import hits
 import journey
@@ -214,6 +215,8 @@ class Entry:
             self.nature = genre.nature(np.average(X, axis=0, weights=w) if len(X) else None, self.force, self.F)
         if self.energy is None:
             self.energy, self.genres, self.like = genre.song(self.F, self.drive, self.meta.get("genre", ""), done=self.traits, vim=self.nature[2])
+            self.played = band.whole(self.F)
+            self.energy, self.genres = genre.remade(self.energy, self.genres, self.traits[0], self.played[0], len(self.a["drops"]))
         if self.fast is None:       # enkel als het ook zo klinkt: pop en losse samples kunnen hetzelfde patroon hebben
             self.fast = bool(self.a.get("fast")) and float(np.mean(np.asarray(self.drive) > 0.5)) >= 0.2 \
                 and genre.song(self.F, self.drive, "", done=self.traits)[0] >= A.HEAVY

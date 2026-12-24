@@ -635,8 +635,6 @@ class Core:
     def perform(self, now, src, e):
         """Beslist wie er op het podium staat. Een bekend nummer is in een keer beoordeeld, de rest terwijl het speelt."""
         md, t, lv = self.media.shown(now, self.sp.playing), self.sp.track if self.sp.playing else None, self.live.get(src)
-        if e and not hasattr(e, "played"):
-            e.played = band.whole(e.F)
         self.band.step(now, t["id"] if t else self.media.cur["id"] if md else (src, lv and lv.born), self.feel()[1], e and e.energy, e and e.played, (lv.F, lv.count, lv.born) if lv else None,
                        (e.like if e else self.ears[src].what if src else None) or None)
 

@@ -205,6 +205,17 @@ def blend(e, *names):
     return ((1 - k[1]) * e + k[1] * k[0], k[2]) if k else (e, [])
 
 
+def remade(e, found, X, z, drops):
+    """Een dansversie van een pop- of rapnummer klinkt gemiddeld als pop, door de zang en de rustige stukken, en staat vaak ook in zo'n map. Maar
+    haar drops zijn wel echt dansmuziek. `z`: hoe zeker het gehoor dat zelf vindt (zie band.dance), `drops`: hoeveel drops er zijn. Dan telt hoe
+    hard de harde stukken klinken, tot gewone clubmuziek, en komt er dance bij de genres. Geeft (energie, genres)."""
+    w = float(np.clip((z - 0.85) / 0.6, 0, 1)) if drops and len(X) else 0.0
+    if e is None or not w:
+        return e, found
+    e = max(e, (1 - w) * e + w * min(float(np.percentile(sound(X), 90)), 0.81))
+    return e, found + ["dance"] if found and w > 0.4 and named(*found)[0] < 0.6 else found
+
+
 BROAD = {norm(n) for n in ("rock", "pop", "electronic", "electronica", "dance", "alternative", "indie", "edm", "club", "party", "world", "soundtrack", "urban contemporary")}
 FAMILY = {norm(n) for n in ("techno", "house", "metal", "hip hop", "rap", "hip hop rap", "trance", "punk", "folk", "jazz", "r and b", "alternative rock", "indie rock", "pop rock")}
 VAGUE = {norm(n) for n in ("electronic", "electronica", "dance", "alternative", "soundtrack")}     # van ambient tot hardstyle: zegt niets over de energie
