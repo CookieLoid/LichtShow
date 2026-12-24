@@ -150,13 +150,14 @@ class Lampen(unittest.TestCase):
             self.assertLess(f[0], 0.1 * f[1] + 1)           # een zwakke blijft een zachte zwelling
             self.assertLess(f[1], f[2])
 
-    def test_time_from_numpy(self):
-        """De tijd mag een getal van numpy zijn: van een drop recht een opbouw in bleef het tekenen daarop steken."""
-        for off in np.arange(0, 0.5, 0.06):
+    def test_count_from_numpy(self):
+        """De tel mag een getal van numpy zijn: van een groove recht een opbouw in bleef het tekenen daarop steken."""
+        for off in np.arange(0, 2, 0.13):
             sh = Show(1)
-            for t in np.arange(off, off + 0.3, 0.04):
-                b, before = t * 2, t < off + 0.05
-                sh.render(Cue(t=t, song="x", club=0.95, drive=0.9, section="groove" if before else "build", beat=int(b), phase=b % 1, bpm=120, progress=0.8, run=1.0, flash=not before), 6, SET)
+            for i in range(40):
+                t = float(off) + i / 50
+                groove = i < 12
+                sh.render(Cue(t=t, song="x", club=0.95, drive=0.9, level=0.8, section="groove" if groove else "build", beat=np.int64(t * 2), phase=t * 2 % 1, bpm=120, progress=0.8, run=0.0 if groove else 1.0, heat=1.0), 6, SET)
 
     def test_weak_one_still_grows(self):
         o = self.lamps(0.05)

@@ -963,7 +963,7 @@ class Show:
         """Flitst op de gekozen noten. De tijd tot de volgende flits bepaalt de vorm: dicht op elkaar kort, ver uit elkaar lang."""
         r, t, beat = self.rng, cue.t, 60 / cue.bpm
         bar, step = cue.beat // 4, (cue.beat % 4) * 4 + int(cue.phase * 4)
-        at = bar * 16 + step
+        at = int(bar * 16 + step)
         if bar != self.bar:
             self.bar, self.notes = bar, self.read(cue, bar)
             self.luck = (*self.luck[1:], self.rng.random()) if bar == self.bar0 + 1 else tuple(self.rng.random() for _ in range(3))
@@ -971,7 +971,7 @@ class Show:
             if bar >= self.scene_end or self.scene_key != self.pal_key or bar < self.scene_end - 20:
                 self.new_scene(cue, pal)
         if not isinstance(self.done, int) or at < self.done or at > self.done + 2:
-            self.done = int(at - (cue.phase * 4 % 1 < 0.5))
+            self.done = at - (cue.phase * 4 % 1 < 0.5)
         if at > self.done:
             self.done = at
             z = self.scores(cue, s)
@@ -1052,7 +1052,7 @@ class Show:
         self.fire(a, np.ones(3) * self.power(s, 1) if white else self.scene.pal[0], cue.t, 0.16, 0.05)
         self.times.append(cue.t)
         self.after = (cue.t, np.array([self.scene.pal[i % len(self.scene.pal)] * (i not in a) for i in range(n)]) * min(0.8, 0.3 * s["drops"]))
-        self.bar, self.done = None, cue.beat * 4 + int(cue.phase * 4)
+        self.bar, self.done = None, int(cue.beat * 4 + int(cue.phase * 4))
 
     def falling(self, cue, n):
         if self.after is None or len(self.after[1]) != n or cue.t - self.after[0] > 240 / cue.bpm:
