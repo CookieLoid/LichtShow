@@ -910,7 +910,7 @@ class Show:
             place = (int(q[3]), round((cue.beat % 8 + cue.phase - q[1] / beat) * 2) % 16)
             free = [i for i in range(n) if i not in self.tn_last] or list(range(n))
             i = self.tn_map.get(place)
-            if i is None or i not in free and n > 2:
+            if i is None or n > 1 and i == (self.tn_last or [None])[-1]:       # nooit twee keer na elkaar dezelfde lamp
                 used = list(self.tn_map.values())
                 i = min(free, key=lambda j: used.count(j) + 0.5 * r.random())
                 self.tn_map[place] = i
