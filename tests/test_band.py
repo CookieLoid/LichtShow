@@ -3,6 +3,7 @@ import collections
 import glob
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -79,6 +80,56 @@ class Namen(unittest.TestCase):
     def test_precies_wint_van_vaag(self):
         self.assertEqual(self.who("techno", "pop")["kind"], "dj")
         self.assertEqual(self.who("progressive rock", "electronic")["kind"], "band")
+
+
+class Orkest(unittest.TestCase):
+    """De bezetting in orchestra.js: een volledig symfonisch orkest als er plaats is, en op een smal podium past wat er overblijft."""
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(HERE, "..", "server", "static", "orchestra.js"), encoding="utf8") as f:
+            cls.js = f.read()
+        deel = lambda a, b: cls.js.split(a)[1].split(b)[0]
+        cls.seat = {k: (int(w), float(n)) for k, w, n in re.findall(r"(\w+): \[(\d+), ([\d.]+)\]", deel("const SEAT = {", "};"))}
+        rijen = re.split(r"\n  (\d): ", deel("const ROWS = {", "\n};"))[1:]
+        cls.rows = {int(n): [[(t, int(a), int(b), int(last or 0)) for t, a, b, last in re.findall(r'\["(\w+)", (\d+), (\d+)(?:, (\d))?\]', r)]
+                             for r in re.split(r"(?<=\]\]), (?=\[\[)", t)] for n, t in zip(rijen[::2], rijen[1::2])}
+        cls.deep = {int(n): [tuple(map(float, q)) for q in re.findall(r"\[(-?\d+), ([\d.]+)\]", t)] for n, t in re.findall(r"(\d): \[((?:\[-?\d+, [\d.]+\](?:, )?)+)\]", deel("const DEEP = {", "BOW"))}
+
+    def test_elk_instrument_bestaat(self):
+        self.assertEqual(sorted(self.rows), [2, 3, 4, 5])
+        kan = set(re.findall(r"^  (\w\w)(?:\(o, P|: \()", self.js.split("const PLAY = {")[1], re.M)) | set(re.findall(r"^  (\w\w): \[\"", self.js, re.M)) | {"gg", "gap"}
+        for n, R in self.rows.items():
+            self.assertEqual(len(R), n)
+            self.assertEqual(len(self.deep[n]), n)
+            for t, a, b, _ in sum(R, []):
+                self.assertIn(t, self.seat)
+                self.assertLessEqual(a, b)
+                self.assertTrue(t in kan or f"{t}: (o, P" in self.js or f"{t}: (...q" in self.js, t)
+
+    def test_volledig(self):
+        wie = {t for t, *_ in sum(self.rows[5], [])}
+        self.assertLessEqual({"v1", "v2", "va", "vc", "db", "fl", "ob", "cl", "bn", "hn", "tp", "tb", "tu", "tm", "bd", "cy", "sn", "xy", "hp", "pf", "ch"}, wie)
+        self.assertGreaterEqual(sum(b for t, a, b, _ in sum(self.rows[5], []) if t != "gap"), 60)
+
+    def test_past_op_het_smalste_podium(self):
+        for n, R in self.rows.items():
+            for (y, k), L in zip(self.deep[n], R):
+                room = 2 * (330 / 2 - 12) / k
+                self.assertLessEqual(sum(self.seat[t][0] for t, _, _, last in L if not last), room, (n, L))
+                self.assertLess(-y + 5 + 103 * k, 128, (n, y))          # niemand steekt boven zijn plaats uit
+
+    def test_zacht_is_klein_en_luid_is_iedereen(self):
+        speelt = lambda f: {t for t, (_, need) in self.seat.items() if 0 < need < 2 and f > need}
+        self.assertLessEqual(speelt(0.12), {"v1", "vc"})
+        self.assertFalse(speelt(0.5) & {"tp", "tb", "tu", "ch"})
+        self.assertEqual(len(speelt(0.85)), 14)
+
+    def test_het_publiek_zit_stil(self):
+        with open(os.path.join(HERE, "..", "server", "static", "scene.js"), encoding="utf8") as f:
+            zaal = f.read().split("  crowd(g, w, h, s) {")[1]
+        for naam in ("const amp =", "const hands ="):
+            self.assertIn("* room", zaal.split(naam)[1].split("\n")[0])
+        self.assertIn("1 - seat", zaal.split("room =")[1].split(";")[0])
 
 
 class Verloop(unittest.TestCase):

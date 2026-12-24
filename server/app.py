@@ -134,9 +134,10 @@ PARTS = {"break": 0, "build": 1, "groove": 2, "drop": 3, "stil": 4}
 
 def scene(cue, picture=""):
     """Wat het podium op de pagina naast de lampen nodig heeft: welk deel, hoe ver de opbouw is, de plaats in de maat, hoe lang de drop
-    geleden is, hoe voluit de show mag, het tempo, of het een grote drop was, en het beeld dat bij de tekst van dit moment hoort."""
+    geleden is, hoe voluit de show mag, het tempo, of het een grote drop was, het beeld dat bij de tekst van dit moment hoort, en hoe luid het nu is
+    tegenover de luide stukken van het nummer (zo weet het orkest wie er meespeelt)."""
     return [PARTS.get(cue.section, 2), round(100 * min(1.0, max(cue.progress, cue.run))), round(cue.beat + cue.phase, 2), round(min(cue.since_drop, 99.0), 2),
-            round(100 * cue.heat), round(cue.bpm), int(cue.big), picture]
+            round(100 * cue.heat), round(cue.bpm), int(cue.big), picture, round(100 * min(1.0, max(0.0, float(cue.level))))]
 
 
 class Demo:

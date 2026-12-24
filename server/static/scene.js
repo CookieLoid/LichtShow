@@ -57,7 +57,7 @@ const PACE = [.05, .25, .25, .5, .03];
 
 export class Scene {
   constructor() {
-    Object.assign(this, {view: {}, move: 1, part: SILENT, q: 0, beat: 0, at: 0, since: 99, heat: .3, bpm: 120, big: 0, kick: 0, light: 0, calm: 0, bars: Array(48).fill(0), col: [[255, 120, 60], [70, 110, 255]], bits: [], shot: false, was: [], rip: [], fade: 1, last: 0, len: 1000, sway: 0, tempo: 120, seen: SILENT, seenT: 0, quiet: 1, pace: .05, jolt: 0});
+    Object.assign(this, {view: {}, move: 1, part: SILENT, q: 0, beat: 0, at: 0, since: 99, heat: .3, bpm: 120, big: 0, kick: 0, light: 0, calm: 0, bars: Array(48).fill(0), col: [[255, 120, 60], [70, 110, 255]], bits: [], shot: false, was: [], rip: [], fade: 1, last: 0, len: 1000, sway: 0, tempo: 120, seen: SILENT, seenT: 0, quiet: 1, pace: .05, jolt: 0, loud: .4, seat: 0});
     this.pic = this.picture("silk"); this.old = null;
     this.haze = clouds(256, 128); this.dot = dot();
     this.act = new Act((g, box, off, k) => { const l = this.light; this.light *= k; this.booth(g, box.x, box.y, box.h * 136 / 130 / 96, off); this.light = l; }); this.cast = null;         // who plays: the server tells
@@ -65,7 +65,7 @@ export class Scene {
     const g = this.edge.getContext("2d"); g.scale(1, .5); const q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, "#000"); q.addColorStop(.45, "#000b"); q.addColorStop(1, "#0000"); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
   }
   hear(fx, bars) {
-    if (fx) { [this.part, , this.beat, this.since, , this.bpm, this.big] = fx; this.song = PICS[fx[7]] ? fx[7] : ""; this.goal = fx[1] / 100; this.heat += (fx[4] / 100 - this.heat) * .1; this.at = performance.now(); }
+    if (fx) { [this.part, , this.beat, this.since, , this.bpm, this.big] = fx; this.song = PICS[fx[7]] ? fx[7] : ""; this.loud = (fx[8] ?? fx[4]) / 100; this.goal = fx[1] / 100; this.heat += (fx[4] / 100 - this.heat) * .1; this.at = performance.now(); }
     if (bars) this.bars = bars;
   }
   picture(look) { return Object.assign(Object.create(this), {look, draw: FX[look], run: 0, seed: 1 + (Math.random() * 90 | 0), dir: this.part === BUILD ? -1 : this.part === DROP || Math.random() < .5 ? 1 : -1, turn: Math.random() < .5 ? 1 : -1}); }     // every picture runs in its own way, also while it fades out
@@ -262,7 +262,7 @@ export class Scene {
   // Whoever plays: the one place where the artists come on stage. box: x is their middle, y the floor they stand on, w and h how much room they have.
   performers(g, box, off) {
     this.act.draw(g, {...box, h: box.h * 130 / 148}, {a: this.col[0], b: this.col[1], lit: off ? .15 : .35 + .65 * this.light, off},
-      {act: this.cast, levels: this.bars, kick: this.kick, beat: this.sway, bpm: this.tempo, section: this.part, q: this.q, heat: this.heat, move: this.still ? 0 : this.move, t: this.t});
+      {act: this.cast, levels: this.bars, kick: this.kick, beat: this.sway, bpm: this.tempo, section: this.part, q: this.q, heat: this.heat, loud: this.loud, move: this.still ? 0 : this.move, t: this.t});
   }
   booth(g, x, floor, s, off) {
     const t = this.sway, W = 96 * s, H = 34 * s, y = floor - H, lit = off ? .15 : .35 + .65 * this.light, [a, b] = this.col;
@@ -311,24 +311,26 @@ export class Scene {
 
   // --- the crowd ---------------------------------------------------------------
   crowd(g, w, h, s) {
+    const who = this.cast && this.view.performers ? this.cast.kind : "", dt = lim(this.t - (this.satT || 0), 0, 1), seat = this.seat = this.satT ? this.seat + (+(who === "orchestra") - this.seat) * (1 - Math.exp(-dt / .6)) : +(who === "orchestra"), room = who === "solo" ? .45 : 1 - seat; this.satT = this.t;      // for an orchestra they sit and listen; one voice and a piano get a quiet hall
     const t = this.sway, e = this.heat, part = this.part, still = this.still || part === SILENT, light = lim(this.light * 1.3), calm = part === CALM || e < .35 && part !== DROP;
-    const amp = still ? 0 : (part === DROP ? 1.25 : part === GROOVE ? .95 : part === BUILD ? .25 + .5 * this.q : .15) * (.12 + 1.05 * e) * this.move;
-    const hands = still ? 0 : this.move * (part === DROP ? .3 + .45 * e : part === BUILD ? .1 + .6 * this.q * e : part === GROOVE ? .28 * e : .03);
+    const amp = still ? 0 : (part === DROP ? 1.25 : part === GROOVE ? .95 : part === BUILD ? .25 + .5 * this.q : .15) * (.12 + 1.05 * e) * this.move * room;
+    const hands = still ? 0 : this.move * (part === DROP ? .3 + .45 * e : part === BUILD ? .1 + .6 * this.q * e : part === GROOVE ? .28 * e : .03) * room;
     const air = g.createLinearGradient(0, h - 74 * s, 0, h), c0 = this.col[0].map((v, k) => (v + this.col[1][k]) / 2);       // stage light in the haze behind them
     air.addColorStop(0, rgba(c0, 0)); air.addColorStop(.45, rgba(c0, .1 + .26 * light)); air.addColorStop(1, rgba(c0, .04)); g.fillStyle = air; g.fillRect(0, h - 74 * s, w, 74 * s);
     [[6.4, 36, "#10131e", .75], [8.2, 21, "#090b12", .55], [10.4, 4, "#040508", .4]].forEach(([size, off, tone, rim], row) => {
-      const r = size * s, n = Math.ceil(w / (r * 3.1)), body = new Path2D(), arms = new Path2D(), edge = new Path2D(), spots = [];
+      const r = size * s, n = Math.ceil(w / (r * 3.1)), body = new Path2D(), backs = new Path2D(), arms = new Path2D(), edge = new Path2D(), spots = [];
       for (let i = 0; i <= n; i++) {
-        const id = i * 3 + row * 101, hop = Math.abs(Math.sin(Math.PI * (t + .12 * (rnd(id + 2) - .5)))) * amp * r * (.7 + .6 * rnd(id + 3)), sway = calm && !still ? Math.sin(t * Math.PI / 2 + i * .25) * r * .35 : 0;
-        const q = r * (.86 + .3 * rnd(id + 9)), x = (i + (row % 2 ? .5 : 0) + (rnd(id) - .5) * .45) * w / n + sway, y = h - off * s - hop - 5 * s * rnd(id + 5);
+        const id = i * 3 + row * 101, hop = Math.abs(Math.sin(Math.PI * (t + .12 * (rnd(id + 2) - .5)))) * amp * r * (.7 + .6 * rnd(id + 3)), sway = still ? 0 : (calm ? Math.sin(t * Math.PI / 2 + i * .25) * r * .35 * (1 - seat) : 0) + Math.sin(t * Math.PI / 8 + i * 1.7 + row) * r * .07 * seat;
+        const q = r * (.86 + .3 * rnd(id + 9)), x = (i + (row % 2 ? .5 : 0) + (rnd(id) - .5) * (.45 - .33 * seat)) * w / n + sway, y = h - off * s - hop - (5 - 3 * seat) * s * rnd(id + 5) + 2 * s * seat;
         body.moveTo(x + q, y); body.ellipse(x, y, q * .86, q, 0, 0, 7);
         body.moveTo(x - q * 1.75, h + 4); body.quadraticCurveTo(x - q * 1.9, y + q * 1.25, x - q * .55, y + q * 1.02); body.lineTo(x + q * .55, y + q * 1.02); body.quadraticCurveTo(x + q * 1.9, y + q * 1.25, x + q * 1.75, h + 4);
         edge.moveTo(x - q * .8, y - q * .42); edge.arc(x, y, q * .92, Math.PI * 1.15, Math.PI * 1.85);
+        if (seat > .02) { const X = x - sway, Y = h - off * s + r * 1.55 + (1 - seat) * r * 3; backs.roundRect(X - r * 1.22, Y, r * 2.44, h + 9 - Y, r * .5); }
         if (rnd(id + 7) < hands) for (const d of rnd(id + 8) > .5 ? [-1, 1] : [rnd(id) > .5 ? 1 : -1]) { const lift = q * (2.5 + .5 * rnd(id + 4)) + hop * .5; arms.moveTo(x + d * q * 1.2, y + q * 1.5); arms.lineTo(x + d * q * (1.65 + .3 * Math.sin(t * Math.PI + i)), y - lift + q); }
-        else if (calm && row < 2 && rnd(id + 6) > .84) spots.push([x + q * 1.3, y - q * 2.1, q]);
+        else if (calm && seat < .3 && row < 2 && rnd(id + 6) > .84) spots.push([x + q * 1.3, y - q * 2.1, q]);
       }
       g.fillStyle = g.strokeStyle = tone; g.lineCap = "round"; g.lineWidth = r * .52; g.fill(body); g.stroke(arms);
-      g.strokeStyle = rgba(this.col[row % 2].map(v => 70 + v * .7), rim * light); g.lineWidth = 1.3 * s; g.stroke(edge);
+      g.strokeStyle = rgba(this.col[row % 2].map(v => 70 + v * .7), rim * light); g.lineWidth = 1.3 * s; g.stroke(edge); if (seat > .02) { g.lineWidth = s; g.globalAlpha = .55 * seat; g.stroke(backs); g.globalAlpha = 1; g.fillStyle = tone; g.fill(backs); }
       g.save(); g.globalCompositeOperation = "lighter";                                                  // in calm songs some hold up a phone light
       for (const [x, y, q] of spots) { g.globalAlpha = .75; g.drawImage(this.dot, x - q * .9, y - q * .9, q * 1.8, q * 1.8); g.globalAlpha = .16; g.drawImage(this.dot, x - q * 3, y - q * 3, q * 6, q * 6); }
       g.restore();
