@@ -50,6 +50,7 @@ GROUPS = [(who, sure, kit.split(), re.compile(r"\b(" + "|".join(words.split("; "
     ("band", 3, POP, "bollywood; desi pop; r and b; rnb; pop r and b; contemporary r and b; urban contemporary; nederpop; indie; alternative; indie pop; oldies; sixties; seventies; eighties; nineties"),
     ("band", 1.5, POP, "[a-z]* ?pop; boy band; girl group; variety; disney; christmas; kerst; children; kinderliedjes; wedding; trouw; bruiloft; foute; foute muziek; guilty pleasures; girl music"))]
 KINDS = ("dj", "band", "orchestra", "solo")
+DANCE = ("hardcore", "hardstyle", "industrial techno", "techno", "drum & bass", "dubstep", "house", "hard dance", "dance")      # zo noemt het gehoor muziek die gedraaid wordt
 
 
 def named(names):
@@ -132,6 +133,7 @@ class Band:
 
     def __init__(self):
         self.act, self.key, self.t0, self.moved, self.last = DJ, None, 0.0, 0.0, 0.0
+        self.settled = False                        # is er over dit nummer al echt geoordeeld?
         self.names = self.told = None               # de genrenamen van nu, en die waarmee de bezetting gekozen is
         self.fresh()
 
@@ -155,7 +157,7 @@ class Band:
         """`key` herkent het nummer, `names` de genrenamen, `song` de uitkomst van whole() van een bekend nummer met zijn `energy`, `live` =
         (F, count, born) van wat er te horen is, `heard` = op welk genre de klank lijkt. Geeft wie er speelt."""
         if key != self.key:
-            self.key, self.t0, self.moved = key, now, 0.0
+            self.key, self.t0, self.moved, self.settled = key, now, 0.0, False
             self.fresh()
         self.moved, self.last = self.moved * 0.5 ** (max(0.0, now - self.last) / 60), now       # een mix van een uur is ook maar een nummer: oude wissels vervagen
         lean, who, kit = named(names)
@@ -180,10 +182,16 @@ class Band:
             if now - self.t0 > 12:
                 self.set(DJ)
             return self.act
+        if heard in DANCE:                              # veel zang of een oude riff erin: het blijft dansmuziek als alles daarnaar klinkt
+            x += (3.0 if (energy or 0) >= 0.8 else 1.5) * sure
+            if (energy or 0) >= 0.85:
+                x = max(x, 1.3)
         x = float(np.clip(x, -3.4, 3.4))                # een duidelijke genrenaam wint altijd van het gehoor
         score = lean + x + (0.6 * 3 / (3 + n) if not lean else 0)
         hard = 1 + 0.5 * min(1.0, max(0.0, now - self.t0) / 30) + self.moved            # elke wissel binnen een nummer maakt de volgende moeilijker
         was = self.act["kind"] == "dj"
+        if sure >= 1 and not self.settled:              # wie er bij het vorige nummer stond, zegt niets over dit nummer
+            self.settled, was = True, score > (0 if lean else -0.3)
         dj = True if score > 0.5 * hard else False if score < -0.6 * hard else was
         if now - self.t0 > 8 and not self.moved and not lean and abs(score) < 0.3:         # het blijft twijfel: dan hoort de dj er te staan
             dj = True

@@ -11,6 +11,7 @@ import numpy as np
 SRV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server")
 sys.path.insert(0, SRV)
 import analysis as A
+import band
 import genre
 import stages
 import steps
@@ -160,6 +161,64 @@ class Dansversie(unittest.TestCase):
             self.assertEqual(genre.remade(0.95, ["hardstyle"], X, 3.0, 2), (0.95, ["hardstyle"]), "nooit zachter")
             self.assertEqual(genre.remade(0.8, ["house"], X, 3.0, 2)[1], ["house"])
         self.assertLess(genre.heat(0.53, 0.8, ["rap"]), 0.5)
+
+
+class Podium(unittest.TestCase):
+    def wie(self, energie, klinkt, z, namen=(), vorig="band"):
+        b = band.Band()
+        b.act = dict(kind=vorig, kit=[])
+        for t in range(12):
+            b.step(float(t), "nummer", list(namen), energie, (z, 1.0, 0.2, 30, None), None, klinkt)
+        return b.act["kind"]
+
+    def test_harde_dansmuziek_krijgt_een_dj(self):
+        for z in (-3.4, -2.0, -1.2, 0.5):       # ook met veel zang, en ook na een nummer met een band
+            self.assertEqual(self.wie(0.92, "hard dance", z), "dj", z)
+        self.assertEqual(self.wie(0.9, "rock", -1.0, ["metalcore"], "dj"), "band")
+        self.assertEqual(self.wie(0.6, "pop", -1.5, (), "dj"), "band")
+
+    def test_vorig_nummer_telt_niet(self):
+        for z in (-0.5, -0.2, 0.1, 0.4):
+            self.assertEqual(self.wie(0.68, "pop", z, (), "band"), self.wie(0.68, "pop", z, (), "dj"), z)
+
+
+class Brand(unittest.TestCase):
+    """Het geheim: na een paar uur show maakt een podium plaats voor een ander."""
+
+    def test_bestand(self):
+        d = dict(name="A", items=[dict(type="cliff", x=.5, y=.5, w=.2, h=.2)])
+        na = dict(d, name="B", after=dict(hours=1, stage=d))
+        uit = stages.tidy(dict(d, after=dict(hours=3, stage=na)))
+        self.assertEqual((uit["after"]["hours"], uit["after"]["stage"]["name"]), (3, "B"))
+        self.assertNotIn("after", uit["after"]["stage"], "een keer branden volstaat")
+        self.assertNotIn("after", stages.tidy(d))
+        for fout in (3, dict(hours="x", stage=d), dict(hours=2), dict(hours=2, stage=dict(d, items=[dict(type="bom")]))):
+            with self.assertRaises(stages.StageError):
+                stages.tidy(dict(d, after=fout))
+
+    def test_klok(self):
+        import app
+        c = mock.Mock(age=0.0, age_t=100.0, loud_t=100.0, s=dict(running=True), cue=mock.Mock(section="groove"))
+        c.fate = lambda: 5.0
+        def loop(van, n, luid=True):
+            for i in range(n):
+                c.cue.section = "groove" if luid else "stil"
+                if luid:
+                    c.loud_t = van + i * .5
+                app.Core.aging(c, van + i * .5)
+        loop(100, 9)
+        self.assertAlmostEqual(c.age, 4.0)
+        loop(104.5, 20, False)
+        self.assertAlmostEqual(c.age, 4.0, msg="stilte telt niet mee")
+        loop(114.5, 3)
+        voor = c.age
+        loop(116, 10, False)
+        self.assertAlmostEqual(c.age, voor + 5, msg="een brand die begon, brandt door")
+        app.Core.aging(c, 116 + 3700)
+        self.assertEqual(c.age, 0.0, "een nieuwe avond begint opnieuw")
+        c.age, c.s = 9.0, dict(running=False)
+        app.Core.aging(c, 4000.0)
+        self.assertEqual(c.age, 0.0)
 
 
 class Stijl(unittest.TestCase):

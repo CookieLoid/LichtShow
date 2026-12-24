@@ -1,6 +1,8 @@
 // Every stage has a style of its own: which pictures its screens show, how the light runs over the decor, how wide the beams are and what floats
 // through the air. The style only gives it a shape. When something happens, how fast and how bright still comes from the music and from your lamps:
 // all of this shines as bright as they do, and goes dark with them.
+import {Fireworks} from "./fire.js";
+
 const TAU = Math.PI * 2, CALM = 0, BUILD = 1, GROOVE = 2, DROP = 3, SILENT = 4;
 const frac = x => x - Math.floor(x), lim = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), luck = i => frac(Math.sin(i * 91.7 + 4.1) * 43758.5453);
 const ink = (c, a) => `rgba(${c.map(Math.round)},${lim(a).toFixed(3)})`;
@@ -42,7 +44,7 @@ const LIGHT = {
 // which pictures suit which part: calm, build-up, groove, drop, silence; beam: how wide the beams are; soft: how much light they keep in the air
 export const STYLES = {
   club: {},
-  festival: {beam: .8, soft: 1.15, air: "fire", pics: [["aurora", "silk", "lava", "waves"], ["tunnel", "warp", "iris", "arrows", "spiral"], ["columns", "bars", "ridges", "kaleido", "honeycomb", "rings", "orbit", "helix", "stripes", "pulse"], ["burst", "kaleido", "warp", "stripes", "tunnel", "spiral"], ["aurora", "silk"]]},
+  festival: {beam: .8, soft: 1.15, air: "fire", over: true, pics: [["aurora", "silk", "lava", "waves"], ["tunnel", "warp", "iris", "arrows", "spiral"], ["columns", "bars", "ridges", "kaleido", "honeycomb", "rings", "orbit", "helix", "stripes", "pulse"], ["burst", "kaleido", "warp", "stripes", "tunnel", "spiral"], ["aurora", "silk"]]},
   bloom: {beam: 1, soft: 1, air: "petals", pics: [["silk", "aurora", "bokeh"], ["iris", "spiral", "rings"], ["kaleido", "spiral", "rings", "orbit", "honeycomb", "helix", "dots"], ["kaleido", "burst", "spiral", "rings"], ["silk", "bokeh"]]},
   concert: {beam: 1.5, soft: .8, air: "dust", quiet: true, pics: [["silk", "aurora", "bokeh"], ["silk", "waves", "lava"], ["silk", "waves", "bokeh", "ridges", "lines"], ["aurora", "waves", "lava", "lines"], ["silk", "bokeh"]]},
   forest: {beam: 1.3, soft: .85, air: "fireflies", quiet: true, pics: [["aurora", "bokeh", "silk"], ["aurora", "waves", "helix"], ["bokeh", "waves", "aurora", "ridges", "orbit"], ["aurora", "helix", "orbit", "lava"], ["bokeh", "aurora"]]},
@@ -52,19 +54,32 @@ export const styleOf = D => Object.hasOwn(STYLES, D && D.style || "") ? D.style 
 
 // Keeps the clock of a style: soft steps from one part to the next, and everything on the beat.
 export class Style {
-  constructor() { Object.assign(this, {t: 0, turn: 0, run: 0, spin: 0, dir: 1, open: .5, parts: [1, 0, 0, 0, 0], beat: 0}); }
+  constructor() { Object.assign(this, {t: 0, turn: 0, run: 0, spin: 0, dir: 1, open: .5, parts: [1, 0, 0, 0, 0], beat: 0, works: new Fireworks()}); }
   is(k) { return this.parts[k]; }
   step(dt, e, open, move) {
     const s = Math.min(dt, 50) / 1000, beats = s * e.tempo / 60 * move; this.t += s * move; this.open = lim(open); this.beat += beats; this.dir = Math.floor(this.beat / 32) % 2 ? -1 : 1;
     this.parts = this.parts.map((v, i) => v + ((i === (e.part === SILENT ? CALM : e.part) ? 1 : 0) - v) * (1 - Math.exp(-s / (e.part === DROP ? .12 : .7))));
+    this.works.step(dt, e, move);
     const goal = {[GROOVE]: .1 + .12 * e.heat, [DROP]: .3 + .4 * e.heat, [BUILD]: .1}[e.part] || .03; this.spin += (goal * this.dir - this.spin) * (1 - Math.exp(-s / .8)); this.turn += beats * this.spin;
     this.run += beats * ({[DROP]: e.heat > .5 ? 1 : .5, [GROOVE]: e.heat > .5 ? .5 : .25, [BUILD]: .25 + .75 * e.q * (e.heat > .4 ? 1 : .4)}[e.part] || .06);
   }
   paint(name, g, e, x, y, R, h) { const f = LIGHT[name], a = e.light * (.3 + .5 * lim(e.heat + .25)); if (f && a > .01) f(g, e, this, x, y, R, a, h); }
+  // The heads on the roof of a festival stage are not only for the sky. A drop throws them forward over the crowd; then they take turns, half of them out
+  // and half of them up, and now and then all of them point at the sky again, so that the next throw is one. In a build-up they stay up and wait for it.
+  // Slow music does the same, but in long breaths and never with everything at once. 0: up, 1: over the crowd. i: which head out of n.
+  over(e, i, n, move) {
+    if (e.part !== this.was) { if (e.part !== SILENT) this.mark = e.sway; this.was = e.part; }
+    const mid = Math.abs(i - (n - 1) / 2), pair = Math.floor(mid), outer = mid > (n - 1) / 4, hard = e.heat > .5 && move === 1, b0 = e.sway - (this.mark || 0), b = b0 - .25 * pair + (b0 > 5 ? e.tempo / 66 : 0);
+    if (e.part === SILENT) return null;                       // it stays where it was
+    if (e.part === BUILD) return hard && e.q > .96 ? 1 : 0;       // the last breath: ready to come down
+    const turn = every => (Math.floor(b / every) + i) % 2, show = {all: 1, sky: 0, turns: turn(4), outer: +outer, sides: +((i < n / 2) === (Math.floor(b / 4) % 2 === 0)), half: i % 2, inner: +!outer};
+    const plan = !hard || e.part === CALM ? ["sky", "half", "sky", "outer", "inner"] : e.part === DROP ? ["all", "turns", "sky", "outer", "all", "sides", "sky", "turns"] : ["sky", "turns", "sky", "all", "outer", "sky", "half"];
+    return show[plan[Math.max(0, Math.floor(b / (!hard || e.part === CALM ? 32 : e.part === DROP ? 8 : 16))) % plan.length]];
+  }
   // Behind the festival stage stands a second row of lights. They stay out of the way in calm parts, sweep along in a groove, lean to the middle in a
   // build-up and open wide at the drop. When the lasers join in, a few thin rays rise from behind the arches too.
   behind(name, g, e, P) {
-    if (name !== "festival") return; const {G, lamps, lz} = P, n = 11, base = G.H * .7, H = G.H, on = lamps && lamps.length; if (!on) return; g.save(); g.globalCompositeOperation = "lighter"; g.lineCap = "round";
+    if (name !== "festival") return; const {G, lamps, lz} = P, n = 11, base = G.H * .7, H = G.H, on = lamps && lamps.length; if (!on) return; this.works.draw(g, G, P.heart); g.save(); g.globalCompositeOperation = "lighter"; g.lineCap = "round";
     const wave = this.beat * Math.PI / 8, near = this.is(BUILD), wild = this.is(DROP) + .45 * this.is(GROOVE);
     for (let i = 0; i < n; i++) {
       const u = i / (n - 1) * 2 - 1, q = lamps[Math.min(lamps.length - 1, Math.floor((i + .5) * lamps.length / n))], v = q.v * (.4 + .6 * lim(this.is(GROOVE) + this.is(DROP) + .6 * near + .35 * this.is(CALM))); if (v < .02) continue;

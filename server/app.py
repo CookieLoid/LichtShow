@@ -246,6 +246,7 @@ class Core:
         self.viewers, self.examples, self.trial, self.odd = set(), Examples(), Examples(), False      # pagina's die de vier standen tonen
         self.heard_t, self.t0 = time.monotonic(), time.time()                 # wanneer er laatst geluid was terwijl Spotify speelt; sinds wanneer de server draait
         self.loud_t = time.monotonic()
+        self.age = self.age_t = 0.0             # hoeveel seconden muziek deze show al duurt
         self.by_hand, self.quiet_t = False, time.monotonic()     # zelf gestopt? dan start de show niet vanzelf opnieuw in hetzelfde nummer
         self.by_ear, self.told = 0.0, set()  # na een fout: tot wanneer alleen het gehoor telt; welke fouten al gemeld zijn
         self.calib = None       # lopende of laatste meting van de speakervertraging
@@ -796,8 +797,22 @@ class Core:
             nxt = max(nxt + 0.02, now)
             await asyncio.sleep(max(0, nxt - time.monotonic()))
 
+    def aging(self, now):
+        """Telt hoelang de show al bezig is. Een podium kan na een paar uur iets in petto hebben (zie blaze.js); wat begonnen is, loopt door in stilte.
+        Een nieuwe avond begint opnieuw: na het stoppen van de show, of na een uur zonder muziek."""
+        dt, self.age_t = min(max(now - self.age_t, 0), 1), now
+        if not self.s["running"] or now - self.loud_t > 3600:
+            self.age = 0.0
+        elif self.cue.section != "stil" or 0 <= self.age - self.fate() < 90:
+            self.age += dt
+
+    def fate(self):
+        d = self.stages.all.get(self.s["stage"]["set"]) or {}
+        return d["after"]["hours"] * 3600 if "after" in d else math.inf
+
     def auto(self, now):
         """Start de show vanzelf als er muziek speelt, en stopt ze na lange stilte. Wie zelf stopt, blijft de baas tot de muziek ophoudt."""
+        self.aging(now)
         if self.cue.section != "stil":
             if self.s["autostart"] and not self.s["running"] and not self.s["panic"] and not self.by_hand and now - self.quiet_t > 1.5:
                 self.s["running"] = True
@@ -914,7 +929,7 @@ class Core:
         look = self.look()
         return dict(
             video=md and dict(app=self.agent.get("app") or "", seek=md.cur["seek"] and md.cur["dur"] > 0),
-            settings=self.s, version=VERSION, setup=self.cfg["setup"], doing=self.show.doing(self.cue) if self.s["running"] else "", beat=bool(c.pulse),
+            settings=self.s, version=VERSION, setup=self.cfg["setup"], doing=self.show.doing(self.cue) if self.s["running"] else "", beat=bool(c.pulse), age=round(self.age, 1),
             presets=[dict(name=k, intensity=v.get("intensity", 1), palette=v.get("palette"), on=all(look[q] == v[q] for q in LOOK if q in v)) for k, v in self.cfg["presets"].items()],
             palettes=[dict(name=k, colors=v) for k, v in self.cfg["palettes"].items()], palettes_max=PALETTES, stages=self.stages.rev,
             colours=(np.clip(self.show.scene.pal[:6], 0, 1) * 255).astype(int).tolist() if hasattr(self.show, "scene") else [], rising=bool(c.run),
@@ -1054,6 +1069,8 @@ class Core:
             if "focus" in v:
                 self.focus(v.pop("focus"))
             self.take(v)
+        elif k == "burn" and self.s["running"]:                    # wie het geheim kent, hoeft niet te wachten; en kan het ook terugdraaien
+            self.age = self.fate() if self.age < self.fate() < math.inf else 0.0
         elif k == "preset" and m.get("name") in self.cfg["presets"]:
             self.take(self.only_look(self.cfg["presets"][m["name"]]))
             self.s.update(running=True, panic=False)

@@ -5,13 +5,15 @@ import {Lasers} from "./laser.js";
 import {STYLES, styleOf} from "./style.js";
 import {Podium} from "./podium.js";
 import {design} from "./stages.js";
+import {Blaze, SWAP, END} from "./blaze.js";
 
 const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // What stands on the stage: the switches under Look. They only change the picture; the light itself is always drawn. Focus mode has its own
 // quiet stage. A device that asks for less motion never gets more than Gentle, unless somebody chooses Full on that very device.
 const EMPTY = {crowd: false, performers: false, lasers: false, wall: false, smoke: false, decor: false, moving: false}, own = () => { try { return localStorage.getItem("motion") === "full"; } catch { return false; } };
 export let view = {crowd: true, performers: true, lasers: true, wall: true, smoke: true, decor: true, moving: true, motion: "full", set: "club"};
-let dressed = JSON.stringify(view);
+let dressed = JSON.stringify(view), clock = {age: 0, at: 0};
+export const ages = age => { clock = {age, at: performance.now()}; };           // how long the show has been going, in seconds: a stage can have something in store
 export function dress(s) {
   view = s.focus ? {...EMPTY, wall: true, motion: "still", focus: true, set: (s.stage || view).set} : {...view, focus: false, ...s.stage};
   if (calmMotion.matches && view.motion === "full" && !own()) view.motion = "gentle";
@@ -49,8 +51,15 @@ export class Stage {
     const k = this.ghost ? 1 - (now - this.ghostT) / 400 : 0; if (k <= 0) { this.ghost = null; return; }
     const g = this.c.getContext("2d"); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = k * k * (3 - 2 * k); g.drawImage(this.ghost, 0, 0, this.c.width, this.c.height); g.restore();
   }
+  // Has the hour of this stage come? Then it burns (see blaze.js), and the stage that comes after it takes its place. Without decor or movement it just changes.
+  fate(V, now) {
+    const after = V.design && V.design.after; this.fire = -1; if (!after || this.small || V.focus || !V.decor || !(this.own || clock.at)) { this.blaze = null; return V; }
+    const age = this.own ? this.own.age || 0 : clock.age + Math.min(1, (now - clock.at) / 1000), t = age - after.hours * 3600, last = this.fireT ?? t; this.fireT = t < last && last - t < 3 ? last : t;
+    if (this.fireT <= 0 || this.fireT >= END || V.motion !== "full") this.blaze = null; else this.fire = this.fireT;
+    return this.fireT >= SWAP ? {...V, design: after.stage} : this.fire > 0 ? {...V, performers: V.performers && this.fire < 5} : V;
+  }
   render(now, kick, off) {                 // without a wall or a crowd the light itself takes the room: wider beams, a brighter curtain, a lower floor
-    const V = this.own || view, still = V.motion === "still", easy = V.motion === "gentle", move = still ? 0 : easy ? .4 : 1, hang = off || still || !V.moving, laser = V.lasers && !still;
+    const V = this.fate(this.own || view, now), still = V.motion === "still", easy = V.motion === "gentle", move = still ? 0 : easy ? .4 : 1, hang = off || still || !V.moving, laser = V.lasers && !still;
     const dt = Math.max(0, Math.min(200, now - this.last));
     this.last = now; this.acc += dt;
     while (this.acc >= 20) { this.acc -= 20; if (this.q.length) { this.cur = this.q.shift(); this.lasers.next(); if (this.cur.mv !== undefined) { this.from = this.to; this.to = this.cur.mv; this.toT = 0; } } }
@@ -70,6 +79,8 @@ export class Stage {
     g.fillStyle = ground; g.fillRect(0, back, w, h - back);
     // each spot takes its light from the lamp at its place
     const L = P ? P.share(this.soft, this.on) : Array.from({length: SPOTS}, (_, k) => { const i = Math.round(k * (n - 1) / (SPOTS - 1)), p = this.soft[i], v = Math.max(...p) / 255; return {v: Math.pow(v, .72), rgb: v > .003 ? p.map(x => Math.round(x / v)).join() : "0,0,0", dark: this.on[i] === false}; });
+    const fire = P && this.fire > 0 ? this.blaze && (this.blaze.P === P && this.blaze.size === [w, h, P.floor].join() || this.fire >= SWAP) ? this.blaze : this.blaze = new Blaze(P) : null, gone = i => fire && this.fire < SWAP && fire.gone(P.spots[i].X, P.spots[i].Y, this.fire);
+    if (fire) for (let i = 0; i < C; i++) if (gone(i)) L[i].v = 0;
     const X = i => P ? P.spots[i].X : edge + gap * (i + .5), size = small ? 4.4 : Math.min(13.5 * s, gap * .22), R = i => P ? P.spots[i].H * .36 : size, deep = i => P ? P.spots[i].Y + R(i) * 1.42 : top + size * 1.42, cx = P ? P.box.x : w / 2;
     // Every head hangs in its yoke and turns round two axes: the yoke pans, the head tilts from straight down to far over the crowd. The server decides
     // where they point, 25 times a second and never faster than real motors; here they glide from one message to the next. More or fewer heads than the
@@ -77,6 +88,7 @@ export class Stage {
     const step = Math.min(dt, 50) / 1000, go = hang ? null : this.to, M = go ? (go.length - 2) / 2 : 1; this.toT += dt;
     const glide = (was, from, to, max) => was + Math.min(max * step, Math.max(-max * step, from + (to - from) * Math.min(1, this.toT / 40) - was)), most = go ? 240 : 45;
     this.meet = glide(this.meet, this.from ? this.from[1] / 100 : 0, go && !easy ? go[1] / 100 : 0, 2); this.zoom = glide(this.zoom, this.from ? this.from[0] / 100 : 1, go ? go[0] / 100 : 1, 2);
+    const roof = P ? P.spots.map((p, i) => Math.abs(p.R) > 1.6 ? i : -1).filter(i => i >= 0) : [];       // the heads that stand and shine up
     for (let i = 0; i < C; i++) {
       const hr = R(i), py = deep(i), H = Math.max(20, floor - py), eye = floor - .4 * H, lean = P ? P.spots[i].R : 0, up = Math.abs(lean) > 1.6;
       const o = this.heads[i] || (this.heads[i] = {pan: 0, tilt: 12, z: 1}), u = C > 1 ? (i + .5) / C * 2 - 1 : 0, m = go ? Math.round(C > 1 ? i * (M - 1) / (C - 1) : (M - 1) / 2) : 0;
@@ -88,16 +100,24 @@ export class Stage {
       if (lean && !up) { const q = -lean * (1 - this.meet), s = Math.sin(q), c = Math.cos(q); [x, y] = [x * c + y * s, y * c - x * s]; }
       // where the light goes, seen from the crowd: from the lens to the spot where it lands
       const far = Math.min((1 + .14 * Math.min(1, z * 3)) / Math.max(y, .05), z > .02 ? 1.95 / z : 9), k = 2.4 / (2.4 - z * far), X0 = (X(i) - cx) / H;
+      if (!up) o.over = 0;
       Object.assign(o, {dx: x, dy: y, dz: z, lx: X(i) + x * hr, ly: py + y * hr, ex: cx + (X0 + x * far) * k * H, ey: eye - (1 - y * far - .4) * k * H, k, out: Math.min(1, Math.max(0, z * far - .12) / .4), up});
       if (!up) continue;                  // a spot that stands on the ground throws its light into the air
       const A = Math.atan2(Math.sin(lean), -Math.cos(lean)) + Math.atan2(x, y) * 1.15, len = h * (1.02 - .35 * Math.abs(Math.asin(z))), Y = P.spots[i].Y - hr * 1.42;
+      const slow = e.heat < .5 || move < 1 || e.part === 0, goal = hang || !look.over ? 0 : P.style.over(e, roof.indexOf(i), roof.length, move) ?? o.goal ?? 0, acc = slow ? .35 : 5, d = goal - (o.over || 0); o.goal = goal;       // the same motors: they start slowly, have a top speed and brake in time
+      const want = Math.sign(d) * Math.min(slow ? .3 : 1.25, Math.sqrt(1.6 * acc * Math.abs(d))); o.ov = (o.ov || 0) + Math.min(acc * step, Math.max(-acc * step, want - (o.ov || 0))); o.over = Math.min(1, Math.max(0, (o.over || 0) + o.ov * step));
+      if (o.over > .002) {                // on its way from the sky to the crowd, or there: a real turn towards whoever is watching
+        const f = o.over, B = (60 + (o.tilt - 38) * .45) * Math.PI / 180, W = o.p * .55 + u * .3; let a = Math.sin(A) * (1 - f) + Math.sin(W) * Math.sin(B) * f, b = -Math.cos(A) * (1 - f) + Math.cos(B) * f, c = Math.cos(W) * Math.sin(B) * f; const l = Math.hypot(a, b, c); a /= l; b /= l; c /= l;
+        const high = Math.max(20, floor - Y), eye2 = floor - .4 * high, r = Math.min(len / high, b > .02 ? 1.1 / b : 9, c > .02 ? 1.95 / c : 9), k = 2.4 / (2.4 - c * r);
+        Object.assign(o, {dx: a, dy: -b, dz: Math.max(.25, c), lx: X(i) + a * hr, ly: Y + b * hr, ex: cx + ((X(i) - cx) / high + a * r) * k * high, ey: eye2 - (.6 - b * r) * k * high, k: Math.min(2, Math.max(k, 1.25 * (1 - f))), out: 1}); continue;
+      }
       Object.assign(o, {dx: Math.sin(A), dy: Math.max(.1, Math.cos(A)), dz: .25, lx: X(i) + Math.sin(A) * hr, ly: Y - Math.cos(A) * hr, ex: X(i) + Math.sin(A) * len, ey: Y - Math.cos(A) * len, k: 1.25, out: 1});
     }
     const F = i => this.heads[i].ex;
     const la = this.lasers; la.step(dt, !laser); la.place(w, top, floor, edge, gap, s, small);
     if (P) {
       P.beams(la, s); P.lz = laser ? la : null; P.lamps = L; P.step(dt, e, this.soft, hang && !still ? .4 : move);
-      g.fillStyle = "#05060a"; g.fillRect(0, 0, w, h); if (P.wall) e.wall(g, w, 0, 0, s, false, P.wall); P.draw(g, e, false);
+      g.fillStyle = "#05060a"; g.fillRect(0, 0, w, h); if (P.wall) e.wall(g, w, 0, 0, s, false, P.wall); P.draw(g, e, false); if (fire && this.fire < SWAP) fire.under(g, this.fire);
     } else e.decor(g, w, top - (small ? 10 : 16), back, L.map((q, i) => ({...q, v: Math.min(1, q.v * (1 - .75 * this.heads[i].out) * (V.wall ? 1 : 1.7))})), F, gap * (V.wall ? 1 : 1.6), !small && V.decor);
     if (V.wall && !P) e.wall(g, w, top + (small ? 5 : 15 * s), back - (small ? 2 : 4 * s), s, small);
     if (V.focus) { g.fillStyle = "rgba(5,6,10,.42)"; g.fillRect(0, 0, w, P ? floor : back); }
@@ -114,8 +134,8 @@ export class Stage {
     b.globalCompositeOperation = "lighter";
     L.forEach(({v, rgb}, i) => {
       if (v < .01) return;
-      const {lx, ly, ex, ey, k, z, out, up} = this.heads[i], hr = R(i), l = Math.max(1, Math.hypot(ex - lx, ey - ly)), ux = -(ey - ly) / l, uy = (ex - lx) / l, flat = 1 - out, a = .13 * v * (1 - .3 * out) * (look.soft || 1);       // thin cones on top of each other give a soft edge
-      const beam = b.createLinearGradient(lx, ly, ex, ey); beam.addColorStop(0, `rgba(${rgb},${a * 1.9})`); beam.addColorStop(.45, `rgba(${rgb},${a * .85})`); beam.addColorStop(1, `rgba(${rgb},${up ? 0 : a * .22 * (1 - .6 * out)})`);
+      const {lx, ly, ex, ey, k, z, out, up, over} = this.heads[i], hr = R(i), l = Math.max(1, Math.hypot(ex - lx, ey - ly)), ux = -(ey - ly) / l, uy = (ex - lx) / l, flat = 1 - out, a = .13 * v * (1 - .3 * out) * (look.soft || 1) * (1 + .7 * (over || 0));       // thin cones on top of each other give a soft edge
+      const beam = b.createLinearGradient(lx, ly, ex, ey); beam.addColorStop(0, `rgba(${rgb},${a * 1.9})`); beam.addColorStop(.45, `rgba(${rgb},${a * .85})`); if (over) beam.addColorStop(.75, `rgba(${rgb},${a * (.38 + .2 * over)})`); beam.addColorStop(1, `rgba(${rgb},${up ? 0 : a * .22 * (1 - .6 * out)})`);
       b.fillStyle = beam;
       for (let j = 1; j < 9; j++) { const half = rx * .95 * z * k * j / 8, m = hr * .5 * j / 8, hx = half * (ux * out + (ux < 0 ? -1 : 1) * flat), hy = half * uy * out; b.beginPath(); b.moveTo(lx - ux * m, ly - uy * m); b.lineTo(lx + ux * m, ly + uy * m); b.lineTo(ex + hx, ey + hy); b.lineTo(ex - hx, ey - hy); b.fill(); }
     });
@@ -148,10 +168,10 @@ export class Stage {
     g.stroke();
     }
     L.forEach(({v, rgb, dark}, i) => {
-      const o = this.heads[i], hr = R(i), Y = P ? P.spots[i].Y : y; if (!o.up) return this.head(g, X(i), Y, deep(i), hr, o, v, rgb, dark, small);
+      if (gone(i)) return; const o = this.heads[i], hr = R(i), Y = P ? P.spots[i].Y : y; if (!o.up) return this.head(g, X(i), Y, deep(i), hr, o, v, rgb, dark, small);
       g.save(); g.translate(0, 2 * Y); g.scale(1, -1); this.head(g, X(i), Y, Y + hr * 1.42, hr, o, v, rgb, dark, small); g.restore();
     });
-    if (V.lasers) la.housings(g, s, small);
+    if (V.lasers && !fire) la.housings(g, s, small);
     const beams = laser && la.beams(w, h, s, small, Math.min(1, this.acc / 20), small || !V.smoke ? null : q => { q.globalAlpha = 1; e.smoke(q, w, h, 137, .55); });
     if (beams) {
       g.globalCompositeOperation = "lighter"; g.fillStyle = `rgba(${la.c},${.05 * la.level})`; g.fillRect(0, 0, w, h);                       // the haze takes on their colour
@@ -161,8 +181,9 @@ export class Stage {
     const white = move < 1 ? 0 : this.soft.reduce((m, p) => m + (Math.min(...p) > 90 ? Math.min(...p) / 255 : 0), 0) / n;       // a white flash lights up the whole hall
     if (white > .02) { g.fillStyle = `rgba(225,232,255,${Math.min(.2, white * .32)})`; g.fillRect(0, 0, w, h); }
     if (V.smoke && !look.quiet) e.jets(g, w, floor + 6 * s, s);
-    if (V.decor && !look.quiet) e.confetti(g, w, h, s);
+    if (V.decor && !look.quiet && look.air !== "fire") e.confetti(g, w, h, s);          // a festival has fireworks instead, see fire.js
     if (P && V.decor && !V.focus && !off) P.style.air(kind, g, e, w, h, floor, s, move);        // what floats through the air of this stage
+    if (fire) fire.over(g, this.fire);
     if (V.crowd) e.crowd(g, w, h, s);
     g.globalCompositeOperation = "lighter"; g.globalAlpha = .85; g.drawImage(this.layer, 0, half, bw, bh - half, 0, half * 2, bw * 2, (bh - half) * 2); g.globalAlpha = 1;
     if (beams) { const c = beams.height * low / h; g.drawImage(beams, 0, c, beams.width, beams.height - c, 0, low, w, h - low); }       // laser light over the heads of the crowd

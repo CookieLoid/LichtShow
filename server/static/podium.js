@@ -2,6 +2,7 @@
 // from the top), a size, and what they do. Everything that stands still is drawn once per size; each picture only lays the light over it.
 import {KINDS, has, paint, lightOf, depth} from "./decor.js";
 import {Style, styleOf} from "./style.js";
+import {flame} from "./blaze.js";
 const make = (w, h) => Object.assign(document.createElement("canvas"), {width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h))});
 const keep = (w, h) => { const c = make(w, h); c.getContext("2d", {willReadFrequently: true}); return c; };       // see scene.js: a browser may wipe drawings on the graphics card
 const lim = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), r4 = v => Math.round(v * 1e4) / 1e4, rnd = i => { const x = Math.sin(i * 91.7 + 4.1) * 43758.5453; return x - Math.floor(x); };
@@ -21,7 +22,7 @@ export class Podium {
 
   // Where everything comes: the design is as wide as the screen, but never wider than fits its height. Large shapes stretch along, small round ones keep their form.
   frame(D, w, h, crowd = true) {
-    const line = D.floor || BASE.floor, floor = h * (crowd ? line : Math.min(.94, line + .13)), H = floor / line, W = Math.min(w, 2.3 * H), ax = W / WIDE / H;
+    const line = D.floor || BASE.floor, floor = h * (crowd ? line : Math.min(.94, line + .13)), H = floor / line, W = Math.min(w, 2.9 * H), ax = W / WIDE / H;
     return {w, h, floor, line, H, W, ax, U: H * Math.min(1, ax * 1.15), back: (D.back || BASE.back) * H, X: x => w / 2 + (x - .5) * W, Y: y => y * H};
   }
   spot(o, m, G) {                         // one part in points: middle, size and angle; m: the copy on the other side
@@ -166,13 +167,23 @@ export class Podium {
       const {p, m} = r;
       if (r.path) { e.tile(g, p, r.path); c.save(); this.put(c, p); c.fillStyle = "#000"; c.fill(r.path); c.restore(); continue; }
       for (const [t, pic] of [[g, r.base], [c, r.mask]]) { t.save(); this.pose(t, r); t.drawImage(pic, -p.W / 2 - m, -p.H / 2 - m, p.W + 2 * m, p.H + 2 * m); t.restore(); }
-      if (p.K.flow) this.flow(c, p, e);
+      if (p.K.jet) this.jet(g, c, p, e); else if (p.K.flow) this.flow(c, p, e);
     }
     if (!front && this.ropes) { g.strokeStyle = "#39415a"; g.lineWidth = Math.max(.7, h / 500); g.stroke(this.ropes); }
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "multiply"; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high"; c.drawImage(this.map, A.x / w * 96, A.y / h * 54, A.w / w * 96, A.h / h * 54, 0, 0, lit.width, lit.height);
     g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = 1 - dim; g.drawImage(lit, A.x, A.y, A.w, A.h); g.restore();
     if (!front && this.gates.length) this.style.walk(g, e, this, dim);
     this.glow(g, front, dim);
+  }
+  jet(g, c, p, e) {                       // water or fire that goes up; it follows how much happens in the music, never every single beat
+    const {W: w, H: h} = p, t = this.t + p.i * 3.7, on = this.lamps && this.lamps.length ? e.part === 4 ? 0 : 1 : 0; p.up = (p.up ?? .6) + ((on * (.5 + .5 * e.heat * (e.part === 3 ? 1 : .55)) || .12) - (p.up ?? .6)) * .03;
+    if (p.K.jet === "fire") { g.save(); this.put(g, p); for (let i = 0; i < 3; i++) flame(g, (i - 1) * w * .2, h * .36, h * (.75 + .5 * p.up) * (i === 1 ? 1 : .72), t + i * 1.3, p.i + i, .9); g.restore(); return; }
+    const H = h * .97 * p.up, y0 = h / 2, L = [new Path2D(), new Path2D(), new Path2D()]; c.save(); this.put(c, p); c.lineCap = "round"; c.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 170; i++) {         // every drop flies a little arc of its own, thrown up at the middle
+      const a = rnd(i * 3 + 1) * 2 - 1, high = .55 + .45 * rnd(i + 9), T = 1.25 * Math.sqrt(high), z = (t / T + rnd(i + 31)) % 1, q = L[i % 3]; for (let k = 0; k < 2; k++) { const s = Math.max(0, z - .055 * k), v = 4 * s * (1 - s), x = a * w * .5 * s * (.5 + .5 * s), y = y0 - H * high * v; k ? q.lineTo(x, y) : q.moveTo(x, y); }
+    }
+    L.forEach((q, i) => { c.strokeStyle = `rgba(255,255,255,${[.75, .5, .3][i]})`; c.lineWidth = Math.max(1, h * [.0045, .008, .014][i]); c.stroke(q); });
+    const m = c.createLinearGradient(0, y0 - H, 0, y0); m.addColorStop(0, "rgba(255,255,255,0)"); m.addColorStop(1, "rgba(255,255,255,.3)"); c.fillStyle = m; c.beginPath(); c.moveTo(-w * .02, y0); c.quadraticCurveTo(-w * .02, y0 - H * .8, -w * .16, y0 - H * .9); c.quadraticCurveTo(0, y0 - H * 1.02, w * .16, y0 - H * .9); c.quadraticCurveTo(w * .02, y0 - H * .8, w * .02, y0); c.fill(); c.restore();
   }
   flow(c, p, e) {
     const W = water(), {W: w, H: h} = p; c.save(); this.put(c, p); c.beginPath(); c.rect(-w / 2, -h / 2, w, h); c.clip();

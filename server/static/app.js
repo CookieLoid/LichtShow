@@ -1,6 +1,6 @@
 // Start of the page: signing in, the live connection, the Show page and the player.
 import {$, $$, el, icon, api, live, send, msg, cap, mmss, word, t, raw, say, fresh, follow, LEVELS, MODES, drawWave, armed} from "./core.js";
-import {Stage, Spectrum, BANDS, dress, fit} from "./stage.js";
+import {Stage, Spectrum, BANDS, dress, ages, fit} from "./stage.js";
 import {tick} from "./viz.js";
 import * as look from "./look.js";
 import * as songs from "./songs.js";
@@ -87,7 +87,7 @@ function draw(st) {
   if (song !== songNow) { songNow = song; songAt = Date.now(); for (const k of ["genre", "word", "level", "bpm"]) delete slow[k]; }      // a new song: what the card said about the old one is no longer true
   S = live.S = st; const s = st.settings, g = st.genre, silent = st.section === "stil", debug = s.debug;
   follow(s.lang); setup.state(st); watch();
-  if (fresh("stage") && fresh("focus")) dress(s);
+  ages(st.age || 0); if (fresh("stage") && fresh("focus")) dress(s);
   document.body.classList.toggle("focus", !!s.focus); $("#focuschip").hidden = !s.focus; $("#info").hidden = !!s.focus && !debug && s.running;
   name("#title", st.track ? st.track.name : st.known || t(steady("title", st.source ? "Unknown song" : "No music yet", 4000)));
   name("#sub", st.track ? [st.track.artist, st.video && st.known ? t("now:") + " " + st.known : ""].filter(Boolean).join(", ") : t(steady("sub", st.source ? "Play it through Spotify to see the title" : "Play something to begin", 4000)));
@@ -120,6 +120,8 @@ function details(st) {                    // Debug: what the algorithm measures 
   $("#debug").replaceChildren(...L.map(([k, x]) => el("div", {}, el("dt", {}, k), el("dd", {}, raw(v(x))))));
 }
 $("#focuschip").prepend(icon("lock")); $("#focuschip").onclick = () => open("set");
+let taps = [];                          // a secret: who taps the DJ five times
+$("#stage").addEventListener("click", e => { const now = performance.now(), b = stage.podium && stage.podium.box, c = e.currentTarget.getBoundingClientRect(), x = e.clientX - c.left, y = e.clientY - c.top; if (!b || Math.abs(x - b.x) > c.width * .09 || Math.abs(y - b.y) > c.height * .2) return; taps = [...taps.filter(t => now - t < 3000), now]; if (taps.length >= 5) { taps = []; send({cmd: "burn"}); } });
 $("#run").onclick = () => send({cmd: "toggle"});
 $("#lampmore").onclick = () => { lampAll = !lampAll; if (S) lamps(S.hue.lamps); };
 $("#allon").onclick = () => { lampK = ""; send({cmd: "lamp", id: "all", on: true}); };
