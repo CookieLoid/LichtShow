@@ -1,4 +1,5 @@
-"""A small DTLS 1.2 client with a shared key (PSK-AES128-GCM-SHA256), only what the Hue Bridge needs for its fast stream.
+"""A small DTLS 1.2 client with a shared key (PSK-AES128-GCM-SHA256), only what the Hue Bridge needs for its fast
+stream.
 
 Used on Windows: `openssl s_client` holds packets back there for up to a second, and the lights would stutter."""
 import asyncio
@@ -28,8 +29,15 @@ class Dtls:
         self.who, self.psk = identity.encode(), bytes.fromhex(psk)
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.connect((ip, port))
-        self.epoch, self.seq, self.mseq, self.next = 0, [0, 0], 0, 0
-        self.log, self.parts, self.ready, self.tx, self.rx = b"", {}, {}, None, None
+        self.epoch = 0
+        self.seq = [0, 0]
+        self.mseq = 0
+        self.next = 0
+        self.log = b''
+        self.parts = {}
+        self.ready = {}
+        self.tx = None
+        self.rx = None
         self.returncode, self.stdin, self.transport = None, self, self
 
     # --- records -------------------------------------------------------------------
@@ -51,7 +59,8 @@ class Dtls:
         return m
 
     def open(self, raw):
-        """Yields (type, content) for every readable record in a datagram; anything damaged or foreign is skipped, as DTLS prescribes."""
+        """Yields (type, content) for every readable record in a datagram; anything damaged or foreign is skipped, as
+        DTLS prescribes."""
         from cryptography.exceptions import InvalidTag
         while len(raw) >= 13:
             kind, num, n = raw[0], raw[3:11], struct.unpack(">H", raw[11:13])[0]
@@ -84,7 +93,8 @@ class Dtls:
 
     # --- handshake -----------------------------------------------------------------
     def talk(self, flight, last, end):
-        """Sends a flight, again after every second of silence, and returns the messages up to one of the types in `last`."""
+        """Sends a flight, again after every second of silence, and returns the messages up to one of the types in
+        `last`."""
         out, again = [], 0.0
         while True:
             now = time.monotonic()

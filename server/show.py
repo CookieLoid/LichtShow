@@ -44,18 +44,36 @@ class Show(Glow, Flashes, Builds):
     def reset(self, n):
         self.fest.reset(n)
         self.bl_t, self.bl_a, self.bl_c = np.full(n, -99.0), np.zeros(n), np.zeros((n, 3))  # special moments
-        self.dw_t, self.dw_k, self.dw_p, self.dw_v, self.dw_to, self.dw_part, self.sw_now = 0.0, 0.0, 0.2, 1.0, 1, None, np.zeros(
-                (n, 3))
-        self.bl_last, self.bl_n, self.bl_order, self.top, self.mo_t = -99.0, 0, list(range(n)), 0.0, 0.0
-        self.dr_t, self.dr_a, self.dr_c, self.dr_last, self.dr_id, self.solo, self.often = np.full(n,
-                -99.0), np.zeros(n), np.zeros((n, 3)), [], None, 0.0, 0.0
+        self.dw_t = 0.0
+        self.dw_k = 0.0
+        self.dw_p = 0.2
+        self.dw_v = 1.0
+        self.dw_to = 1
+        self.dw_part = None
+        self.sw_now = np.zeros((n, 3))
+        self.bl_last = -99.0
+        self.bl_n = 0
+        self.bl_order = list(range(n))
+        self.top = 0.0
+        self.mo_t = 0.0
+        self.dr_t = np.full(n, -99.0)
+        self.dr_a = np.zeros(n)
+        self.dr_c = np.zeros((n, 3))
+        self.dr_last = []
+        self.dr_id = None
+        self.solo = 0.0
+        self.often = 0.0
         self.li = self.li_t = self.vi = self.zi = 0.0
         # how far the light now gives way to a tone that keeps coming back
         self.to_k = 0.0
         # how far each lamp is dimmed because the instruments dropped out
         self.ve, self.ve_i = np.zeros(n), 0
-        self.sw_t, self.sw_c, self.sw_a, self.sw_k, self.sw_tick, self.sw_last = np.full(n,
-                -99.0), np.zeros((n, 3)), np.ones(n), -9.0, None, []
+        self.sw_t = np.full(n, -99.0)
+        self.sw_c = np.zeros((n, 3))
+        self.sw_a = np.ones(n)
+        self.sw_k = -9.0
+        self.sw_tick = None
+        self.sw_last = []
         self.st_t = self.st_calm = self.st_k = self.st_p = 0.0
         # how good the build-up is, -1..1 and followed slowly
         self.gd, self.gd_t, self.faint = 0.0, -9.0, False
@@ -65,12 +83,28 @@ class Show(Glow, Flashes, Builds):
         self.mv_t, self.mv_a, self.mv_c, self.mv_of, self.mv_n = np.full(n,
                 -99.0), np.zeros(n), np.zeros((n, 3)), of(n), []
         # which one gets a pulse on the coming beat; these are the pulses on the movement of the spots
-        self.mv_h, self.mv_w, self.mv_s, self.mv_k = np.zeros(n), np.full(n, -99.0), np.full(n, -99.0), None
+        self.mv_h = np.zeros(n)
+        self.mv_w = np.full(n, -99.0)
+        self.mv_s = np.full(n, -99.0)
+        self.mv_k = None
         # the notes of a riff
-        self.tn_t, self.tn_a, self.tn_c, self.tn_d = np.full(n, -99.0), np.zeros(n), np.zeros((n, 3)), np.ones(n)
-        self.tn_id, self.tn_k, self.tn_map, self.tn_part, self.tn_last, self.tn_s, self.tn_p = None, 0.0, {}, None, [], -99.0, 0.0
+        self.tn_t = np.full(n, -99.0)
+        self.tn_a = np.zeros(n)
+        self.tn_c = np.zeros((n, 3))
+        self.tn_d = np.ones(n)
+        self.tn_id = None
+        self.tn_k = 0.0
+        self.tn_map = {}
+        self.tn_part = None
+        self.tn_last = []
+        self.tn_s = -99.0
+        self.tn_p = 0.0
         self.le = 0.0  # where it is heading, followed slowly
-        self.st_part, self.st_dir, self.st_wide, self.st_v, self.st_w = None, 1, 0.8, 1.0, 0.8
+        self.st_part = None
+        self.st_dir = 1
+        self.st_wide = 0.8
+        self.st_v = 1.0
+        self.st_w = 0.8
         self.n = n
         self.fcol = np.zeros((n, 3))  # flash per lamp
         self.ft, self.fdur, self.ftail = np.full(n, -99.0), np.ones(n), np.ones(n)
@@ -88,21 +122,44 @@ class Show(Glow, Flashes, Builds):
         # how much glow is allowed now
         self.g, self.g_t, self.lev = 1.0, None, 0.5
         self.gc0, self.gc1 = np.zeros((n, 3)), np.zeros((n, 3))  # glow: from colour, to colour
-        self.gt, self.gup, self.ghold, self.gdown = np.full(n, -99.0), np.ones(n), np.zeros(n), np.ones(n)
+        self.gt = np.full(n, -99.0)
+        self.gup = np.ones(n)
+        self.ghold = np.zeros(n)
+        self.gdown = np.ones(n)
         self.g_tick, self.g_last = None, []
         self.last, self.last_t = 0, -9.0
         self.order, self.after = None, None
-        self.ac_t, self.ac_a, self.ac_up, self.ac_down, self.ac_c, self.ac_last, self.lv = np.full(n,
-                -99.0), np.zeros(n), np.ones(n), np.ones(n), np.zeros((n, 3)), -9.0, None
-        self.h_used, self.h_lamps, self.h_col, self.h_k = np.full(n, -9.0), [], np.zeros(3), 1  # fast hits
-        self.h_name, self.h_t, self.h_end, self.run, self.run_i, self.fill_t = None, -9.0, -9.0, None, 0, -99.0
+        self.ac_t = np.full(n, -99.0)
+        self.ac_a = np.zeros(n)
+        self.ac_up = np.ones(n)
+        self.ac_down = np.ones(n)
+        self.ac_c = np.zeros((n, 3))
+        self.ac_last = -9.0
+        self.lv = None
+        # fast hits
+        self.h_used = np.full(n, -9.0)
+        self.h_lamps = []
+        self.h_col = np.zeros(3)
+        self.h_k = 1
+        self.h_name = None
+        self.h_t = -9.0
+        self.h_end = -9.0
+        self.run = None
+        self.run_i = 0
+        self.fill_t = -99.0
         self.art, self.art_t = None, 0.0
         self.boom_k, self.boom_l, self.boom_c = None, [], 0  # single heavy hit: which one, which lamps, which colour
-        self.first, self.drop_move, self.opened, self.drops = 0, None, True, 0
+        self.first = 0
+        self.drop_move = None
+        self.opened = True
+        self.drops = 0
         self.luck, self.bar0 = (0.5, 0.5, 0.5), -9  # calm genres: sometimes one hit more, sometimes one less
         self.heat, self.frise = 1.0, np.full(n, 0.02)  # how slowly each lamp turns on
         # soft transitions: peak per lamp, and what is lit now
-        self.peak, self.peak_t, self.soft, self.tint = np.zeros(n), np.full(n, -9.0), np.zeros(n), np.zeros((n, 3))
+        self.peak = np.zeros(n)
+        self.peak_t = np.full(n, -9.0)
+        self.soft = np.zeros(n)
+        self.tint = np.zeros((n, 3))
 
     def colours(self, cue, s, art, whole=False):
         """The first colour is the main colour, the second the accent. They change per phrase, not per beat. `whole`:

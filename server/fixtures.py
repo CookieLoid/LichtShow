@@ -29,7 +29,11 @@ class Fixtures:
     def __init__(self, seed=0):
         self.rng = random.Random(seed + 7)
         self.t = self.block = self.part = self.goal = None
-        self.name, self.level, self.tilt, self.bulb, self.spark = "tide", 0.0, 0.2, 0.0, 0.0
+        self.name = 'tide'
+        self.level = 0.0
+        self.tilt = 0.2
+        self.bulb = 0.0
+        self.spark = 0.0
         # how far the blinders are open, slow or fast, and when they last opened
         self.blind, self.slow, self.last = 0.0, False, -99.0
         self.flash = (0, 0.0, 0)

@@ -22,11 +22,29 @@ class Brain:
         self.reset()
 
     def reset(self):
-        self.n, self.top, self.kick, self.since, self.run, self.out, self.x = 0, None, False, 0, 0, None, None
-        self.past, self.flash, self.build, self.near, self.p, self.c = [], False, False, 0.0, [0.0, 0.0], [0, 0]
-        self.real, self.held, self.more, self.spent, self.shut = False, 0, 0, False, 0
+        self.n = 0
+        self.top = None
+        self.kick = False
+        self.since = 0
+        self.run = 0
+        self.out = None
+        self.x = None
+        self.past = []
+        self.flash = False
+        self.build = False
+        self.near = 0.0
+        self.p = [0.0, 0.0]
+        self.c = [0, 0]
+        self.real = False
+        self.held = 0
+        self.more = 0
+        self.spent = False
+        self.shut = 0
         # how long the previous calm and the previous hard part lasted, and how many hard parts there have been
-        self.calm, self.hard, self.on_at, self.parts = 0, 0, 0, 0
+        self.calm = 0
+        self.hard = 0
+        self.on_at = 0
+        self.parts = 0
 
     def look(self, F, own, per, clar, drive):
         """Features of this moment. F: everything still in memory, `own`: how many frames of it belong to this song,

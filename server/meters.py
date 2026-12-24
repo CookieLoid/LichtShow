@@ -9,7 +9,8 @@ MID = np.sqrt(EDGE[1:] * EDGE[:-1])
 
 
 def _weights(size):
-    """Maps the FFT bins onto the bars. Low bars are narrower than one bin, so they take a share of their neighbours."""
+    """Maps the FFT bins onto the bars. Low bars are narrower than one bin, so they take a share of their neighbours.
+    """
     f, W = np.fft.rfftfreq(size, 1 / SR), np.zeros((N, size // 2 + 1), np.float32)
     df = f[1]
     for i in range(N):
@@ -22,7 +23,8 @@ def _weights(size):
 
 
 def scale(rows, tilt=3.0):
-    """Heights 0..100 of the last moment. Every bar is measured against its own loudest recent moments, mixed with the loudest part of the whole."""
+    """Heights 0..100 of the last moment. Every bar is measured against its own loudest recent moments, mixed with the
+    loudest part of the whole."""
     # high tones carry less energy but sound just as loud
     q = 20 * np.log10(np.asarray(rows, np.float32) + 1e-6) + tilt * np.log2(MID / 1000)
     top = np.percentile(q, 97, axis=0)
@@ -43,8 +45,10 @@ def punch(rise):
 
 class Meters:
     def __init__(self):
-        self.buf, self.rows, self.rise, self.prev = np.zeros(2048 - HOP, np.float32), np.zeros((0, N),
-                np.float32), np.zeros(0), []
+        self.buf = np.zeros(2048 - HOP, np.float32)
+        self.rows = np.zeros((0, N), np.float32)
+        self.rise = np.zeros(0)
+        self.prev = []
         self.W, self.win, self.ref = _weights(2048), np.hanning(2048).astype(np.float32), 1e-3
         self.low = MID < 115
 
@@ -71,8 +75,8 @@ class Meters:
 
 
 def from_features(F):
-    """The same picture from a stored analysis, for a known song that plays without sound reaching the server. It only holds four bands and
-    the twelve notes, so the bars in between follow the notes."""
+    """The same picture from a stored analysis, for a known song that plays without sound reaching the server. It only
+    holds four bands and the twelve notes, so the bars in between follow the notes."""
     F = np.asarray(F[-KEEP:], np.float32)
     if len(F) < 20:
         return [0] * N, 0

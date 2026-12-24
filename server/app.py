@@ -558,8 +558,8 @@ def certificate():
 
 
 async def local(app):
-    """Everything on one PC (start-windows.ps1): the page over plain http that only this PC can reach, so the browser doesn't warn, and
-    https for the sound program, or for phones on the same network when PHONE=1."""
+    """Everything on one PC (start-windows.ps1): the page over plain http that only this PC can reach, so the browser
+    doesn't warn, and https for the sound program, or for phones on the same network when PHONE=1."""
     run = web.AppRunner(app, access_log=None, shutdown_timeout=3)
     await run.setup()
     await web.TCPSite(run, "0.0.0.0" if os.environ.get("PHONE") == "1" else "127.0.0.1", PORT,

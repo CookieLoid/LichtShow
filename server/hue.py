@@ -25,8 +25,14 @@ class Hue:
     """cfg: ip, user, clientkey, app_id, cert (sha256), area. The server stores everything."""
 
     def __init__(self, cfg, save, port=2100, https=443):
-        self.cfg, self.save, self.port, self.https = cfg, save, port, https
-        self.channels, self.areas, self.lamps, self.names = [], [], [], {}
+        self.cfg = cfg
+        self.save = save
+        self.port = port
+        self.https = https
+        self.channels = []
+        self.areas = []
+        self.lamps = []
+        self.names = {}
         self.lock, self.checked = asyncio.Lock(), 0.0  # starting, stopping and switching never get mixed up
         self.proc, self.seq, self.retry_at = None, 0, 0.0
         self.status = "not paired" if not cfg.get("user") else "klaar"

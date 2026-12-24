@@ -1,4 +1,4 @@
-"""Music analysis: live (frame by frame) and in advance (whole song)."""
+"""Analyses a whole song in one go, and finds where in it a piece of live sound belongs."""
 import numpy as np
 
 from features import FPS, NF, smooth

@@ -230,7 +230,10 @@ class Plan(Entry):
     yet)."""
 
     def __init__(self, tid, a, song=None, hard=None, sure=None):
-        self.tid, self.raw, self.sure, self.known = tid, a, sure, None
+        self.tid = tid
+        self.raw = a
+        self.sure = sure
+        self.known = None
         self.song = song or Song(a)
         self.hard = self.song.guess() if hard is None else hard
         F, an, drive = outline(self.song, self.hard, hard is not None)

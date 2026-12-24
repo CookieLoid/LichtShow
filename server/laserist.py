@@ -85,15 +85,24 @@ class Laserist:
         self.reset(None)
 
     def reset(self, song):
-        self.song, self.block, self.pick, self.why = song, None, None, {}
+        self.song = song
+        self.block = None
+        self.pick = None
+        self.why = {}
         # beats with lasers, beats heard, and how "used up" they are
-        self.x, self.lit, self.heard, self.tired = None, 0.0, 0.0, 0.0
+        self.x = None
+        self.lit = 0.0
+        self.heard = 0.0
+        self.tired = 0.0
         # beats on or off in a row, and until which beat they stay silent for now
         self.on, self.off, self.rest = 0.0, 9.0, None
         # since which beat this figure has been on, its number, and how often each figure has appeared
         self.from_, self.nr, self.used = 0.0, 0, {}
         # the usual riff of this song, what each section got, and the last figures
-        self.usual, self.book, self.last, self.here = None, {}, [], {}
+        self.usual = None
+        self.book = {}
+        self.last = []
+        self.here = {}
 
     def time(self, x, on):
         """Keeps track of how many lasers this song has already had."""

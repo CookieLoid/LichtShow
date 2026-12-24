@@ -56,11 +56,23 @@ def notes(P, bpm):
 
 class Lasers:
     def __init__(self):
-        self.lead, self.level, self.name, self.t, self.last = 0.0, 0.0, "", 0.0, None
-        self.bars, self.block, self.pick, self.x0, self.kind = {}, None, None, None, "wall"
+        self.lead = 0.0
+        self.level = 0.0
+        self.name = ''
+        self.t = 0.0
+        self.last = None
+        self.bars = {}
+        self.block = None
+        self.pick = None
+        self.x0 = None
+        self.kind = 'wall'
         self.a = self.w = self.g = self.d = np.zeros(N)
         self.was = None  # where the rays were in the previous frame, and which ones were lit
-        self.start, self.dir, self.two, self.high, self.tint = 0.0, 1, False, False, 0.0
+        self.start = 0.0
+        self.dir = 1
+        self.two = False
+        self.high = False
+        self.tint = 0.0
         self.colour, self.rnd, self.mind = np.zeros((2, 3)), random.Random(1), Laserist()
 
     # --- the music -----------------------------------------------------------

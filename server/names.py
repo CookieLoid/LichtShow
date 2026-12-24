@@ -17,7 +17,8 @@ SHOP = "https://itunes.apple.com/search"
 def clean(title):
     """Titel zonder toevoegingen zoals (Deluxe Edition) of - Remastered 2011."""
     t = re.sub(
-            r"\s*[\(\[][^\)\]]*(edition|deluxe|remaster|version|expanded|bonus|anniversary|feat|with|original)[^\)\]]*[\)\]]",
+            r"\s*[\(\[][^\)\]]*(edition|deluxe|remaster|version|expanded|bonus|anniversary|feat|with|"
+            r"original)[^\)\]]*[\)\]]",
             "", title or "", flags=re.I)
     return (re.sub(r"\s+-\s+.*(remaster|version|edit|mono|stereo|single|ep).*$", "", t, flags=re.I).strip()
             or (title or ""))

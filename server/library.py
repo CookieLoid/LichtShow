@@ -184,19 +184,33 @@ def climbs(drive, drops, per):
 
 class Entry:
     def __init__(self, meta, path):
-        self.meta, self.path, self.a, self._F = meta, path, meta["analysis"], None
+        self.meta = meta
+        self.path = path
+        self.a = meta['analysis']
+        self._F = None
         self.gate = threading.RLock()
         self.top = self.drive = self.pace = self.wave = self.flow = self.trip = None
-        self.energy, self.genres, self.like, self.riff = None, [], "", None
+        self.energy = None
+        self.genres = []
+        self.like = ''
+        self.riff = None
         # the notes of riff or melody, and how clear they are
         self.notes, self.tune = np.zeros((0, 4)), np.zeros(1)
-        self.bloom, self.drums, self.drum_t, self.wall, self.mid = None, [], [], None, None
+        self.bloom = None
+        self.drums = []
+        self.drum_t = []
+        self.wall = None
+        self.mid = None
         self.fast = None  # do the lamps count twice as fast as the grid? (200 bpm hardcore)
         self.might = np.full(1, 0.7)  # how powerful this moment is within the song, 0..1 per 0.5 s
         self.lean = np.zeros(1)  # will it go up or down in the coming half minute? Per 0.5 s
         self.vibe, self.good = None, []  # the sound per half second (see vibe.py), and how good each build-up is
         self.teases = []  # fake peaks: the light builds up along, but saves everything for the real drop
-        self.climbs, self.lift, self.force, self.nature, self.traits = [], None, None, (0.0, 0.4, 0.0), None
+        self.climbs = []
+        self.lift = None
+        self.force = None
+        self.nature = (0.0, 0.4, 0.0)
+        self.traits = None
         lo, hi = genre_range(meta.get("genre", ""))
         self.club = min(max(self.a["club"], lo), hi)
 
@@ -463,7 +477,10 @@ class Library:
     def __init__(self, folder, music=None):
         self.dir, self.music = folder, music
         os.makedirs(folder, exist_ok=True)
-        self.items, self.busy, self.pool, self.gen = {}, "", None, 0
+        self.items = {}
+        self.busy = ''
+        self.pool = None
+        self.gen = 0
         for f in os.listdir(folder):
             if f.endswith(".json"):
                 try:
@@ -662,7 +679,10 @@ class Learner:
     completely, the analysis is made again."""
 
     def __init__(self):
-        self.track, self.rows, self.offs, self.skip = None, [], [], False
+        self.track = None
+        self.rows = []
+        self.offs = []
+        self.skip = False
         self.parts = {}  # id -> (track, F, heard mask, coverage at the last analysis)
 
     def cover(self):

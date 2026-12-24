@@ -81,8 +81,13 @@ class Ahead:
         # 9 bands, how hard according to the rule, and according to the brain
         self.H = np.zeros((LONGEST + 64, 11), np.float32)
         self.C = np.zeros((LONGEST + 65, 11), np.float32)
-        self.n, self.top, self.parts, self.hard, self.since, self.out, self.old = 0, np.full(9,
-                1e-3), [], False, 0, None, 0
+        self.n = 0
+        self.top = np.full(9, 0.001)
+        self.parts = []
+        self.hard = False
+        self.since = 0
+        self.out = None
+        self.old = 0
         # the loudest so far over two seconds, and the expected course
         self.loud, self.line = 1e-3, None
         self.turns, self.odds, self.S, self.per = turns.Turns(), np.zeros(len(SLOT)), None, 0.0

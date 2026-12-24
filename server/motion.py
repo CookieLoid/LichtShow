@@ -88,13 +88,30 @@ class Motion:
         self.lap, self.big = 32, 12.0  # beats per wave and how wide it is, see pace
         # width of the beam, how much everything aims at the dj, how far the build-up is
         self.zoom, self.meet, self.near = 1.0, 0.0, 0.0
-        self.t, self.x, self.key, self.song, self.sec = None, 0.0, None, None, None
+        self.t = None
+        self.x = 0.0
+        self.key = None
+        self.song = None
+        self.sec = None
         self.start, self.from_, self.dur, self.wait = self.p.copy(), 0.0, 1.0, np.zeros(n)
-        self.last, self.used, self.loud, self.level, self.hard, self.quiet, self.still = [], {}, 0.5, 0.5, 0.5, False, False
-        self.k, self.dir, self.size, self.base, self.alt = 1.0, 1, 1.0, 0.0, 0.5
+        self.last = []
+        self.used = {}
+        self.loud = 0.5
+        self.level = 0.5
+        self.hard = 0.5
+        self.quiet = False
+        self.still = False
+        self.k = 1.0
+        self.dir = 1
+        self.size = 1.0
+        self.base = 0.0
+        self.alt = 0.5
         # how much each spot goes its own way, and what each spot drew for that
         self.alone, self.lots = 0.0, np.random.default_rng(seed).random((6, n))
-        self.top, self.ran, self.hits, self.speed = np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n)
+        self.top = np.zeros(n)
+        self.ran = np.zeros(n)
+        self.hits = np.zeros(n)
+        self.speed = np.zeros(n)
 
     # --- what belongs to this moment -------------------------------------------
     def part(self, cue):

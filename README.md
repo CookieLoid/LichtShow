@@ -219,6 +219,10 @@ trigger a seizure in people who are sensitive to it. Turn *Flashing lights* off 
 Everything stays in the `data` folder, on your own server or PC: settings, keys for your bridge and Spotify, and the features of your songs. *Export*
 under Settings makes a file with your settings and moods, without keys or passwords.
 
+## Changing the code
+
+[How the code works](docs/CODE.md) shows the road from sound to light and which file to open for what.
+
 ## Tests
 
 With the packages from `server/requirements.txt` (on Windows `server/requirements-windows.txt`) and `openssl`: run `python -m unittest` in the `tests` folder.

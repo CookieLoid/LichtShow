@@ -63,7 +63,10 @@ class Live:
         self.seen = 0
         self.top_n = 0
         self.top = FIRM  # strongest onsets of this song
-        self.period, self.clar, self.beat0, self.beat_no = 24.0, 0.0, 0.0, 0
+        self.period = 24.0
+        self.clar = 0.0
+        self.beat0 = 0.0
+        self.beat_no = 0
         self.club, self.section, self.sec_t = 0.0, "groove", 0.0
         # audible beat? Voices, games and notifications do not have one
         self.pulse, self.pulse_t, self.pulse_n = False, 0.0, 0
@@ -76,7 +79,10 @@ class Live:
         self.ahead = ahead.Ahead()  # and where the song is going in the next half minute
         self.brain = brain.Brain()  # what will probably come, learned from whole songs
         # how hard according to the fixed rule, and the judgement of rule and brain together
-        self.raw, self.raw_n, self.on, self.off_n = 0.0, 0, False, 0
+        self.raw = 0.0
+        self.raw_n = 0
+        self.on = False
+        self.off_n = 0
         self.climb = tease.Climb()  # a steady climb of noise or filter, even without more hits being added
         self.roll = steps.Roll()  # how many hits fall per beat, and whether that speeds up
         self.trail = Trail()  # the course of the song so far
@@ -113,7 +119,10 @@ class Live:
         self.pending = 0.0
         self.heavy = 1.0  # how energetic it sounds, according to the ear for genres
         # does the music count twice as fast as the grid? And what the count then shifts by
-        self.fast, self.fast_n, self.proof, self.extra = False, 0, 0, 0
+        self.fast = False
+        self.fast_n = 0
+        self.proof = 0
+        self.extra = 0
         self.shift = 0  # how many times in a row the beat seems to lie somewhere else
         # evidence for where the beat lies compared to the grid: over a long time and over a few seconds
         self.where, self.near = np.zeros(BINS), np.zeros(BINS)
@@ -149,7 +158,13 @@ class Live:
         # how hard the previous song was still going says nothing about this start
         self.intro, self.hard_t = True, None
         if new:  # the tempo of the previous song says nothing about this song
-            self.clar, self.pending, self.shift, self.tries, self.sure, self.shown, self.firm = 0.0, 0, 0, [], False, None, 0
+            self.clar = 0.0
+            self.pending = 0
+            self.shift = 0
+            self.tries = []
+            self.sure = False
+            self.shown = None
+            self.firm = 0
             if self.fast:
                 self.extra += self.count_at(self.time_of(self.count))[0] // 16 * 16 // 2
             self.fast, self.fast_n, self.proof = False, 0, 0

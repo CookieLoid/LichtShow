@@ -119,7 +119,10 @@ class Roll:
         self.reset()
 
     def reset(self):
-        self.L, self.at, self.step, self.up = [], None, 0, 0
+        self.L = []
+        self.at = None
+        self.step = 0
+        self.up = 0
 
     def hear(self, F, beat, phase, period):
         """`F` runs up to now; the last whole beats ended `phase` beat ago."""

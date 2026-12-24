@@ -1,8 +1,9 @@
-"""The journey of a whole song: which parts it has, how hot each one is, and which parts are the same music coming back.
+"""The journey of a whole song: which parts it has, how hot each one is, and which parts are the same music coming
+back.
 
-The other layers look at the moment (beat, hit, drop). This one looks at the line through all of it, so that the lights tell
-one story: the same chorus or groove returns with the same look, a part that matters more gets more light, and every
-change of look falls on a change in the music."""
+The other layers look at the moment (beat, hit, drop). This one looks at the line through all of it, so that the
+lights tell one story: the same chorus or groove returns with the same look, a part that matters more gets more light,
+and every change of look falls on a change in the music."""
 from dataclasses import dataclass
 
 import numpy as np
@@ -141,8 +142,17 @@ class Trail:
     """The same while a song is heard for the first time: it can only compare with what already played."""
 
     def __init__(self, song=0):
-        self.song, self.E, self.Z, self.kinds = song, [], [], []
-        self.bar, self.start, self.looks, self.look, self.nth, self.hot, self.kind = None, 0, [], None, 0, 0.6, "groove"
+        self.song = song
+        self.E = []
+        self.Z = []
+        self.kinds = []
+        self.bar = None
+        self.start = 0
+        self.looks = []
+        self.look = None
+        self.nth = 0
+        self.hot = 0.6
+        self.kind = 'groove'
 
     def step(self, F, bar, period, section):
         """Call often; does its work once per bar. `F` ends now."""

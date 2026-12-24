@@ -1,7 +1,8 @@
-"""Rolls, fills and quick stabs: finds every hit in the music and weighs whether the lights should follow it one by one.
+"""Rolls, fills and quick stabs: finds every hit in the music and weighs whether the lights should follow it one by
+one.
 
-This layer sits on top of the rest of the show. A steady hi-hat is expected and stays with the normal groove; a roll in a build-up
-or a sudden fill is followed hit by hit."""
+This layer sits on top of the rest of the show. A steady hi-hat is expected and stays with the normal groove; a roll
+in a build-up or a sudden fill is followed hit by hit."""
 import numpy as np
 
 from maths import clamp
@@ -10,7 +11,8 @@ FPS, MIN_GAP = 50, 0.075                 # closer together than 75 ms can't be s
 
 
 def strength(F, top):
-    """How hard something strikes, per frame. A snare, stab or clap hits mids and highs together, a kick roll the lows."""
+    """How hard something strikes, per frame. A snare, stab or clap hits mids and highs together, a kick roll the
+    lows."""
     k, l, m, h = np.minimum(np.asarray(F)[:, 5:9] / top, 1.2).T
     return np.max([(m + h) / 2, (k + l) / 2, 0.75 * m, 0.7 * k, 0.45 * h], axis=0)
 
@@ -43,7 +45,8 @@ def expected(s, i, bar):
 
 
 def weight(s, i, bar, context):
-    """0..1: how much this hit deserves its own flash. `context`: 1 = right before a drop, 0 = in the middle of a groove."""
+    """0..1: how much this hit deserves its own flash. `context`: 1 = right before a drop, 0 = in the middle of a
+    groove."""
     e = expected(s, i, bar)
     new = 0.0 if e is None else clamp((s[i] - 0.85 * e) / 0.45, 0, 1)
     around = s[max(0, i - int(bar / 4)):i + 1]
@@ -100,7 +103,12 @@ class Ear:
     """The same for a song we only hear: decides while it plays, and predicts the next hit of a steady roll."""
 
     def __init__(self):
-        self.hits, self.follow, self.run, self.used, self.n, self.top = [], False, 0, 0.0, 0, None
+        self.hits = []
+        self.follow = False
+        self.run = 0
+        self.used = 0.0
+        self.n = 0
+        self.top = None
 
     def frame(self, F, t, period, context):
         """Call for every new frame; the last row of F is time t. A hit is known two frames after it struck."""
@@ -136,7 +144,8 @@ class Ear:
             self.used = min(0.4, self.used + 0.02)
 
     def at(self, t):
-        """(name, age, weight, time to next, run) of the hit that counts now, or None when the lights should do their own thing."""
+        """(name, age, weight, time to next, run) of the hit that counts now, or None when the lights should do their
+        own thing."""
         if not self.follow or not self.hits:
             return None
         h, w = self.hits[-1]

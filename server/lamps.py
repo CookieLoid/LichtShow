@@ -1,4 +1,5 @@
-"""What real lamps can take: how fast they may flash or change, and small helpers for picking lamps and mixing colours."""
+"""What real lamps can take: how fast they may flash or change, and small helpers for picking lamps and mixing
+colours."""
 import colorsys
 import random
 

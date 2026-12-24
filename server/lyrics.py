@@ -47,7 +47,8 @@ WORDS = {
     "party": ("confetti birthday verjaardag geburtstag anniversaire cumpleanos",
         "party feest feestje fiesta fete celebrate celebration"),
     "hands": (
-        "hands-up hands-in-the-air handen-in-de-lucht handjes-in-de-lucht hande-hoch hande-zum-himmel mains-en-lair manos-arriba",
+        "hands-up hands-in-the-air handen-in-de-lucht handjes-in-de-lucht hande-hoch hande-zum-himmel mains-en-lair "
+        "manos-arriba",
         "hands handen handjes hande mains manos"),
     "lips": ("lips lippen levres labios lipstick",
         "kiss kisses kissing kus kussen kuss kusse bisou bisous beso besos"),
@@ -57,17 +58,20 @@ WORDS = {
     "waterfall": ("waterfall* waterval* wasserfall* cascade cascades cascada*", ""),
     "fireworks": ("firework* vuurwerk feuerwerk* artifice", "sparks"),
     "lightning": (
-        "lightning thunder* storm storms stormy bliksem* onweer donder blitz blitze gewitter donner orage* tonnerre foudre relampago* tormenta* rayo rayos",
+        "lightning thunder* storm storms stormy bliksem* onweer donder blitz blitze gewitter donner orage* tonnerre "
+        "foudre relampago* tormenta* rayo rayos",
         ""),
     "rainbow": ("rainbow* regenboog regenbogen arc-en-ciel arcoiris", ""),
     "butterflies": ("butterfl* vlinder* schmetterling* papillon* mariposa*", ""),
     "diamonds": ("diamond* diamant* diamante*", "jewel* juwel* crystal*"),
     "money": ("money cash dollar* euros geld argent dinero millionaire* make-it-rain", "bills rich"),
     "planets": (
-        "galaxy galaxies universe planet planets planete* planeta* cosmic cosmos heelal universum weltall outer-space milky-way",
+        "galaxy galaxies universe planet planets planete* planeta* cosmic cosmos heelal universum weltall "
+        "outer-space milky-way",
         "space gravity orbit"),
     "clock": (
-        "clock clocks tick-tock tik-tok midnight klok klokken uhr horloge reloj middernacht mitternacht minuit medianoche",
+        "clock clocks tick-tock tik-tok midnight klok klokken uhr horloge reloj middernacht mitternacht minuit "
+        "medianoche",
         ""),
     "bubbles": ("bubble* champagne bubbels zeepbel* seifenblase* bulles burbujas", ""),
     "glass": ("shatter* broken-glass scherven gebroken-glas scherben",
@@ -87,7 +91,8 @@ WORDS = {
         "star ster stern etoile estrella"),
     "moon": ("moon moonlight maan maanlicht mond mondlicht mondschein lune luna", ""),
     "ocean": (
-        "ocean* sea seas beach beaches zee oceaan ozean* meer strand wellen golven vagues plage oceano* playa olas island",
+        "ocean* sea seas beach beaches zee oceaan ozean* meer strand wellen golven vagues plage oceano* playa olas "
+        "island",
         "waves wave water mer mar river swim"),
     "sun": ("sunshine sunlight sunrise sunset zonneschijn zonlicht zonsondergang sonnenschein soleil",
         "sun zon sonne sol summer zomer sommer"),
@@ -172,7 +177,10 @@ def cues(synced, name=""):
 
 class Lyrics:
     def __init__(self, path):
-        self.path, self.songs, self.wait, self.rest = path, {}, {}, 0.0
+        self.path = path
+        self.songs = {}
+        self.wait = {}
+        self.rest = 0.0
         try:
             with open(path, encoding="utf8") as f:
                 self.songs = {str(k): [[float(t), str(p)] for t, p in v if p in WORDS]

@@ -325,9 +325,8 @@ class Flashes:
                 c = pal[0] if not len(self.scene.pal) else r.choice(self.scene.pal)
                 for i in lamps:
                     col = np.ones(3) if flash_white else r.choice(self.scene.pal) if own else c
-                    self.fcol[i], self.ft[i], self.fdur[i], self.ftail[i] = col * amp, t, hold, tail if s["strobe"] else max(
-                            tail,
-                            0.4)
+                    self.fcol[i], self.ft[i], self.fdur[i] = col * amp, t, hold
+                    self.ftail[i] = tail if s["strobe"] else max(tail, 0.4)
                     self.fwhite[i], self.frise[i] = flash_white, rise
                 if flash_white and not duo and n > 2 and s["size"] != "1" and r.random() < 0.75:
                     rest = [i for i in range(n) if i not in lamps and t - self.ft[i] > self.fdur[i]]

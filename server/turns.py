@@ -14,7 +14,10 @@ class Turns:
         self.reset()
 
     def reset(self):
-        self.at, self.jump, self.top, self.n = [], [], 1e-3, 0
+        self.at = []
+        self.jump = []
+        self.top = 0.001
+        self.n = 0
 
     def forget(self, k):
         """The predictor forgot the oldest `k` half seconds."""

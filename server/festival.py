@@ -70,10 +70,20 @@ class Festival:
         self.mid = (self.mid - self.mid.min()) / max(float(np.ptp(self.mid)), 1e-6)
         self.odd = np.arange(n) % 2
         # which world, since when, and how many drops it has had
-        self.song, self.step, self.since, self.had = None, 0, None, 0
+        self.song = None
+        self.step = 0
+        self.since = None
+        self.had = 0
         self.old = self.new = None  # from which colours to which
-        self.turn_t, self.part, self.block, self.name, self.last = -99.0, None, None, None, []
-        self.v, self.near, self.was, self.t = np.zeros(n), np.zeros(n), None, None
+        self.turn_t = -99.0
+        self.part = None
+        self.block = None
+        self.name = None
+        self.last = []
+        self.v = np.zeros(n)
+        self.near = np.zeros(n)
+        self.was = None
+        self.t = None
         self.lev, self.pow = 0.4, 0.6
 
     # --- colour -------------------------------------------------------------

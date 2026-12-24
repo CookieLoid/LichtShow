@@ -83,7 +83,10 @@ class Ear:
     """The same while the music plays: every note is known three rows after its start."""
 
     def __init__(self):
-        self.n, self.top, self.last, self.got = 0, None, None, []
+        self.n = 0
+        self.top = None
+        self.last = None
+        self.got = []
 
     def frame(self, F, count):
         """Call this for every new row; `count` is the number of the last row of F."""

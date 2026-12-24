@@ -22,24 +22,36 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "band.json"))
 
 # (who, how surely the name says so, line-up) per group of genres; the first group that fits counts. Below 2: the
 # sound may still turn it around.
-ROCK, POP, ELECTRO = "vocals electric bass drums electric", "vocals electric bass drums keys", "vocals synth electric bass drums"
+ROCK = "vocals electric bass drums electric"
+POP = "vocals electric bass drums keys"
+ELECTRO = "vocals synth electric bass drums"
 GROUPS = [(who, sure, kit.split(), re.compile(r"\b(" + "|".join(words.split("; ")) + r")\b"))
         for who, sure, kit, words in (
     ("dj", 4, "vocals",
-        "rap; hip hop; hiphop; hip hop rap; boom bap; crunk; grime; drill; trap; dancehall; reggaeton; perreo; baile funk; funk carioca"),
+        "rap; hip hop; hiphop; hip hop rap; boom bap; crunk; grime; drill; trap; dancehall; reggaeton; perreo; "
+        "baile funk; funk carioca"),
     ("band", 4, ROCK,
         "hardcore punk; metalcore; deathcore; post hardcore; grindcore; djent; [a-z]* ?metal; industrial rock"),
     ("dj", 4, "",
-        "hardcore; gabber; frenchcore; speedcore; terrorcore; uptempo; hardstyle; rawstyle; jumpstyle; industrial; schranz; hypertechno; hard bass; hardbass; hardtek; tekno; breakcore; crossbreed; neurofunk; jump up; "
-     "rave; hard dance; makina; donk; [a-z]* ?techno; [a-z]* ?trance; goa; big room; riddim; brostep; drum and bass; dnb; drumstep; ebm; tearout; halftime; dubstep; acid(?! jazz); [a-z]* ?house; jungle; edm; melbourne bounce; "
-     "eurodance; future rave; festival trap; dance mania; bassline; breakbeat; breaks; big beat; phonk; gqom; hands up; italo dance; speed garage; uk garage; footwork; juke; electroclash; bounce; stutter; moombahton; 2 step; "
-     "liquid funk; future bass; bass music; glitch hop; amapiano; hi nrg; remixes; mashup; club; dub techno; minimal"),
+        "hardcore; gabber; frenchcore; speedcore; terrorcore; uptempo; hardstyle; rawstyle; jumpstyle; industrial; "
+        "schranz; hypertechno; hard bass; hardbass; hardtek; tekno; breakcore; crossbreed; neurofunk; jump up; "
+     "rave; hard dance; makina; donk; [a-z]* ?techno; [a-z]* ?trance; goa; big room; riddim; brostep; drum and bass; "
+     "dnb; drumstep; ebm; tearout; halftime; dubstep; acid(?! jazz); [a-z]* ?house; jungle; edm; melbourne bounce; "
+     "eurodance; future rave; festival trap; dance mania; bassline; breakbeat; breaks; big beat; phonk; gqom; "
+     "hands up; italo dance; speed garage; uk garage; footwork; juke; electroclash; bounce; stutter; moombahton; "
+     "2 step; "
+     "liquid funk; future bass; bass music; glitch hop; amapiano; hi nrg; remixes; mashup; club; dub techno; "
+     "minimal"),
     ("band", 2.5, ELECTRO,
-        "synth ?pop; electropop; electro pop; electro pop dance; new wave; indietronica; hyperpop; k pop; dance pop; europop; indie dance; bubblegum pop"),
+        "synth ?pop; electropop; electro pop; electro pop dance; new wave; indietronica; hyperpop; k pop; dance pop; "
+        "europop; indie dance; bubblegum pop"),
     ("dj", 2, "",
-        "electronic; electronica; dance; idm; chillwave; downtempo; ambient; electro; party; feest; retrowave; synthwave; darkwave; chiptune; trip hop; lounge; chillout; chill out; chill; lofi; lo fi"),
+        "electronic; electronica; dance; idm; chillwave; downtempo; ambient; electro; party; feest; retrowave; "
+        "synthwave; darkwave; chiptune; trip hop; lounge; chillout; chill out; chill; lofi; lo fi"),
     ("orchestra", 4, "",
-        "classical; klassiek; klassieke muziek; neoclassical; modern classical; baroque; opera; requiem; string quartet; chamber music; film score; filmmuziek; score; cinematic; orchestral; orchestra; anime score; symphony"),
+        "classical; klassiek; klassieke muziek; neoclassical; modern classical; baroque; opera; requiem; "
+        "string quartet; chamber music; film score; filmmuziek; score; cinematic; orchestral; orchestra; "
+        "anime score; symphony"),
     ("orchestra", 1.5, "", "soundtracks?; ost; movie tunes; video game music; choral; choir; gregorian"),
     ("solo", 3, "piano", "piano"),
     ("solo", 3, "vocals acoustic", "singer songwriter; acoustic; akoestisch; ballads?; slows?; love songs; lullaby"),
@@ -54,20 +66,25 @@ GROUPS = [(who, sure, kit.split(), re.compile(r"\b(" + "|".join(words.split("; "
     ("band", 4, "vocals acoustic percussion upright", "flamenco; bossa nova; fado; mariachi"),
     ("band", 4, "vocals accordion violin piano upright", "tango; chanson; variete francaise; musicals?; show tunes"),
     ("band", 4, "vocals bass drums brass percussion keys",
-        "salsa; samba; merengue; cumbia; bachata; latin; latin pop; soca; forro; zouk; kizomba; afrobeats?; afro pop"),
+        "salsa; samba; merengue; cumbia; bachata; latin; latin pop; soca; forro; zouk; kizomba; afrobeats?; "
+        "afro pop"),
     ("band", 4, "vocals electric bass drums brass keys percussion", "reggae; ska; ska punk; dub"),
     ("band", 4, "vocals electric bass drums brass keys percussion",
         "funk; soul; motown; neo soul; quiet storm; gospel; acid jazz; nu jazz; boogie"),
     ("band", 2.5, "vocals electric bass drums brass keys percussion", "disco; italo disco; nu disco"),
     ("band", 4, "vocals electric bass drums keys", "blues"),
     ("band", 1.2, "vocals accordion bass drums brass keys",
-        "carnaval; carnival; karneval; fasching; apres ski; schlager; schlagerparty; polka; balkan; balkan beats; turbo folk; levenslied; volksmuziek"),
+        "carnaval; carnival; karneval; fasching; apres ski; schlager; schlagerparty; polka; balkan; balkan beats; "
+        "turbo folk; levenslied; volksmuziek"),
     ("band", 4, ROCK,
-        "[a-z]* ?rock; rock and roll; rockabilly; metal; punk; pop punk; post punk; grunge; emo; shoegaze; britpop; slowcore"),
+        "[a-z]* ?rock; rock and roll; rockabilly; metal; punk; pop punk; post punk; grunge; emo; shoegaze; britpop; "
+        "slowcore"),
     ("band", 3, POP,
-        "bollywood; desi pop; r and b; rnb; pop r and b; contemporary r and b; urban contemporary; nederpop; indie; alternative; indie pop; oldies; sixties; seventies; eighties; nineties"),
+        "bollywood; desi pop; r and b; rnb; pop r and b; contemporary r and b; urban contemporary; nederpop; indie; "
+        "alternative; indie pop; oldies; sixties; seventies; eighties; nineties"),
     ("band", 1.5, POP,
-        "[a-z]* ?pop; boy band; girl group; variety; disney; christmas; kerst; children; kinderliedjes; wedding; trouw; bruiloft; foute; foute muziek; guilty pleasures; girl music"))]
+        "[a-z]* ?pop; boy band; girl group; variety; disney; christmas; kerst; children; kinderliedjes; wedding; "
+        "trouw; bruiloft; foute; foute muziek; guilty pleasures; girl music"))]
 KINDS = ("dj", "band", "orchestra", "solo")
 # this is what listening by ear calls music that is played by a dj
 DANCE = ("hardcore", "hardstyle", "industrial techno", "techno", "drum & bass", "dubstep", "house", "hard dance",
@@ -158,7 +175,11 @@ class Band:
     that the opposite must become clearer and clearer before anyone leaves the stage."""
 
     def __init__(self):
-        self.act, self.key, self.t0, self.moved, self.last = DJ, None, 0.0, 0.0, 0.0
+        self.act = DJ
+        self.key = None
+        self.t0 = 0.0
+        self.moved = 0.0
+        self.last = 0.0
         self.settled = False  # has there been a real verdict on this song yet?
         self.names = self.told = None  # the genre names now, and the ones the line-up was chosen with
         self.fresh()

@@ -17,31 +17,60 @@ from maths import clamp
 
 # energy per genre; the longest word that fits counts, several genres are averaged
 LEVELS = {
-    1.0: "hardcore; gabber; frenchcore; speedcore; terrorcore; uptempo; happy hardcore; hardstyle; rawstyle; euphoric hardstyle; jumpstyle; hard techno; "
-         "industrial techno; industrial; schranz; hypertechno; hard bass; hardbass; hardtek; tekno; breakcore; crossbreed; neurofunk; jump up; rave; hard dance; makina; donk",
-    0.95: "tech trance; hard trance; hard house; psytrance; psy trance; goa; goa trance; big room; big room house; riddim; brostep; drum and bass; dnb; "
+    1.0: "hardcore; gabber; frenchcore; speedcore; terrorcore; uptempo; happy hardcore; hardstyle; rawstyle; "
+         "euphoric hardstyle; jumpstyle; hard techno; "
+         "industrial techno; industrial; schranz; hypertechno; hard bass; hardbass; hardtek; tekno; breakcore; "
+         "crossbreed; neurofunk; jump up; rave; hard dance; makina; donk",
+    0.95: "tech trance; hard trance; hard house; psytrance; psy trance; goa; goa trance; big room; big room house; "
+          "riddim; brostep; drum and bass; dnb; "
           "drumstep; ebm; deathcore; grindcore; electro house; tearout; halftime",
-    0.88: "dubstep; acid; acid techno; peak time techno; bass house; jungle; edm; melbourne bounce; eurodance; drift phonk; future rave; hard dance pop; "
+    0.88: "dubstep; acid; acid techno; peak time techno; bass house; jungle; edm; melbourne bounce; eurodance; "
+          "drift phonk; future rave; hard dance pop; "
           "death metal; black metal; thrash metal; metalcore; djent; festival trap; hardcore punk; dance mania",
     0.82: "techno; detroit techno; tech house; trance; uplifting trance; vocal trance",
-    0.8: "house; future house; slap house; euro house; bassline; breakbeat; breaks; big beat; acid house; jackin house; electro; nu metal; metal; heavy metal; power metal; industrial metal; "
-         "industrial rock; hyperpop; phonk; baile funk; funk carioca; gqom; hands up; italo dance; uk hardcore; speed garage; ghetto house; footwork; juke; electroclash; bounce",
-    0.72: "dance; progressive house; disco house; funky house; french house; latin house; chicago house; nu disco; stutter house; diva house; hip house; garage house; minimal techno; minimal; melodic techno; "
-          "progressive trance; moombahton; uk garage; 2 step; liquid funk; liquid drum and bass; punk; punk rock; pop punk; hard rock; apres ski; soca; bhangra; crunk; trap edm; future bass; club; party",
-    0.62: "carnaval; carnival; fasching; karneval; melodic house; afro house; deep house; electro swing; garage; reggaeton; disco; italo disco; hi nrg; dance pop; k pop; bubblegum pop; europop; grunge; garage rock; ska; "
-          "ska punk; merengue; samba; forro; grime; drill; dancehall; electronic; electro pop dance; balkan; balkan beats; turbo folk; schlager; schlagerparty; polka; emo; perreo; bass music; mashup; remixes",
-    0.52: "trap; rap; hip hop; hiphop; gangsta rap; boom bap; east coast hip hop; west coast rap; southern hip hop; pop rap; rock; alternative rock; rock and roll; rockabilly; indie dance; indie rock; "
-          "post punk; new wave; funk; electropop; synth pop; synthpop; latin pop; latin; salsa; cumbia; amapiano; afrobeats; afro pop; afrobeat; j pop; j rock; c pop; mandopop; teen pop; boy band; girl group; synthwave; "
-          "retrowave; darkwave; chiptune; glitch hop; tropical house; arabic pop; bollywood; desi pop; organic house; progressive metal; gothic metal; stoner rock; southern rock; surf rock; glam rock; power pop",
-    0.42: "pop; pop rock; art pop; french pop; belgian pop; nederpop; dutch pop; german pop; italian pop; spanish pop; scandipop; swedish pop; uk pop; britpop; classic rock; alternative; alternative pop; indie; indie pop; indietronica; "
-          "progressive rock; psychedelic rock; psychedelic; math rock; blues rock; motown; swing; big band; electronica; idm; trip hop; r and b; rnb; contemporary r and b; pop r and b; urban contemporary; "
-          "reggae; dub techno; dub; country pop; country rock; folk metal; doom metal; celtic punk; levenslied; volksmuziek; oldies; sixties; seventies; eighties; nineties; adult standards; mariachi; tango; bachata; kizomba; zouk; rai; klezmer",
-    0.3: "soul; neo soul; quiet storm; soft rock; soft pop; dream pop; bedroom pop; chamber pop; baroque pop; shoegaze; folk rock; indie folk; country; americana; bluegrass; irish folk; celtic; world; world music; "
-         "gospel; blues; fusion; jazz fusion; nu jazz; acid jazz; bebop; cloud rap; lo fi hip hop; jazz rap; chillwave; downtempo; chanson; variete francaise; kleinkunst; flamenco; musical; musicals; show tunes; children; kinderliedjes; disney; christmas; kerst; trailer; epic",
-    0.15: "folk; singer songwriter; acoustic; akoestisch; ballad; ballads; slow; slows; love songs; jazz; smooth jazz; vocal jazz; cool jazz; bossa nova; fado; lofi; lo fi; chillout; chill out; chill; lounge; easy listening; "
-          "a cappella; post rock; slowcore; soundtrack; soundtracks; film score; filmmuziek; score; ost; cinematic; orchestral; orchestra; epic orchestral; video game music; game; anime score; movie tunes; trip ambient",
-    0.03: "ambient; dark ambient; drone; new age; classical; klassiek; klassieke muziek; neoclassical; modern classical; baroque; opera; choral; choir; piano; string quartet; chamber music; requiem; gregorian; meditation; yoga; "
-          "sleep; slaap; relax; relaxation; healing; nature sounds; white noise; rain; asmr; lullaby; spoken word; podcast; audiobook; comedy; hoorspel",
+    0.8: "house; future house; slap house; euro house; bassline; breakbeat; breaks; big beat; acid house; "
+         "jackin house; electro; nu metal; metal; heavy metal; power metal; industrial metal; "
+         "industrial rock; hyperpop; phonk; baile funk; funk carioca; gqom; hands up; italo dance; uk hardcore; "
+         "speed garage; ghetto house; footwork; juke; electroclash; bounce",
+    0.72: "dance; progressive house; disco house; funky house; french house; latin house; chicago house; nu disco; "
+          "stutter house; diva house; hip house; garage house; minimal techno; minimal; melodic techno; "
+          "progressive trance; moombahton; uk garage; 2 step; liquid funk; liquid drum and bass; punk; punk rock; "
+          "pop punk; hard rock; apres ski; soca; bhangra; crunk; trap edm; future bass; club; party",
+    0.62: "carnaval; carnival; fasching; karneval; melodic house; afro house; deep house; electro swing; garage; "
+          "reggaeton; disco; italo disco; hi nrg; dance pop; k pop; bubblegum pop; europop; grunge; garage rock; "
+          "ska; "
+          "ska punk; merengue; samba; forro; grime; drill; dancehall; electronic; electro pop dance; balkan; "
+          "balkan beats; turbo folk; schlager; schlagerparty; polka; emo; perreo; bass music; mashup; remixes",
+    0.52: "trap; rap; hip hop; hiphop; gangsta rap; boom bap; east coast hip hop; west coast rap; southern hip hop; "
+          "pop rap; rock; alternative rock; rock and roll; rockabilly; indie dance; indie rock; "
+          "post punk; new wave; funk; electropop; synth pop; synthpop; latin pop; latin; salsa; cumbia; amapiano; "
+          "afrobeats; afro pop; afrobeat; j pop; j rock; c pop; mandopop; teen pop; boy band; girl group; synthwave; "
+          "retrowave; darkwave; chiptune; glitch hop; tropical house; arabic pop; bollywood; desi pop; "
+          "organic house; progressive metal; gothic metal; stoner rock; southern rock; surf rock; glam rock; "
+          "power pop",
+    0.42: "pop; pop rock; art pop; french pop; belgian pop; nederpop; dutch pop; german pop; italian pop; "
+          "spanish pop; scandipop; swedish pop; uk pop; britpop; classic rock; alternative; alternative pop; indie; "
+          "indie pop; indietronica; "
+          "progressive rock; psychedelic rock; psychedelic; math rock; blues rock; motown; swing; big band; "
+          "electronica; idm; trip hop; r and b; rnb; contemporary r and b; pop r and b; urban contemporary; "
+          "reggae; dub techno; dub; country pop; country rock; folk metal; doom metal; celtic punk; levenslied; "
+          "volksmuziek; oldies; sixties; seventies; eighties; nineties; adult standards; mariachi; tango; bachata; "
+          "kizomba; zouk; rai; klezmer",
+    0.3: "soul; neo soul; quiet storm; soft rock; soft pop; dream pop; bedroom pop; chamber pop; baroque pop; "
+         "shoegaze; folk rock; indie folk; country; americana; bluegrass; irish folk; celtic; world; world music; "
+         "gospel; blues; fusion; jazz fusion; nu jazz; acid jazz; bebop; cloud rap; lo fi hip hop; jazz rap; "
+         "chillwave; downtempo; chanson; variete francaise; kleinkunst; flamenco; musical; musicals; show tunes; "
+         "children; kinderliedjes; disney; christmas; kerst; trailer; epic",
+    0.15: "folk; singer songwriter; acoustic; akoestisch; ballad; ballads; slow; slows; love songs; jazz; "
+          "smooth jazz; vocal jazz; cool jazz; bossa nova; fado; lofi; lo fi; chillout; chill out; chill; lounge; "
+          "easy listening; "
+          "a cappella; post rock; slowcore; soundtrack; soundtracks; film score; filmmuziek; score; ost; cinematic; "
+          "orchestral; orchestra; epic orchestral; video game music; game; anime score; movie tunes; trip ambient",
+    0.03: "ambient; dark ambient; drone; new age; classical; klassiek; klassieke muziek; neoclassical; "
+          "modern classical; baroque; opera; choral; choir; piano; string quartet; chamber music; requiem; "
+          "gregorian; meditation; yoga; "
+          "sleep; slaap; relax; relaxation; healing; nature sounds; white noise; rain; asmr; lullaby; spoken word; "
+          "podcast; audiobook; comedy; hoorspel",
 }
 # folders with all sorts of things mixed together
 LOOSE = {"foute muziek": 0.55, "foute": 0.55, "guilty pleasures": 0.55, "wedding": 0.4, "trouw": 0.4,
@@ -284,7 +313,8 @@ def tagged(e, tags, most=0.3):
 
 
 GUITARS = re.compile(
-        r"\b(rock|rockabilly|metal|punk|grunge|emo|screamo|djent|post hardcore|metalcore|deathcore|mathcore|grindcore)\b")
+        r"\b(rock|rockabilly|metal|punk|grunge|emo|screamo|djent|post hardcore|metalcore|deathcore|mathcore|"
+        r"grindcore)\b")
 
 
 def guitars(names):
@@ -357,11 +387,13 @@ def power(F, drive):
 
 
 DANCEABLE = re.compile(
-        r"\b(disco|funk|dance|hi nrg|house|boogie|salsa|samba|merengue|reggaeton|motown|swing|soca|latin pop|eurodance)\b")
+        r"\b(disco|funk|dance|hi nrg|house|boogie|salsa|samba|merengue|reggaeton|motown|swing|soca|latin pop|"
+        r"eurodance)\b")
 
 
 INWARD = re.compile(
-        r"\b(dark pop|alternative pop|alt pop|art pop|bedroom pop|dream pop|chamber pop|indie|ballad|singer songwriter|trip hop|downtempo|chill|ambient|neo soul|quiet storm|soundtrack)\b")
+        r"\b(dark pop|alternative pop|alt pop|art pop|bedroom pop|dream pop|chamber pop|indie|ballad|"
+        r"singer songwriter|trip hop|downtempo|chill|ambient|neo soul|quiet storm|soundtrack)\b")
 
 
 def groovy(names, groove):
@@ -487,8 +519,19 @@ class Ear:
     seconds gradually takes over. `now` is the energy for the lamps."""
 
     def __init__(self):
-        self.e, self.n, self.born, self.sum, self.riff, self.like, self.what = 0.85, 0.0, None, 0.0, 0.0, None, ""
-        self.now, self.votes, self.past, self.lift, self.at, self.sure = 0.85, [0.0, 0.0], [], 0.0, 0, 1.0
+        self.e = 0.85
+        self.n = 0.0
+        self.born = None
+        self.sum = 0.0
+        self.riff = 0.0
+        self.like = None
+        self.what = ''
+        self.now = 0.85
+        self.votes = [0.0, 0.0]
+        self.past = []
+        self.lift = 0.0
+        self.at = 0
+        self.sure = 1.0
         self.hot, self.voted = 0, 0  # how long it has been going hard now, and when the last verdict was
         self.mean, self.nature = None, (0.0, 0.4, 0.0)
 

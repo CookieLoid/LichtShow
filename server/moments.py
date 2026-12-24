@@ -101,7 +101,14 @@ class Watch:
     recalculate."""
 
     def __init__(self):
-        self.at, self.slow, self.voice, self.wall, self.high, self.hit, self.air, self.toll = 0, -1, 0.0, 0.0, 1e-6, None, 0.0, 0.0
+        self.at = 0
+        self.slow = -1
+        self.voice = 0.0
+        self.wall = 0.0
+        self.high = 1e-06
+        self.hit = None
+        self.air = 0.0
+        self.toll = 0.0
 
     def step(self, F, count, born):
         """F: the memory of the listening, `count`: how many frames there have been, `born`: where this song began."""

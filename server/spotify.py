@@ -64,7 +64,10 @@ class Spotify:
     def __init__(self, cfg, save):
         self.cfg, self.save = cfg, save
         self.token, self.exp, self.pending = None, 0, {}
-        self.track, self.playing, self.pos, self.pos_t = None, False, 0.0, 0.0
+        self.track = None
+        self.playing = False
+        self.pos = 0.0
+        self.pos_t = 0.0
         self.palette, self.status = None, "not linked"
         self.seen = 0  # counts successful measurements
         self.shuffle, self.repeat = False, "off"
@@ -210,7 +213,8 @@ class Spotify:
                     raise RuntimeError("Spotify is not open anywhere. Start a song in Spotify first")
                 if r.status == 403:
                     raise RuntimeError(
-                            "Spotify does not allow this right now (it needs Premium, or the button does not work here)")
+                            "Spotify does not allow this right now (it needs Premium, or the button does not work "
+                            "here)")
                 if r.status == 429:
                     self._wait(r)
                     raise RuntimeError("Too many requests, try again in a moment")
