@@ -276,16 +276,6 @@ def steady(F, p0):
     return p, phase
 
 
-def fit_phase(on, p):
-    """Beste beatfase: frame-index van de laatste beat."""
-    n = len(on)
-    k = np.arange(int(n / p) - 1)
-    ph = np.arange(0, p, 0.25)
-    t = (n - 1) - ph[:, None] - k[None, :] * p
-    s = (np.interp(t, np.arange(n), on) * 0.95 ** k).sum(1)
-    return (n - 1) - float(ph[s.argmax()])
-
-
 def lock(F, p, pred=None, trust=0.12):
     """Periode en laatste beat samen, op de 8 s in F. `pred` = waar de beat volgens het huidige raster ligt.
 """

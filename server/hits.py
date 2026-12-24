@@ -49,7 +49,7 @@ def weight(s, i, bar, context):
     return float(min(1.0, s[i] / 0.8)) * max(0.75 * new + 0.25 * new * clear, context * clear)
 
 
-def rolls(F, per, builds, tension, drops):
+def rolls(F, per, builds, drops):
     """All hits worth following in a known song: (time, weight, seconds to the next hit in the run, run number)."""
     F = np.asarray(F, np.float32)
     top = np.percentile(F[::3, 5:9], 97, axis=0) + 0.05
@@ -138,9 +138,8 @@ class Ear:
         if not self.follow or not self.hits:
             return None
         h, w = self.hits[-1]
-        k = 0
         g = np.diff([q[0] for q in self.hits[-4:]])
         gap = float(g[-1]) if len(g) else 0.3
         if len(g) >= 2 and np.ptp(g[-2:]) < 0.25 * gap and t - h > 0.92 * gap and t - h < 1.6 * gap:
-            h, k = h + gap, 1            # a steady roll: the next hit is already there before we could have heard it
+            h += gap            # a steady roll: the next hit is already there before we could have heard it
         return (round(h / MIN_GAP), t - h, max(w, 0.35), gap, self.run) if t >= h else None

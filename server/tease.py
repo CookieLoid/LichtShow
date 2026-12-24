@@ -24,7 +24,7 @@ def lines(F, raw, per):
     return vol[:m], bas[:m], air[:m], box(raw, n / 5)[:m]
 
 
-def climb(x, top, low, per, give=0.12):
+def climb(x, top, low, give=0.12):
     """Vanaf waar klimt x onafgebroken naar x[top]? Kleine terugvallen (hoogstens `give`) tellen niet."""
     r = np.asarray(x[low:top + 1])[::-1]
     stop = np.flatnonzero((r > np.minimum.accumulate(r) + give) | (r > r[0] + 0.04))
@@ -48,7 +48,7 @@ def peak(vol, air, ten, i, e, n, per, rise):
             was = vol[max(0, t - int(4 * beat)):u + 1].mean()
             if vol[k].mean() > 0.72 * was:
                 continue
-            s = climb(x, t, i, per)
+            s = climb(x, t, i)
             s += int((vol[s:t] > 0.05).argmax())        # in echte stilte valt er niets op te bouwen
             if x[t] - x[s] < rise or t - s < 14 * beat or vol[s:t].mean() > 0.85:
                 continue
@@ -61,7 +61,7 @@ def find(F, a, drive, raw, rise=0.3):
     """[(begin, top, einde, echte drop of None)] in seconden."""
     per = 60 / a["bpm"]
     beat = 10 * per
-    vol, bas, air, ten = lines(F, raw, per)
+    vol, _, air, ten = lines(F, raw, per)
     n = min(len(vol), len(drive))
     hard = np.asarray(drive[:n]) >= 0.5
     last = box(F[:, 0], 10)[::5][:n] / (np.percentile(F[:, 0], 95) + 1e-6)      # waar precies valt het weg?
@@ -180,7 +180,7 @@ class Climb:
         good = False
         for x in self.lines(per):
             e = len(x) - 1
-            s = climb(x, e, max(0, e - int(140 * beat)), per)
+            s = climb(x, e, max(0, e - int(140 * beat)))
             up, n, k = x[e] - x[s], (e - s) / beat, int(6 * beat)
             old = x[max(0, e - int(16 * beat)):max(1, e - int(12 * beat))].mean()
             # wat blijft hangen, klimt niet meer; en komt bijna alles er in een keer bij, dan is het een nieuwe laag

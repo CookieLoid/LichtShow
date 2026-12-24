@@ -504,7 +504,7 @@ class Show:
             else:
                 club = strobe         # stijl Ambient flitst nooit, ook niet bij een drop
                 if sec == "drop" and not self.opened and club and cue.since_drop < 0.3 and s["drops"] > 0.15:
-                    self.open(cue, n, pal, s)
+                    self.open(cue, n, s)
                 # alleen een loopje geeft daar nog zachte pulsen
                 loose = gentle and (cue.riff < 0.3 or cue.heat < 0.05)
                 # op een festival slaan de groepen zelf op de tel; losse flitsen horen bij het begin van de drop
@@ -535,7 +535,7 @@ class Show:
             if cue.boom and strobe and (quiet or sec == "groove" and cue.drive < 0.5) and not cue.dark:
                 out = self.boom(cue, n, pal, np.clip(out, 0, 1))
             if wild > 0.5 and strobe and s.get("lasers", True) and cue.held is None:
-                self.beam = self.laser.step(cue, pal, s, self.first)
+                self.beam = self.laser.step(cue, pal, self.first)
                 lead = self.laser.lead if not gentle else 0.0
                 if lead > 0.02:             # de lasers leiden: hetzelfde beeld rolt door de kamer, en de rest wijkt
                     # de versnellende flitsen van een opbouw en de zware slagen blijven staan
@@ -1471,7 +1471,7 @@ class Show:
             env = env * np.clip(x / 0.12, 0, 1)
         return self.fcol * env[:, None]
 
-    def open(self, cue, n, pal, s):
+    def open(self, cue, n, s):
         """De klap op tel een van de drop: een of twee witte lampen, de andere vallen in kleur open en doven traag uit."""
         self.opened, self.ft[:] = True, -99
         self.scene.move = self.drop_move or self.scene.move

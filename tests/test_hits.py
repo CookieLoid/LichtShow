@@ -39,9 +39,9 @@ class Hits(unittest.TestCase):
     ROLL = [16 * 4 * PER + PER / 4 * q for q in (0, 4, 8, 14, 18, 22, 26, 27, 28, 30)]
 
     def test_roffel_wel_hihat_niet(self):
-        self.assertEqual(hits.rolls(drums(), PER, [], [], []), [])
+        self.assertEqual(hits.rolls(drums(), PER, [], []), [])
         a = 16 * 4 * PER
-        H = [h[0] for h in hits.rolls(drums(self.ROLL), PER, [(a, a + 8 * PER)], [], [a + 8 * PER])]
+        H = [h[0] for h in hits.rolls(drums(self.ROLL), PER, [(a, a + 8 * PER)], [a + 8 * PER])]
         self.assertGreaterEqual(sum(any(abs(h - t) < 0.03 for h in H) for t in self.ROLL), 9)
 
     def test_op_gehoor(self):

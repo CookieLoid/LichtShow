@@ -152,7 +152,7 @@ class Motion:
                 else 0.35 * cue.power + 0.9 * cue.heat + 0.25 * cue.drive)
         return float(np.clip((push - 0.32) / 0.38, 0, 1) * (1 - 0.85 * cue.air))
 
-    def go(self, cue, x, beats, wait=0.0, only=None):
+    def go(self, cue, x, beats, wait=0.0):
         """Vertrek vanaf waar ze nu zijn. Een grote verplaatsing duurt vanzelf langer dan een kleine."""
         self.start = self.p + self.v * np.abs(self.v) / (1.6 * PUSH)        # wie nog draait, remt eerst
         self.from_, self.wait = x, wait * np.ones(self.n)

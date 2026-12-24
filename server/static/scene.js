@@ -493,7 +493,7 @@ export class Scene {
 
   paint() {
     const cols = this.cols, rows = this.rows, L = this.was, n = L.length, A = this.mixed, B = this.even,
-        d = this.im.data, asp = this.asp, quiet = this.quiet, base = .14 + .2 * quiet;
+        d = this.im.data, quiet = this.quiet, base = .14 + .2 * quiet;
     let mean = 0;
     for (const o of L) mean += o.e / n;
     mean = Math.min(1, mean * 1.25);

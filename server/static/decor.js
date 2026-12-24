@@ -153,19 +153,6 @@ const lancet = (w, h) => {
 const blade = (w, h, bend = 0) => M(0, h / 2)
     + `C${N(-w * .62)} ${N(h * .22)} ${N(-w * .62 + bend * w)} ${N(-h * .2)} ${N(bend * w)} ${N(-h / 2)}C${N(w * .62 + bend * w)} ${N(-h * .2)} ${N(w * .62)} ${N(h * .22)} 0 ${N(h / 2)}Z`;
 const heart = (h, bend = 0, w = 1) => M(0, h * .46) + Q(bend * w * .2, 0, bend * w * .8, -h * .36);
-const lattice = (x, y, w, h) => {
-  let d = "";
-  if (w > h)
-    for (let i = 0, n = Math.max(2, Math.round(w / h / .9)); i < n; i++) {
-      const a = x + w * i / n, b = w / n;
-      d += M(a, y + h) + L(a + b / 2, y, a + b, y + h);
-    }
-  else for (let i = 0, n = Math.max(2, Math.round(h / w / .9)); i < n; i++) {
-    const a = y + h * i / n, b = h / n;
-    d += M(x, a) + L(x + w, a + b / 2, x, a + b);
-  }
-  return d;
-};
 
 // A smooth line through points in hundredths of the box, with 0 0 in the middle: for everything that is drawn by hand.
 const flow = (w, h, p, close) => {

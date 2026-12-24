@@ -35,7 +35,7 @@ class Video:
         self.src, self.ses, self.last, self.id, self.sent = src, None, None, None, None
         self.spot, self.dress = None, None  # Spotify zelf, en de hoes die al verstuurd is
 
-    async def read(self, s, extra=""):
+    async def read(self, s):
         """(gegevens, beeld) van een speler, of None zonder titel."""
         p, t, info = await s.try_get_media_properties_async(), s.get_timeline_properties(), s.get_playback_info()
         if not p or not p.title:

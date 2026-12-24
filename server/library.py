@@ -31,16 +31,9 @@ HEARD = 2     # alleen nummers die zeker van Spotify zelf kwamen
 # Rekenwijze: verandert vanzelf mee met elke wijziging aan de analyse of het genre. Alles wat met een andere versie
 # berekend is,
 # wordt herberekend uit de bewaarde kenmerken; opbouwen, spanning en plannen worden sowieso bij elk gebruik berekend.
-def _rev():
-    h = hashlib.sha256()
-    for m in (A.__file__, genre.__file__,
-            os.path.join(os.path.dirname(os.path.abspath(genre.__file__)), "genre.npz")):
-        with open(m, "rb") as f:
-            h.update(f.read().replace(b"\r", b""))
-    return h.hexdigest()[:12]
-
-
-REV = _rev()
+# Which version of the analysis made the stored songs. Raise it whenever a change in analysis.py, genre.py or genre.npz
+# should reach songs that were analysed before: the server then analyses them all again.
+REV = "faf8e43a1a23"
 # De naam van de genremap helpt om de stijl te kiezen: (minimum, maximum) van de clubscore
 GENRES = {("techno", "house", "hardstyle", "hardcore", "drum", "dnb", "dubstep", "industrial", "trance",
         "rave"): (0.85, 1.0),
@@ -261,7 +254,7 @@ class Entry:
             self.pace = A.pace_curve(self.F, 2.5 if self.meta["source"] == "plan" else 3.5)
         if self.flow is None:
             self.flow = A.flow(self.F, self.a, self.drive)
-            self.hits = hits.rolls(self.F, 60 / self.a["bpm"], self.flow[1], self.flow[0], self.a["drops"])
+            self.hits = hits.rolls(self.F, 60 / self.a["bpm"], self.flow[1], self.a["drops"])
             self.hit_t = [h[0] for h in self.hits]
             self.boom_t = [h[0] for h in self.a["boom"]]
             self.teases = (tease.plan(self.F, self.a, self.drive, A.tension_parts(self.F), self.flow[1])

@@ -89,7 +89,7 @@ class Lasers:
     def choose(self, cue, x, first):
         return self.mind.decide(cue, x, first)
 
-    def step(self, cue, pal, s, first):
+    def step(self, cue, pal, first):
         """Een beeld verder. Geeft wat de pagina moet tekenen, of None als er geen lasers branden."""
         t, x = cue.t, cue.beat + cue.phase
         dt, self.t = float(np.clip(t - self.t, 0, 0.1)), t

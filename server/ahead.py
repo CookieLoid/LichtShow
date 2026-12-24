@@ -118,7 +118,6 @@ class Ahead:
         e = n - 12 - q
         if e < 4:
             return np.concatenate([np.full(2 * m, 0.5), np.zeros(m), [1.0]])
-        ends = np.arange(q, n - 12)
         k = q // 4                                              # in vier stukken vergelijken: ook de volgorde telt
         B = (S[k:] - S[:-k]) / k
         d = sum(np.abs(B[q - (i + 1) * k:q - (i + 1) * k + e] - B[n - (i + 1) * k]).mean(1) for i in range(4)) / 4

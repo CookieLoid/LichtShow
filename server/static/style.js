@@ -3,7 +3,7 @@
 // all of this shines as bright as they do, and goes dark with them.
 import {Fireworks} from "./fire.js";
 
-const TAU = Math.PI * 2, CALM = 0, BUILD = 1, GROOVE = 2, DROP = 3, SILENT = 4;
+const CALM = 0, BUILD = 1, GROOVE = 2, DROP = 3, SILENT = 4;
 const frac = x => x - Math.floor(x), lim = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)),
     luck = i => frac(Math.sin(i * 91.7 + 4.1) * 43758.5453);
 const ink = (c, a) => `rgba(${c.map(Math.round)},${lim(a).toFixed(3)})`;

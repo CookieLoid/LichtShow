@@ -758,7 +758,7 @@ class Core:
                     print("Genre lookup:", type(e).__name__)
             if self.s["lyrics"] and self.sp.playing and t and t.get("lead"):
                 try:
-                    await self.lyrics.look(t["lead"], t.get("name", ""), t.get("album", ""), t.get("dur") or 0,
+                    await self.lyrics.look(t["lead"], t.get("name", ""), t.get("dur") or 0,
                             time.monotonic())
                 except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError, KeyError, TypeError) as e:
                     print("Lyrics lookup:", type(e).__name__)

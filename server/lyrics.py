@@ -201,7 +201,7 @@ class Lyrics:
                 and abs(float(r.get("duration") or 0) - dur) <= 3]
         return min(ok, key=lambda r: abs(float(r["duration"]) - dur))["syncedLyrics"] if ok else ""
 
-    async def look(self, artist, name, album, dur, now):
+    async def look(self, artist, name, dur, now):
         k = self.key(artist, name)
         n = self.wait.get(k, (0, 0))[1]
         if (not artist or not name or not dur or k in self.songs or now < max(self.rest, self.wait.get(k, (0, 0))[0])
