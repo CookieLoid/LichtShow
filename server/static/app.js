@@ -155,10 +155,10 @@ function player(st) {
 let F = null;                            // the expected course of an unknown song, that glides along instead of jumping
 function expect() {
   const n = S.ahead; if (!n || dragTo !== null) return F = null;
-  if (!F || F.song !== S.track.id) return F = {song: S.track.id, power: [...n.power], drop: n.drop, sure: n.sure, from: n, at: performance.now()};
+  if (!F || F.song !== S.track.id) return F = {song: S.track.id, level: [...n.level], doubt: [...n.doubt], drop: n.drop, sure: n.sure, from: n, at: performance.now()};
   if (F.from !== n) { F.from = n; F.at = performance.now(); if (n.drop === null || F.drop === null) F.drop = n.drop; }
   const past = S.playing ? (performance.now() - F.at) / 1000 : 0;
-  n.power.forEach((v, i) => F.power[i] += (v - F.power[i]) * .06); F.sure += (n.sure - F.sure) * .06;
+  for (const k of ["level", "doubt"]) n[k].forEach((v, i) => F[k][i] += (v - F[k][i]) * .06); F.sure += (n.sure - F.sure) * .06;
   if (n.drop !== null) { const to = Math.max(0, n.drop - past); F.drop += (to - F.drop) * .08; }
   return F;
 }

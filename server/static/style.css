@@ -61,7 +61,7 @@ body.simple .adv { display: none !important; }
 /* Show page */
 #stagebox { background: var(--card); border-radius: var(--r); overflow: hidden; }
 #stagewrap { position: relative; }
-#stage { display: block; width: 100%; height: clamp(230px, 34vh, 330px); }
+#stage { display: block; width: 100%; aspect-ratio: 8 / 5; } @media (min-width: 620px) { #stage { aspect-ratio: 12 / 5; } }      /* altijd dezelfde verhouding, hoe hoog het venster ook is */
 #lamps { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px 2px; }
 #lamps button { min-height: 40px; padding: 6px 14px 6px 11px; font-size: .88rem; border-radius: 20px; display: flex; align-items: center; gap: 9px; }
 #lamps span { display: flex; gap: 2px; } #lamps i { width: 14px; height: 14px; border-radius: 50%; background: currentColor; color: #000; box-shadow: inset 0 0 0 1px #ffffff30, 0 0 11px currentColor; } #lamps i:not(:only-child) { width: 7px; border-radius: 3px; }
@@ -140,12 +140,12 @@ ol.dots { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6p
 @media (min-width: 960px) {
   #bar { top: 0; right: auto; width: 190px; flex-direction: column; justify-content: flex-start; padding: 22px 12px; border: 0; border-right: 1px solid var(--line); gap: 6px; background: #10121a; } #bar button { flex: none; max-width: none; flex-direction: row; gap: 12px; font-size: 1rem; padding: 10px 14px; border-radius: 12px; } #bar button[aria-current] { background: var(--up); } #bar .ic { width: 22px; height: 22px; }
   #brand { display: block; font-size: 1.15rem; padding: 0 14px 14px; } main { max-width: 1240px; margin-left: 190px; padding: 26px 30px 40px; } #msg { bottom: 26px; }
-  #grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); gap: 20px; align-items: start; } #stage { height: clamp(300px, 46vh, 480px); } #spectrum { height: 120px; } #side .big { margin-top: 0; } #side h2 { margin: 18px 0 8px; }
+  #grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); gap: 20px; align-items: start; } #spectrum { height: 120px; } #side .big { margin-top: 0; } #side h2 { margin: 18px 0 8px; }
   #player { grid-template-columns: auto minmax(150px, 230px) auto minmax(0, 1fr); gap: 20px; padding: 18px 22px; } #now, #keys, #track { grid-column: auto !important; order: 0; } #art[hidden] + #now { grid-column: 1 / 3 !important; } #art { width: 78px; height: 78px; } #keys { gap: 4px; }
   .tech { grid-template-columns: 1fr 1fr; } .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; align-items: start; } .columns > div > h2:first-child { margin-top: 10px; } .cards { grid-template-columns: repeat(3, 1fr); } #preview { margin: 0; padding: 0 0 10px; } #mini { height: 230px; } #pals { max-width: 720px; } #satitem, .adv > .ctl.plain { max-width: 720px; } #lists { grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); }
 }
 @media (min-width: 1500px) {      /* brede schermen: het podium en de lijsten krijgen de ruimte, tekst en regelaars blijven leesbaar breed */
-  main { max-width: 1640px; margin-left: calc(190px + max(0px, (100vw - 1830px) / 2)); } #stage { height: clamp(300px, 46vh, 580px); } #grid { gap: 26px; }
+  main { max-width: 1640px; margin-left: calc(190px + max(0px, (100vw - 1830px) / 2)); } #grid { gap: 26px; }
   #p-look, #p-set { max-width: 1240px; margin-inline: auto; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
@@ -161,7 +161,7 @@ dialog { width: min(440px, calc(100vw - 28px)); background: var(--card); color: 
 #laserbox { margin-top: 12px; }
 
 /* choosing and building a stage */
-#stages { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; } @media (min-width: 960px) { #stages { grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); } } .stg { padding: 6px 6px 9px; background: #0c0d13; min-width: 0; } .stg canvas { display: block; width: 100%; aspect-ratio: 32 / 19; border-radius: 11px; margin-bottom: 7px; background: #07080d; } .stg b { padding: 0 5px; font-size: .94rem; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; max-width: 100%; } #stgby { text-align: right; } #stagebox2 { margin-bottom: 12px; }
+#stages { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; } @media (min-width: 960px) { #stages { grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); } } .stg { padding: 6px 6px 9px; background: #0c0d13; min-width: 0; } .stg canvas { display: block; width: 100%; aspect-ratio: 32 / 19; border-radius: 11px; margin-bottom: 7px; background: #07080d; } .stg b { padding: 0 5px; font-size: .94rem; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; max-width: 100%; } #stgby { text-align: right; } .stg { position: relative; } .stg .stglock { position: absolute; top: 12px; right: 12px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: rgba(7, 8, 13, .72); color: var(--mut); } .stg .stglock .ic { width: 14px; height: 14px; } .stghead { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; margin-top: 8px; } #stagebox2 { margin-bottom: 12px; }
 #builder { position: fixed; z-index: 20; inset: 0; background: var(--bg); display: flex; flex-direction: column; } .building { overflow: hidden; } #bhead { display: flex; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); } #bname { text-overflow: ellipsis; min-height: 38px; padding: 6px 12px; flex: 1 1 60px; }
 #bmain { flex: 1; min-height: 0; display: flex; flex-direction: column; } #bstage { flex: none; } #bpic { position: relative; width: 100%; aspect-ratio: 16 / 11; max-height: 44vh; overflow: hidden; } #bpic canvas { position: absolute; inset: 0; width: 100%; height: 100%; } #bover { touch-action: none; } #bover:focus-visible { outline: 1px solid #ffb54766; outline-offset: -1px; border-radius: inherit; } #btools { margin: 6px 10px; } #btools label { margin-left: auto; color: var(--mut); font-size: .9rem; } #blights, #bwho { min-height: 38px; padding: 5px 10px; font-size: .92rem; border-radius: 10px; }
 #bclose .ic { display: none; }

@@ -78,6 +78,12 @@ class Grenzen(unittest.TestCase):
         self.assertLess(u.max(), 0.27)
         self.assertEqual(helder(self.speel(tot=5, bright=[0.0, 0.0])[0]).max(), 0)
 
+    def test_fijnregeling_telt_niet_mee(self):
+        """Wat onder Look fijn is afgesteld, staat op slot in Focus en verandert daar dus niets."""
+        a, _ = self.speel(van=30, tot=45)
+        b, _ = self.speel(van=30, tot=45, beat=2.0, flow=2.0, voice=2.0, contrast=2.0, builds=2.0, drops=2.0, genre=0.0, softness=0.0, white=1.0)
+        self.assertTrue(np.array_equal(a, b))
+
     def test_overgangen(self):
         """Aanzetten midden in een drop, een lamp erbij of eraf, gewoon licht en stilte: nergens een schok."""
         sh, s, o = Show(3), dict(self.S), []

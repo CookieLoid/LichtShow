@@ -105,11 +105,13 @@ export const MODES = [
 ];
 
 // The course of a song as a wave: warm where there is a lot of bass, with build-ups shaded and a mark on every drop.
-// F: what the app expects of a song it does not know yet, in grey and fainter the further away it is.
+// F: what the app expects of the next half minute of a song it does not know yet, in grey: per two seconds how loud, on the scale of the wave itself, and
+// fainter where it is less sure. In a set of hours half a minute is only a few pixels wide, so there it gets a magnified piece of its own.
 export function drawWave(g, w, h, W, d, t, F) {
   const px = t === null ? w : t / d * w, bins = W.bins || [], step = 4, n = Math.floor(w / step), mid = h * .54, grey = k => `rgba(178,184,200,${k.toFixed(2)})`;
-  let lo = 34, hi = 88; if (F) { const q = bins.filter(Boolean).map(b => b[0]).sort((a, b) => a - b); if (q.length > 7) { lo = q[Math.floor(q.length * .1)]; hi = Math.max(lo + 12, q[Math.floor(q.length * .93)]); } }      // as high as what already sounded
-  if (F && F.drop !== null && F.drop < 16) { const a = (t + F.drop) / d * w; if (a < w) { g.fillStyle = grey(.1); g.beginPath(); g.roundRect(px, 10, Math.max(2, a - px), h - 10, 4); g.fill(); } }
+  const span = F ? F.level.length * 2 : 0, real = span / d * w, wide = F ? Math.min(w - px, Math.max(real, Math.min(150, w * .2))) : 0, lens = wide > real * 1.05, to = s => px + s * (lens ? wide / span : w / d);
+  let hi = 88; if (F) { const q = bins.filter(Boolean).map(b => b[0]).sort((a, b) => a - b); if (q.length > 7) hi = Math.max(30, q[Math.floor(q.length * .97)]); }      // as high as the loudest part so far
+  if (F && F.drop !== null && F.drop < 16) { const a = to(F.drop); if (a < w) { g.fillStyle = grey(.1); g.beginPath(); g.roundRect(px, 10, Math.max(2, a - px), h - 10, 4); g.fill(); } }
   for (const x of W.builds || []) {
     const [a, b] = Array.isArray(x) ? x : [x, x];
     g.fillStyle = "rgba(255,181,71,.13)"; g.beginPath(); g.roundRect(a / d * w, 10, Math.max(2, (b - a) / d * w), h - 10, 4); g.fill();
@@ -119,10 +121,10 @@ export function drawWave(g, w, h, W, d, t, F) {
     const a0 = Math.floor(i * bins.length / n), a1 = Math.max(Math.floor((i + 1) * bins.length / n), a0 + 1);
     for (let j = a0; j < a1 && j < bins.length; j++) if (bins[j] && (!v || bins[j][0] > v[0])) v = bins[j];
     const x = i * step, on = x < px;
-    const s = F && !v && !on ? (x + 1.5) / w * d - t : -1;      // so many seconds from now
-    if (s >= 0 && s < F.power.length) {
-      const k = Math.floor(s), f = F.power[k] + ((F.power[k + 1] ?? F.power[k]) - F.power[k]) * (s - k), a = Math.max(1.5, Math.pow((lo + (hi - lo) * f / 100) / 100 * (.93 + .07 * Math.sin(i * 2.4)), 1.5) * (mid - 12));
-      g.fillStyle = grey(.62 - .46 * s / F.power.length); g.beginPath(); g.roundRect(x, mid - a, 2.5, a * 1.72, 1.25); g.fill(); continue;
+    const s = F && !on && (lens || !v) ? (x + 1.5 - px) / (lens ? wide / span : w / d) : -1;      // so many seconds from now
+    if (s >= 0 && s < span) {
+      const k = Math.floor(s / 2), a = Math.max(1.5, Math.pow(Math.min(1, hi / 100 * F.level[k] / 100), 1.5) * (mid - 12));
+      g.fillStyle = grey(Math.max(.14, .8 - 1.55 * F.doubt[k] / 100)); g.beginPath(); g.roundRect(x, mid - a, 2.5, a * 1.72, 1.25); g.fill(); continue;
     }
     if (!v) { g.fillStyle = on ? "#6b7180" : "#343844"; g.fillRect(x, mid - 1, 2.5, 2); continue; }
     const a = Math.max(1.5, Math.pow(v[0] / 100, 1.5) * (mid - 12)), hue = 200 - 165 * Math.pow(v[1] / 100, 1.6);
@@ -132,7 +134,8 @@ export function drawWave(g, w, h, W, d, t, F) {
     const q = x / d * w;
     g.fillStyle = t === null || x < t ? "#ffb547" : "#f1f2f6"; g.beginPath(); g.moveTo(q - 4, 0); g.lineTo(q + 4, 0); g.lineTo(q, 7); g.fill();
   }
-  if (F && F.drop !== null && t + F.drop < d) { const q = (t + F.drop) / d * w; g.strokeStyle = grey(Math.min(.95, F.sure + .1)); g.lineWidth = 1.2; g.beginPath(); g.moveTo(q - 4, .8); g.lineTo(q + 4, .8); g.lineTo(q, 7); g.closePath(); g.stroke(); }      // an open mark: only expected
+  if (lens && wide > 60) { g.strokeStyle = grey(.35); g.lineWidth = 1; g.beginPath(); g.moveTo(px + wide - .5, 14); g.lineTo(px + wide - .5, h - 14); g.stroke(); g.fillStyle = grey(.6); g.font = "11px system-ui, sans-serif"; g.textAlign = "right"; g.fillText(`${span} s`, px + wide - 5, h - 3); }
+  if (F && F.drop !== null && to(F.drop) < w) { const q = to(F.drop); g.strokeStyle = grey(Math.min(.95, F.sure + .1)); g.lineWidth = 1.2; g.beginPath(); g.moveTo(q - 4, .8); g.lineTo(q + 4, .8); g.lineTo(q, 7); g.closePath(); g.stroke(); }      // an open mark: only expected
   return px;
 }
 

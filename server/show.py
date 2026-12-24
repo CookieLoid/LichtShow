@@ -594,7 +594,7 @@ class Show:
             self.mild = np.array(was)[np.round(np.linspace(0, len(was) - 1, n)).astype(int)]
             self.brake.last = self.mild.copy()
         cue = replace(cue, dark=False, held=None, hit=None, boom=None, drum=None, to_drop=None, run=0.0, climb=None, flash=False)
-        out = self.render(cue, n, {**s, "focus": False, "lighting": "own", "strobe": False, "lasers": False, "white": 0.0, "bright": [0.0, 1.0],
+        out = self.render(cue, n, {**s, "focus": False, "lighting": "own", "strobe": False, "lasers": False, "bright": [0.0, 1.0], **TUNE, "white": 0.0,
                                    "intensity": float(np.interp(s["intensity"], (0, 0.1, 0.4, 1.0, 1.3), (0, 0.1, 0.2, 0.32, 0.4)))}, art)
         if not s["panic"]:
             lum = out.max(1, keepdims=True)

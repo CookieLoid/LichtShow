@@ -54,7 +54,7 @@ class Vooruit(unittest.TestCase):
             self.assertTrue(lv.ahead.omen() is None or 0 <= lv.ahead.omen() <= 1)
 
     def test_schets_voor_de_balk(self):
-        """Wat de afspeelbalk in grijs toont: altijd dertig hoogtes binnen de grenzen, en een drop die nooit in het verleden ligt."""
+        """Wat de afspeelbalk in grijs toont: per twee seconden een hoogte en een twijfel binnen de grenzen, en een drop die nooit in het verleden ligt."""
         self.assertIsNone(ahead.Ahead().sketch())
         seen = 0
         for _, lv in listen(self.F, 100):
@@ -62,11 +62,28 @@ class Vooruit(unittest.TestCase):
             if q is None:
                 continue
             seen += 1
-            self.assertEqual(len(q["power"]), 30)
-            self.assertTrue(all(isinstance(v, int) and 0 <= v <= 100 for v in q["power"]))
+            self.assertEqual((len(q["level"]), len(q["doubt"])), (ahead.PIECES, ahead.PIECES))
+            self.assertTrue(all(isinstance(v, int) and 0 <= v <= 130 for v in q["level"]))
+            self.assertTrue(all(isinstance(v, int) and 0 <= v <= 100 for v in q["doubt"]))
             self.assertTrue(q["drop"] is None or 0 <= q["drop"] <= 31)
             self.assertTrue(0 <= q["sure"] <= 1)
         self.assertGreater(seen, 20)
+
+    def test_verloop_klopt_beter_dan_stilstaan(self):
+        """Een nummer dat zich herhaalt: het verwachte verloop zit er minder ver naast dan 'het blijft zoals nu', en waar het twijfelt, zit het er verder naast."""
+        F = song([(24, 0.15), (24, 0.95)] * 4)
+        vol = F[:, 0]
+        fout, stil = [], []
+        for t, lv in listen(F, 100):
+            q, n = lv.ahead.sketch(), int(t * 50)
+            if q is None or t < 100 or n + 1500 > len(F):
+                continue
+            top = lv.ahead.loud
+            echt = vol[n:n + 1500].reshape(15, 100).mean(1) / top
+            fout.append(np.abs(np.array(q["level"]) / 100 - echt).mean())
+            stil.append(np.abs(vol[n - 100:n].mean() / top - echt).mean())
+        self.assertGreater(len(fout), 20)
+        self.assertLess(np.mean(fout), 0.8 * np.mean(stil))
 
     def test_new_song_forgets(self):
         for _, lv in listen(self.F):

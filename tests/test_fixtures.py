@@ -87,6 +87,22 @@ class Taak(unittest.TestCase):
         self.assertGreater(gem(deel(uit, "drop", KANTEL, 4)), 2 * deel(uit, "build", KANTEL)[-1])     # in de opbouw omhoog en dicht, in de drop over het publiek
         self.assertGreater(len(set(deel(uit, "groove", BAR))), 2)                      # geen stuk lang hetzelfde
 
+    def test_koppen_die_hun_eigen_weg_gaan(self):
+        """Af en toe beweegt elke kop van een ledbar apart, maar meestal lopen ze samen, en nooit in rustige stukken of een opbouw."""
+        solo, alles = 0, 0
+        for z in range(30):
+            f = Fixtures(z)
+            for i in range(0, 64 * 4):
+                for deel_, fel in (("groove", 0.9), ("drop", 0.9)):
+                    r = f.step(Cue(t=i * 0.5 + z * 1000, club=1.0, section=deel_, heat=fel, drive=0.9, beat=i, bpm=120), dict(app.DEFAULTS, running=True))
+                    solo += NAMES[r[0]] == "solo"
+                    alles += 1
+        self.assertTrue(0.03 < solo / alles < 0.3, solo / alles)
+        for deel_, fel in (("break", 0.9), ("build", 0.9), ("groove", 0.3)):
+            f = Fixtures(1)
+            namen = {NAMES[f.step(Cue(t=i * 0.5, club=1.0, section=deel_, heat=fel, drive=0.9, beat=i, bpm=120), dict(app.DEFAULTS, running=True))[0]] for i in range(400)}
+            self.assertNotIn("solo", namen, deel_)
+
     def test_adem_voor_de_drop(self):
         uit = speel(donker=2)
         for d, x, r in uit:

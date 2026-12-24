@@ -123,6 +123,8 @@ def tidy(d, inner=False):
                     out[k]["spread"] = [[number(p[0], -1, 1), number(p[1], -1, 1)] for p in q["spread"]]
                 if q.get("stand") is True:
                     out[k]["stand"] = True
+    if d.get("keep") is True:                   # op slot: dit podium kan niet per ongeluk verwijderd worden
+        out["keep"] = True
     q = d.get("after")
     if q is not None and not inner:             # na zoveel uur show maakt dit podium plaats voor een ander; zie blaze.js
         if not isinstance(q, dict):
@@ -165,11 +167,14 @@ class Stages:
             if len(self.all) >= MAX:
                 raise StageError(f"All {MAX} places are taken. Delete a stage first")
             id = "s" + secrets.token_hex(5)
+            d.pop("keep", None)                 # een slot reist niet mee met een bestand
         self.all[id] = d
         self.save()
         return id
 
     def remove(self, id):
+        if self.all.get(id, {}).get("keep"):
+            raise StageError("This stage is locked. Unlock it first")
         if self.all.pop(id, None):
             self.save()
 

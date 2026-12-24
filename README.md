@@ -114,7 +114,7 @@ Choose a stage under **Look > Stage** and press **Build your own from this one**
 - **Part** has the rest: mirror it, show it on both sides, bring it forward, give it a colour, let it turn, sway or breathe. Lanterns, windows, gems and other lights can **show one of your lights**; so does every moving spot. The app shares your lights out over those places from left to right, whether you have 1 or 50.
 - **Stage** has the floor, the edge of the stage and the dashed boxes for the performers and the lasers.
 - **Play demo light** and **Try it with** show how it looks with music, with another number of lights, and with a DJ, a band, an orchestra or a singer.
-- Keys: arrows move (with Shift in larger steps), Delete removes, Ctrl+Z and Ctrl+Y undo and redo, Ctrl+D duplicates, Ctrl+S saves.
+- Keys: arrows move (with Shift in larger steps), Delete removes, Ctrl+Z and Ctrl+Y undo and redo, Ctrl+D duplicates, R turns a quarter, Ctrl+S saves.
 
 You can keep 20 stages of your own. **Export** makes a small file that you can give to somebody else, and **Import a stage** adds theirs. A stage file is a plain list of parts and numbers. The server checks it and
 keeps only what the app itself can draw: no pictures, links or code can come along. Your stages are part of the backup under Settings. Please don't share stages with names, logos or artwork that are not yours.
@@ -191,7 +191,7 @@ A song inside a DJ set that is also in your music folder is recognised by its so
 
 - **A song it knows** is mapped beforehand: intro, calm part, build-up, drop, groove and ending, each with its own energy. Music that returns gets its colours back.
 - **A song it hears for the first time** starts calm. A small neural network listens to the last sixteen seconds, ten times per second, and estimates how hard the music is and whether a drop is coming. It can't know the future: a drop is judged on the spot and again after 0.3 and 0.6 seconds, and taken back if it was a single hit.
-- **Looking ahead:** a second small network estimates what the next thirty seconds will bring, from what it hears and from what this song did before. Build-ups and lasers use it to start in time. It is an estimate, not a certainty. While the app does not know a song yet, the play bar shows it in grey: how strong the next half minute will be, with an open mark where a drop is expected.
+- **Looking ahead:** a second small network estimates what the next thirty seconds will bring, from what it hears and from what this song did before. Build-ups and lasers use it to start in time. A third one draws the grey piece on the play bar: how loud the next half minute will be, fainter where it is less sure. When it expects a song to get louder or quieter, that direction is right about four times in five; the exact height more than ten seconds away stays a guess. It is an estimate, not a certainty. While the app does not know a song yet, the play bar shows it in grey: how strong the next half minute will be, with an open mark where a drop is expected.
 - **Calm music** never flashes. One light at a time slowly swells, and the room opens up when a voice or a long note takes over.
 - **Floating, ethereal music** drifts: slow waves glide through the room and melt into each other. The more powerful the music, the higher the waves, but the room is never fully lit.
 - **A riff or melody without a beat** in dance music plays the lights: each note gets its own light, and when the riff returns, so does the pattern.

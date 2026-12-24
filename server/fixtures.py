@@ -15,7 +15,7 @@ import random
 import numpy as np
 
 FIGURES = {"calm": ("tide", "breath"), "build": ("rise",), "groove": ("run", "swap", "wave", "meter"), "drop": ("fan", "split", "run", "swap")}
-NAMES = ("tide", "breath", "rise", "run", "swap", "wave", "meter", "fan", "split")
+NAMES = ("tide", "breath", "rise", "run", "swap", "wave", "meter", "fan", "split", "solo")
 HARD = 0.6              # vanaf hier is het muziek die flitsen verdraagt
 FASTEST = 10.0          # meer flitsen per seconde komen er nooit, hoe snel het nummer ook is
 
@@ -52,7 +52,8 @@ class Fixtures:
         block = (kind, int(x // 16))
         if block != self.block:
             menu = [k for k in FIGURES[kind] if k != self.name] or FIGURES[kind]
-            self.name, self.block = "fan" if kind == "drop" and (self.block or (0,))[0] != "drop" else self.rng.choice(menu), block
+            alone = hard and kind in ("groove", "drop") and self.name != "solo" and self.rng.random() < 0.18       # af en toe gaat elke kop van een ledbar zijn eigen weg; meestal lopen ze samen
+            self.name, self.block = "fan" if kind == "drop" and (self.block or (0,))[0] != "drop" else "solo" if alone else self.rng.choice(menu), block
         prog = float(np.clip(max(cue.progress, cue.run), 0, 1))
         goal, tilt = {"calm": (0.2 + 0.3 * cue.power + 0.25 * cue.bloom, 0.18 + 0.2 * cue.bloom), "build": (0.35 + 0.55 * prog, 0.35 * (1 - prog)),
                       "groove": (0.45 + 0.3 * cue.drive * cue.heat, 0.35), "drop": (0.8 + 0.2 * cue.power, 0.7)}[kind]

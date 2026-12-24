@@ -41,6 +41,7 @@ function fresh(type) {
   if (K.glow) o.lamp = true; if (type === "castle") o.y = .5; return o;
 }
 const twin = () => { const o = pick(); if (typeof sel === "number") add({...copy(o), x: r4(lim(o.x + .03, -.5, 1.5)), y: r4(lim(o.y + .03, -.5, 1.5))}); };
+function quarter() { change(o => { const v = ((o.turn || 0) + 270) % 360 - 180 || 0; v ? o.turn = v === -180 ? 180 : v : delete o.turn; }); }       // onto a mast, a wall or upside down, a quarter turn at a time
 function drop() { if (typeof sel !== "number") return; before(); D.items = D.items.filter((_, i) => i !== sel); select(null, tab === "part" ? "add" : tab); after(); }
 function order(up) {                      // one step forward or backward, among the parts at the same depth
   const o = pick(), z = depth(o); let j = sel; do j += up ? 1 : -1; while (D.items[j] && depth(D.items[j]) !== z); if (!D.items[j]) return;
@@ -128,6 +129,7 @@ function keys(e) {
   if (typing) return; if (ctl && k === "d") { e.preventDefault(); return twin(); } if (ctl) return;
   if (k === "escape") { e.preventDefault(); if (sel !== null) { select(null); panel(); } else leave(); return; }
   if (sel === null || e.target.matches("input[type=range]")) return;
+  if (k === "r") { e.preventDefault(); return quarter(); }
   if (k === "delete" || k === "backspace") { e.preventDefault(); return drop(); }
   const d = {arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1]}[k]; if (!d) return; e.preventDefault(); const z = e.shiftKey ? .025 : .004;
   before("keys"); const n = {...(typeof sel === "number" ? pick() : place(sel))}, a = typeof sel === "number" ? -.5 : 0; n.x = r4(lim(n.x + d[0] * z, a, 1 - a)); n.y = r4(lim(n.y + d[1] * z, a, 1 - a)); if (typeof sel === "number") D.items = D.items.map((q, i) => i === sel ? n : q); else D[sel] = n; after(true);
@@ -172,7 +174,7 @@ function panel() {
   }
   const o = pick(); if (!o || typeof sel !== "number") { tab = "add"; return panel(); }
   const K = KINDS[o.type], n = K.count, z = Math.max(1.5, 0), col = el("input", {type: "color", value: o.color || (K.glow ? "#ffd9a0" : "#8f86c9"), "aria-label": "Colour", oninput: e => { before("colour" + sel); put("color", e.target.value); after(true); }});
-  fill(el("h3", {}, label(sel)), el("div.row", {}, ...[["Duplicate", twin], ["Mirror", () => toggle("flip", !o.flip)], ["Forward", () => order(true)], ["Backward", () => order(false)], ["Delete", drop]].map(([s, f]) => el("button.small", {type: "button", onclick: f}, s))),
+  fill(el("h3", {}, label(sel)), el("div.row", {}, ...[["Duplicate", twin], ["Mirror", () => toggle("flip", !o.flip)], ["Turn 90°", quarter], ["Forward", () => order(true)], ["Backward", () => order(false)], ["Delete", drop]].map(([s, f]) => el("button.small", {type: "button", onclick: f}, s))),
     tick("On both sides", !!o.pair, v => toggle("pair", v), "The same part in mirror image on the other half of the stage"), K.glow ? tick("Shows one of my lights", !!o.lamp, v => toggle("lamp", v)) : null,
     K.spot || o.lamp ? null : el("div.bitem", {}, el("label.between", {}, el("span", {}, "A colour of its own", el("span.mut.block", {}, K.glow ? "Without it, this part takes the colour of your lights" : "Your lights still shine on it")), el("input.switch", {type: "checkbox", checked: !!o.color, onchange: e => change(q => { e.target.checked ? q.color = col.value : delete q.color; })})), o.color ? col : null),
     slide("w", "Width", .005, z, .005, () => pick()?.w ?? 0, v => put("w", v), pc), slide("h", "Height", .005, z, .005, () => pick()?.h ?? 0, v => put("h", v), pc), slide("turn", "Angle", -180, 180, 1, () => pick()?.turn || 0, v => put("turn", v || undefined), v => v + "°"),

@@ -2,7 +2,7 @@
 // every kind does (see fixtures.py); here they are drawn. Their colours come from your lamps, their brightness from the show.
 import {KINDS, amount, paint} from "./decor.js";
 const TAU = Math.PI * 2, lim = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), frac = x => x - Math.floor(x), rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-const soft = p => .5 + .5 * Math.cos(TAU * p), NAMES = ["tide", "breath", "rise", "run", "swap", "wave", "meter", "fan", "split"], WARM = "255,196,128";
+const soft = p => .5 + .5 * Math.cos(TAU * p), NAMES = ["tide", "breath", "rise", "run", "swap", "wave", "meter", "fan", "split", "solo"], WARM = "255,196,128";
 const NOTHING = [0, 0, 20, 0, 0, 0, 0, 0, 0, 0];
 
 // One little head: how bright (0 to 1) and how far it leans off its place (-1 to 1). u: its place on its own bar, U: on the whole stage, b: beats, q: how far a build-up is.
@@ -15,6 +15,7 @@ const FIGURES = {
   wave: (u, U, i, b) => [.65 + .2 * (1 - frac(b)), .5 * Math.sin(TAU * (b / 4 - 1.5 * U))],
   meter: (u, U, i, b) => [Math.abs(u - .5) * 2 < .15 + (1 - frac(b)) ** 1.6 ? .9 : .08, .15 * Math.sin(TAU * b / 8)],
   fan: (u, U, i, b) => [.6 + .4 * (1 - frac(b)) ** 2, .55 * Math.sin(TAU * b / 8) * Math.cos(Math.PI * u)],
+  solo: (u, U, i, b) => { const m = Math.floor(b / 4), f = frac(b / 4), g = Math.min(1, Math.min(f, 1 - f) * 5), w = j => rnd(j * 17 + i * 5.3) * 2 - 1; return [.3 + .7 * (1 - frac(b / 2 + rnd(i * 3 + m))) ** 2, .62 * g * w(m) + .18 * (1 - g) * Math.sin(TAU * (b / 8 - U))]; },
   split: (u, U, i, b) => (U < .5) === (Math.floor(b / 2) % 2 === 0) ? [.35 + .65 * (1 - frac(b)), .3] : [.1, -.2],
 };
 
@@ -68,7 +69,7 @@ export class Rig {
         this.glare(g, 0, H * .11, Math.max(W, H) * (1.2 + 2 * v), WARM, v, .6);
       } else if (type === "balls" || type === "bulbs") {
         const on = this.v[8] / 100 * this.gain, sp = this.v[9] / 100 * this.gain * (this.move < 1 ? 0 : 1), tick = Math.floor(this.b * 4);
-        KINDS[type].spots(W, H, n, p.u).forEach(([x, y, r], i) => {
+        KINDS[type].spots(W, H, n, p.u, p.o).forEach(([x, y, r], i) => {
           const own = .6 + .4 * Math.sin(this.t * (.5 + .5 * rnd(i + p.id)) + 9 * rnd(i * 3 + p.id)), hit = rnd(tick * 13 + i * 7 + p.id) > .72 ? (1 - frac(this.b * 4)) * sp : 0, v = lim(Math.max(on * own, hit)) * k; if (v < .02) return;         // every bulb has its own quiet breath
           const c = hit > on * own ? "240,244,255" : i % 3 ? WARM : p.c; g.fillStyle = `rgba(${c},${.2 + .8 * v})`; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.fillStyle = `rgba(255,248,232,${.7 * v})`; g.beginPath(); g.arc(x, y, r * .5, 0, TAU); g.fill(); this.glare(g, x, y, r * 4.2, c, v * .6, .15);
         });

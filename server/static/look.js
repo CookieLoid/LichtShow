@@ -98,7 +98,7 @@ export function build(box) {
         el("p.mut", {}, "Turn this off if anyone is sensitive to flashing light: it can trigger a seizure. The show then never goes beyond Soft.")))),
     locked(el("div.adv", {}, el("h2", {}, "Fine-tune the flashes")), adv("energy", "strobe_level", "softness", "white"),
       el("div.cards.adv", {}, el("div.ctl", {}, viz(el("canvas.viz"), "size", () => val("size")), el("div.lab", {}, el("b", {}, "Lights per flash")), size))),
-    el("div.adv", {}, el("h2", {}, "Fine-tune how it follows the music")), adv("beat", "flow", "voice", "contrast", "builds", "drops", "genre"),
+    locked(el("div", {}, el("div.adv", {}, el("h2", {}, "Fine-tune how it follows the music")), adv("beat", "flow", "voice", "contrast", "builds", "drops", "genre"))),
     el("div.adv.row", {}, el("button", {type: "button", onclick: () => { live.touched = {}; send({cmd: "defaults"}); }}, "Set everything back to normal")),
     el("h2", {}, "Moods"), el("p.mut", {}, "A mood remembers everything on this page except the stage. You start it with one tap on the Show page."),
     el("form.row", {onsubmit: e => { e.preventDefault(); const i = $("#pname"), n = i.value.trim(); if (n) { send({cmd: "save_preset", name: n}); i.value = ""; } }},

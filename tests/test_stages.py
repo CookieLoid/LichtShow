@@ -170,6 +170,21 @@ class Bewaren(unittest.TestCase):
                 json.dump({ids[1]: podium(), ids[2]: 5, "../x": podium(), "s1": podium()}, f)
             self.assertEqual(list(Stages(p).all), [ids[1]])
 
+    def test_op_slot(self):
+        """Een podium op slot kan niet weg tot het weer open gaat; het slot reist niet mee met een bestand."""
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "stages.json")
+            s = Stages(p)
+            i = s.put({**podium(), "keep": True})
+            self.assertNotIn("keep", s.all[i])
+            s.put({**podium(), "keep": True}, i)
+            with self.assertRaisesRegex(StageError, "locked"):
+                s.remove(i)
+            self.assertTrue(Stages(p).all[i]["keep"])
+            s.put(podium(), i)
+            s.remove(i)
+            self.assertEqual(Stages(p).all, {})
+
     def test_keuze(self):
         self.assertEqual(app.clean(dict(stage=dict(set="moonflower"))), dict(stage=dict(set="moonflower")))
         for x in (None, 5, "", "../x", "a" * 21, "<b>", ["club"], "Club"):
