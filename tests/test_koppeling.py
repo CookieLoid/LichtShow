@@ -217,10 +217,13 @@ class LearnTest(unittest.TestCase):
         a = dict(analysis.analyse_track(F))
         tid, ruis = "q" * 22, np.random.default_rng(0).random((len(F), features.NF)).astype(np.float32)
 
-        async def play(d, stukken):
+        async def play(d, stukken, learned=None):
             config.DATA = d
             c = app.Core()
-            c.lib.add("file:Techno/x.mp3:1:1", "The Door", "Space 92", "bestand", F, a, genre="Techno")
+            if learned is None:
+                c.lib.add("file:Techno/x.mp3:1:1", "The Door", "Space 92", "bestand", F, a, genre="Techno")
+            else:
+                c.lib.add("spotify:" + tid, "The Door", "Space 92", "spotify", learned, heard=HEARD)
             c.sp.track, c.sp.playing = dict(id=tid, name="The Door", artist="Space 92", dur=a["dur"], art=None), True
             c.agent.update(app="spotify", state="ok")
             klok = [1000.0]
@@ -235,7 +238,7 @@ class LearnTest(unittest.TestCase):
             async def stap(_):
                 await echt(0)
                 if klok[0] > 1000:
-                    out.append(tid in c.other)
+                    out.append(tid in c.other if learned is None else c.strange == tid)
                 klok[0] += 1.5
                 p = int((klok[0] - 1000.0) * features.FPS)
                 if p >= len(F) - 100:
@@ -259,6 +262,14 @@ class LearnTest(unittest.TestCase):
                 app.time.monotonic, app.asyncio.sleep, app.asyncio.wait_for = real, echt, wacht
             return out
         n = len(F) / features.FPS
+        # something else was stored under this id than Spotify plays: do not follow that for minutes
+        with tempfile.TemporaryDirectory() as d:
+            wrong = asyncio.run(play(d, [(n, F)], np.array(G[:len(F)] if len(G) >= len(F)
+                    else np.concatenate([G, G])[:len(F)])))
+        self.assertTrue(any(wrong), "the wrong analysis stays")
+        self.assertLess(wrong.index(True) * 1.5, 25)
+        with tempfile.TemporaryDirectory() as d:  # the right one stays, also with other sound through it for a while
+            self.assertFalse(any(asyncio.run(play(d, [(15, F), (n, ruis)], F))))
         with tempfile.TemporaryDirectory() as d:
             self.assertFalse(any(asyncio.run(play(d, [(30, F), (60, ruis), (n, F)]))))
         with tempfile.TemporaryDirectory() as d:

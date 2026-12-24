@@ -177,5 +177,46 @@ class InDeApp(unittest.TestCase):
             self.assertEqual((st["track"]["name"], st["spotify"]["pc"], st["playing"]), ("Nieuw", True, True))
 
 
+    def test_verkeerd_id_na_snel_doorschakelen(self):
+        """Skipping quickly: a title gets the id of the previous song. The analysis of that other song is never used,
+        and as soon as title and id stand still, the id is put right."""
+        with tempfile.TemporaryDirectory() as d:
+            config.DATA = d
+            c = app.Core()
+            F = np.random.default_rng(1).random((149 * 50, features.NF)).astype(np.float32)
+            a, b, new = "a" * 22, "b" * 22, "c" * 22
+            c.lib.add("spotify:" + b, "Hazelnoten", "Een Ander", "spotify", F, heard=library.HEARD)
+            now = time.monotonic()
+            c.sp.exact(a, 1.0, True, now - 20)
+            c.sp.local(song("Eerste"), now - 19)
+            c.sp.exact(a, 3.0, True, now - 17)
+            self.assertEqual(c.sp.track["real"], a)
+            c.sp.exact(b, 0.0, True, now - 10)  # the id of the song that was skipped at once ...
+            c.sp.local(song("De Krijger", dur=310.0), now - 9.5)  # ... and the title of the one after it
+            self.assertNotEqual(c.sp.track["id"], b, "another title and length: this is not that song")
+            self.assertIsNone(c.entry())
+            c.sp.track.update(id=b, real=b)  # even if the id does get stuck
+            self.assertIsNone(c.entry(), "never the build-ups of another song")
+            for k in (9.0, 7.0, 5.0):
+                c.sp.exact(new, 1.0, True, now - k)
+                c.sp.here_t = now - k
+            self.assertEqual((c.sp.track["real"], c.sp.track["id"]), (new, new))
+            # the skipped song itself still finds its own analysis
+            c.sp.local(song("Hazelnoten", artist="Een Ander", dur=149.0), now)
+            self.assertEqual(c.entry().meta["title"], "Hazelnoten")
+
+    def test_hoort_bij(self):
+        def e(title, dur):
+            return library.Entry(dict(id="x", title=title, artist="", source="spotify", analysis=dict(dur=dur, club=0.5)), None)
+        yes = (("Een lied", "Een lied (Radio Edit)", 200, 230), ("Een lied", "Lied een", 200, 201),
+                ("\u041f\u0435\u0441\u043d\u044f", "Pesnya", 200, 200))
+        for t, name, x, y in yes:
+            self.assertTrue(library.belongs(e(t, x), name, y), (t, name))
+        for t, name, x, y in (("Hazelnoten", "De Krijger", 149, 310), ("De Noot", "De Krijger", 149, 310),
+                ("Hazelnoten", "De Krijger", 200, 200),
+                ("\u591c\u306b", "\u99c6\u3051", 200, 260)):
+            self.assertFalse(library.belongs(e(t, x), name, y), (t, name))
+
+
 if __name__ == "__main__":
     unittest.main()

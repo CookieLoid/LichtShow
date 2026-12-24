@@ -438,6 +438,16 @@ def words(t, every=False):
     return set(re.findall(r"[a-z0-9]+", t))
 
 
+def belongs(e, name, dur):
+    """Is this stored analysis really of the song with this title and length? When you skip quickly, title and id can
+    get mixed up, and then the light would follow a completely different song."""
+    a, b = words(e.meta["title"]), words(name)
+    if e.meta["title"].strip().lower() == name.strip().lower() or a and a == b:
+        return True
+    # a title in another script has no words to compare: then the length decides
+    return abs(e.a["dur"] - dur) < 3 and bool(a & b or not a or not b)
+
+
 def wave(F, have=None, bins=360):
     """Waveform of the song itself: per piece [volume, bass, mid, high] from 0 to 100, or None if not heard yet."""
     n = len(F)
@@ -582,14 +592,15 @@ class Library:
         and length count too."""
         t, a = words(name), words(artist)
         known = self.items.get("spotify:" + real) if real else None
-        # an id of another song does not count
-        if known and (words(known.meta["title"]) & t if t else known.meta["title"] == name):
+        exact = known and (words(known.meta["title"]) == t if t else known.meta["title"] == name)
+        if exact:
             return real
         for k, e in self.items.items():
             if (e.meta["source"] == "spotify" and k.startswith("spotify:") and abs(e.a["dur"] - dur) < 2
                     and words(e.meta["title"]) == t and a & words(e.meta["artist"])):
                 return k[8:]
-        return real
+        # an id of another song does not count
+        return None if known and not belongs(known, name, dur) else real
 
     def listing(self):
         return [dict(id=k, title=e.meta["title"], artist=e.meta["artist"], source=e.meta["source"],

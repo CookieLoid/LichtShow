@@ -18,6 +18,7 @@ from PIL import Image
 # title and id must both stay unchanged this long before the app combines them; when skipping quickly they get
 # crossed
 SETTLE = 1.2
+REPAIR = 3.0  # an id that keeps differing for this long (s) replaces the one the song started with
 HERE = 6  # a message from the PC program is valid for this long (s)
 AUTH = "https://accounts.spotify.com"
 
@@ -240,8 +241,9 @@ class Spotify:
         if new:
             self.real_t = now
         # both unchanged for a while: then they belong together
-        if (self.at_pc(now) and self.track.get("real") is None and now - self.real_t >= SETTLE
-                and now - self.track_t >= SETTLE):
+        steady = min(now - self.real_t, now - self.track_t)
+        if (self.at_pc(now) and self.track.get("real") != tid
+                and steady >= (SETTLE if self.track.get("real") is None else REPAIR)):
             self.track["real"] = tid
             self.track["id"] = self.find(self.track["name"], self.track["artist"], self.track["dur"], tid) or tid
         if not self.track or tid not in (self.track["id"], self.track.get("real")):

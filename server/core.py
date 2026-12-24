@@ -128,6 +128,8 @@ class Core(Following, Page):
         self.new_t = -99.0  # when Spotify last moved to another song
         self.agent = {}  # what the PC program is listening to
         self.fail, self.wrong, self.mine = 0, False, (None, 0, None, None)
+        # the learned song whose sound has matched, and the id under which a wrong song turned out to be stored
+        self.matched, self.strange = None, None
         # title, artist and id playing now, and a signal when that changes
         self.on, self.turn = None, asyncio.Event()
         self.taught = -99.0  # last time a plan learned more

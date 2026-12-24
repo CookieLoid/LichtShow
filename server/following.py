@@ -8,7 +8,7 @@ import numpy as np
 import analysis
 import features
 from journey import Trail
-from library import HEARD, Heard, REV, is_sample, same
+from library import HEARD, Heard, REV, belongs, is_sample, same
 from spotify import song_key
 
 
@@ -35,6 +35,8 @@ class Following:
             self.mine = (t["id"], self.lib.gen, self.lib.own(t["name"], t["artist"], t["dur"]),
                     (t["name"], t["artist"]))
         e, own = self.lib.items.get("spotify:" + t["id"]), self.mine[2]
+        if e and (self.strange == t["id"] or not belongs(e, t["name"], t["dur"])):
+            e = None
         if e:
             return own if own and t["id"] not in self.other and not e.meta.get("anders") else e
         # Spotify's own analysis, only if you want it
@@ -127,6 +129,8 @@ class Following:
                             lv.fresh(min(max(self.sp.position(now), 0), 10), new=True)
                     tr = self.sp.track if self.sp.playing else None
                     old = self.lib.items.get("spotify:" + tr["id"]) if tr else None
+                    if old and (self.strange == tr["id"] or not belongs(old, tr["name"], tr["dur"])):
+                        old = None
                     done = self.learn.spotify(tr, self.sp.pos, self.sp.pos_t, old and old.F)
                     if done and self.s["remember"]:
                         t, F = done
@@ -137,6 +141,8 @@ class Following:
                         await asyncio.to_thread(self.lib.add, "spotify:" + t["id"], t["name"], t["artist"],
                                 "spotify", F, heard=HEARD,
                                                 anders=diff, genre=own.meta.get("genre", "") if own else "")
+                        if self.strange == t["id"]:  # learned again, from the right sound
+                            self.strange = None
                 src = self.source(now)
                 pid = self.sp.track and self.s["spotify_data"] and (self.sp.track.get("real") or self.sp.track["id"])
                 if pid and pid not in self.plans.items:
@@ -233,6 +239,7 @@ class Following:
                     if ent is own:
                         self.fits(sc)
                     if sc > 0.42:
+                        self.matched = ent.meta["id"]
                         self.lock, self.fail, self.wrong = (ent, t0 - k / features.FPS, "geluid"), 0, False
                         continue
                     self.fail += 1
@@ -246,6 +253,11 @@ class Following:
                             continue
                         # your own file is another version: follow live and learn again
                         self.other.add(self.sp.track["id"])
+                        self.lock, self.wrong = None, False
+                        continue
+                    if sure and ent.meta["source"] == "spotify" and self.fail >= 8 and self.matched != ent.meta["id"]:
+                        # Spotify itself plays something else than was learned under this id: listen and learn again
+                        self.strange = self.sp.track["id"]
                         self.lock, self.wrong = None, False
                         continue
                     self.wrong = self.fail >= 4  # 6 s of something other than what Spotify plays
