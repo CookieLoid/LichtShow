@@ -1,19 +1,10 @@
 // Who plays on the stage: the DJ, a band, an orchestra, or one or two people with a guitar or a piano. The server says who (band.py); this draws
 // them in the same simple style as the DJ and the crowd: dark shapes with an edge of light in the colours of your lamps. They move on the hits
 // and the beat you hear. Everything is measured in units of about a hundredth of a person; (0, 0) is the floor between somebody's feet.
-const lim = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), frac = x => x - Math.floor(x), ease = x => x * x * (3 - 2 * x), PI = Math.PI;
-const luck = i => { const x = Math.sin(i * 91.7 + 4.1) * 43758.5453; return x - Math.floor(x); };
-const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k)), rgb = c => `rgb(${c})`;
-const INK = [6, 7, 11], WOOD = [150, 84, 40], GOLD = [214, 168, 78], IVORY = [206, 212, 226];
-const make = f => { const p = new Path2D(); f(p); return p; };
-const poly = (p, ...q) => { for (let i = 0; i < q.length; i += 2) i ? p.lineTo(q[i], q[i + 1]) : p.moveTo(q[i], q[i + 1]); p.closePath(); };
-const oval = (p, x, y, a, b = a, r = 0) => { p.moveTo(x + a * Math.cos(r), y + a * Math.sin(r)); p.ellipse(x, y, a, b, r, 0, 7); };
-const seg = (p, ...q) => { for (let i = 0; i < q.length; i += 2) i ? p.lineTo(q[i], q[i + 1]) : p.moveTo(q[i], q[i + 1]); };
+import {lim, frac, ease, PI, luck, mix, rgb, INK, WOOD, GOLD, IVORY, make, poly, oval, seg, ink, limb, stick, person, along} from "./pen.js";
+import {seating, concert} from "./orchestra.js";
 
 // --- shapes that never change ------------------------------------------------
-const TORSO = p => { p.moveTo(-12.6, -75); p.quadraticCurveTo(-13.5, -81, -5, -82.5); p.lineTo(-2.8, -84); p.lineTo(-2.8, -88); p.lineTo(2.8, -88); p.lineTo(2.8, -84); p.lineTo(5, -82.5); p.quadraticCurveTo(13.5, -81, 12.6, -75); p.lineTo(9, -44); p.lineTo(-9, -44); p.closePath(); };
-const HAIR = [p => oval(p, 0, -95.5, 6.8, 6.6), p => { p.moveTo(-7, -96); p.bezierCurveTo(-8, -105, 8, -105, 7, -96); p.bezierCurveTo(9, -88, 9, -82, 7, -77); p.lineTo(3, -80); p.lineTo(-3, -80); p.lineTo(-7, -77); p.bezierCurveTo(-9, -82, -9, -88, -7, -96); }, p => { oval(p, 0, -103.5, 3.4, 3); oval(p, 0, -95, 6.7, 6.4); }, p => { p.moveTo(-6.4, -97); p.bezierCurveTo(-6.6, -108, 6.6, -108, 6.4, -97); p.closePath(); poly(p, -10, -98.4, 10, -98.4, 10.6, -96.8, -10.6, -96.8); }, () => {}];
-const TOP = HAIR.map(h => make(p => { TORSO(p); oval(p, 0, -93, 6.1, 7.4); h(p); }));
 const BODY = {
   electric: make(p => { p.moveTo(-13, -3); p.bezierCurveTo(-15, -11, -5, -11, -1, -7); p.bezierCurveTo(4, -5, 6, -12, 12, -10); p.bezierCurveTo(9, -5, 9, -2, 9, 0); p.bezierCurveTo(9, 3, 10, 6, 11, 8); p.bezierCurveTo(4, 10, 3, 6, -1, 7.5); p.bezierCurveTo(-8, 12, -16, 9, -13, -3); }),
   acoustic: make(p => { p.moveTo(-17, 0); p.bezierCurveTo(-17, -12, -6, -12, -1.5, -8); p.bezierCurveTo(4, -10.5, 11, -9, 11, 0); p.bezierCurveTo(11, 9, 4, 10.5, -1.5, 8); p.bezierCurveTo(-6, 12, -17, 12, -17, 0); }),
@@ -23,36 +14,6 @@ const cello = (p, x, y, k) => {           // also the double bass, upright: (x, 
   const q = (a, b) => [x + a * k, y + b * k], c = (...v) => p.bezierCurveTo(...q(v[0], v[1]), ...q(v[2], v[3]), ...q(v[4], v[5]));
   p.moveTo(...q(0, -4)); c(-13, -4, -13, -17, -7.5, -21); c(-10, -27, -9, -35, 0, -35); c(9, -35, 10, -27, 7.5, -21); c(13, -17, 13, -4, 0, -4); p.closePath();
 };
-
-// --- drawing -----------------------------------------------------------------
-// Two parts that overlap read as one shape: first all outlines in the light of the lamps, then all shapes in the dark colour on top.
-function ink(g, rim, fill, ...parts) {    // parts: a path to fill, or [path, width] for limbs
-  g.lineCap = g.lineJoin = "round"; g.strokeStyle = rim;
-  for (const q of parts) { const w = q[1]; g.lineWidth = (w || 0) + 2; g.stroke(w ? q[0] : q); }
-  g.fillStyle = g.strokeStyle = fill;
-  for (const q of parts) if (q[1]) { g.lineWidth = q[1]; g.stroke(q[0]); } else g.fill(q);
-}
-function limb(p, x, y, X, Y, l, side) {   // shoulder to hand, with an elbow: side says which way it bends
-  const dx = X - x, dy = Y - y, n = Math.hypot(dx, dy) || 1, d = Math.min(n, 2 * l - .05), a = Math.sqrt(l * l - d * d / 4);
-  p.moveTo(x, y); p.lineTo(x + dx / n * d / 2 - dy / n * a * side, y + dy / n * d / 2 + dx / n * a * side); p.lineTo(x + dx / n * d, y + dy / n * d);
-}
-const stick = (g, c, w, ...q) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); seg(g, ...q); g.stroke(); };
-
-// One player: legs, torso and head, then what he plays, then the arms over it. o: {hair, dip, lean, sit, L: hand, R: hand, play}
-function person(g, c, o) {
-  const dip = o.dip || 0, lean = o.lean || 0, low = o.sit ? 17 : dip, legs = new Path2D(), arms = new Path2D();
-  if (o.sit) for (const d of [-1, 1]) seg(legs, d * 5, -29, d * 11, -27, d * 11, -2, d * 14, -1.5);
-  else if (!o.hide) for (const d of [-1, 1]) { seg(legs, d * 4.6 + lean * .5, -46 + dip, d * (6.6 + dip * .7) + lean * .3, -25 + dip * .4, d * 8, -3); seg(legs, d * 8, -2.4, d * 11.5, -2.2); }
-  g.save(); g.translate(lean, low); const at = g.getTransform(); g.restore();
-  g.lineCap = g.lineJoin = "round";
-  const top = TOP[o.hair || 0], both = (w, s, f) => { g.lineWidth = 6.6 + w; g.strokeStyle = s; g.stroke(legs); g.save(); g.setTransform(at); g.lineWidth = w; if (w) g.stroke(top); if (f) { g.fillStyle = f; g.fill(top); } g.restore(); };
-  both(2, c.rim); both(0, c.ink, c.ink);
-  if (o.play) o.play(lean, low);
-  if (o.L) { limb(arms, -11 + lean, -77 + low, o.L[0], o.L[1], o.arm || 17.5, 1); seg(arms, o.L[0], o.L[1], o.L[0] + .1, o.L[1]); }
-  if (o.R) { limb(arms, 11 + lean, -77 + low, o.R[0], o.R[1], o.arm || 17.5, -1); seg(arms, o.R[0], o.R[1], o.R[0] + .1, o.R[1]); }
-  ink(g, c.rim, c.ink, [arms, 4.8]);
-}
-const along = (x, y, a, d, off = 0) => [x + Math.cos(a) * d - Math.sin(a) * off, y + Math.sin(a) * d + Math.cos(a) * off];
 
 // Every player gets the pen, the colours c = {rim, ink, wood, gold, ivory, tint, lit}, how to move m and his own number for a little variety.
 const PLAY = {
@@ -178,58 +139,8 @@ function seats(kind, kit, W) {
   return {rows, riser: w && w + 6, deep};
 }
 
-// --- the orchestra: rows of players in one shape, so sixty hands cost no more than a handful ---------------------------------------------
-const SIT = make(p => { TORSO(p); oval(p, 0, -93, 6.1, 7.4); oval(p, 0, -95.2, 6.6, 6.2); });
-const SEAT = new Path2D("M-14 0L-11.5-3L-13.5-22Q-14.5-32-8-34L8-34Q14.5-32 13.5-22L11.5-3L14 0L6.5 0L7-17Q6-21 0-21Q-6-21-7-17L-6.5 0Z");
-function orchestra(W) {
-  const w = lim(W, 300, 720) / 2, rows = [];
-  const row = (y, k, put) => { const o = {y, k, men: new Path2D(), wood: new Path2D(), gold: new Path2D(), play: []}; put(o, (x, low = 19) => { o.men.addPath(SIT, new DOMMatrix([1, 0, 0, 1, x, low])); if (low) o.men.addPath(SEAT, new DOMMatrix([1, 0, 0, 1, x, 0])); }); rows.push(o); };
-  const spread = (a, b, step) => { const n = Math.max(1, Math.floor((b - a) / step + 1)); return Array.from({length: n}, (_, i) => n > 1 ? a + (b - a) * i / (n - 1) : (a + b) / 2); };
-  row(-43, .74, (o, man) => {             // harp, brass, timpani
-    const e = w / .74 - 22; o.harp = -e + 4; man(o.harp + 24, 19); o.timp = e - 26; man(o.timp, 5);
-    const L = spread(-e + 78, e - 96, 50), half = L.length / 2;
-    L.forEach((x, i) => { man(x); const horn = i >= half - .5; o.play.push([x, horn ? "brass" : "reed"]); if (horn) oval(o.gold, x + 1, -64.5, 6.4, 6.2); });
-  });
-  row(-22, .8, (o, man) => { const e = w / .8 - 16; for (const x of [...spread(-e, -26, 54), ...spread(26, e, 54)]) { man(x); o.play.push([x, "violin"]); } });
-  row(0, .88, (o, man) => { const e = w / .88 - 16; for (const x of spread(-e, -54, 58)) { man(x); o.play.push([x, "violin"]); } for (const x of spread(56, e, 58)) { man(x); o.play.push([x, "cello"]); cello(o.wood, x + 1, 0, 1.12); } });
-  for (const o of rows) for (const [x, t] of o.play) if (t === "violin") o.wood.addPath(BODY.fiddle, new DOMMatrix().translate(x + 15, -60).rotate(-14).scale(1.35));
-  return {rows, w};
-}
-const CUE = [[4, 6], [-8, 1], [15, 0], [6, -17]];        // where the baton lands: down, in, out, up
 const ACTS = {
-  orchestra(g, set, c, m) {
-    const {rows, w} = set.plan;
-    g.fillStyle = c[0].dark; for (const [y, a, b] of [[-43, w, 22], [-22, w + 5, 22]]) { g.fillRect(-a, y, a * 2, b); stick(g, c[y === -22 ? 1 : 0].edge, 1, -a, y + .5, a, y + .5); }
-    rows.forEach((o, r) => {
-      const q = c[r % 2], arms = new Path2D(), bows = new Path2D(), dark = new Path2D(), y0 = m.bob * .5, s = m.bow * 9;
-      g.save(); g.translate(m.sway * .8, o.y + y0); g.scale(o.k, o.k);
-      if (r === 0) {                      // the harp and the timpani stand behind
-        const h = o.harp; g.lineCap = "round"; g.strokeStyle = q.gold; g.lineWidth = 3.4; g.beginPath(); g.moveTo(h - 12, -2); g.lineTo(h - 15, -84); g.bezierCurveTo(h - 4, -96, h + 2, -72, h + 15, -76); g.lineTo(h - 6, -3); g.stroke();
-        g.strokeStyle = q.pale; g.lineWidth = .6; g.beginPath(); for (let i = 1; i < 8; i++) seg(g, h - 14 + i * 3.4, -84 + i * 1.6, h - 12 + i * .9 + i * .8, -6 - i * 6); g.stroke();
-      }
-      ink(g, q.rim, q.ink, o.men);
-      g.strokeStyle = q.rim; g.lineWidth = 1.4; g.stroke(o.wood); g.fillStyle = q.wood; g.fill(o.wood);
-      for (const [x, t] of o.play) {
-        if (t === "violin") { const X = x - 5 - .87 * s, Y = -48.6 + .5 * s; limb(arms, x - 11, -57, X, Y, 13, 1); limb(arms, x + 11, -57, x + 26, -61, 13, -1); seg(bows, X, Y, X + 34, Y - 19.6); seg(dark, x + 20, -60.5, x + 31, -62.4); }
-        else if (t === "cello") { const X = x - 15 - s; limb(arms, x - 11, -57, X, -23, 18, 1); limb(arms, x + 11, -57, x + 4, -62 + 6 * luck(Math.floor(m.beat / 2) + x), 13, -1); seg(bows, X, -23, X + 36, -20); seg(dark, x + 1, -40, x + 1.6, -76); }
-        else if (t === "reed") { limb(arms, x - 11, -57, x - 2, -53, 13, 1); limb(arms, x + 11, -57, x + 3, -46, 14, -1); seg(dark, x + .6, -67, x + 3 + m.swell, -37); }
-        else { limb(arms, x - 11, -57, x - 3, -61, 13, 1); limb(arms, x + 11, -57, x + 4, -61, 13, -1); }
-      }
-      if (r === 0) { const h = o.harp, T = o.timp; limb(arms, h + 13, -57, h + 5 + 3 * m.bow, -50, 13, 1); limb(arms, h + 35, -57, h + 11 - 3 * m.bow, -38, 18, -1); [0, 1].forEach(i => { const d = i ? 1 : -1, Y = -51 - 13 * (1 - m.roll[i]); limb(arms, T + d * 11, -71, T + d * 13, Y, 15, -d); seg(bows, T + d * 13, Y, T + d * 19, Y + 5 + 6 * m.roll[i]); }); }
-      g.lineCap = "round"; g.strokeStyle = q.neck; g.lineWidth = 2.4; g.stroke(dark); ink(g, q.rim, q.ink, [arms, 4.4]); g.strokeStyle = q.pale; g.lineWidth = 1.2; g.stroke(bows);
-      if (r === 0) {
-        g.fillStyle = q.gold; g.fill(o.gold); g.fillStyle = q.ink; g.beginPath(); for (const [x, t] of o.play) if (t === "brass") oval(g, x + 1, -64.5, 2.6 - .8 * m.swell); g.fill();
-        for (const x of [-22, 22]) { const T = o.timp + x; ink(g, q.rim, q.copper, make(p => { p.moveTo(T - 17, -40); p.bezierCurveTo(T - 16, -16, T + 16, -16, T + 17, -40); p.closePath(); })); g.fillStyle = q.pale; g.beginPath(); oval(g, T, -40, 17, 3); g.fill(); stick(g, q.steel, 1.4, T - 12, -26, T - 9, 0); stick(g, q.steel, 1.4, T + 12, -26, T + 9, 0); }
-      }
-      g.restore();
-    });
-    // the conductor stands with his back to the hall: a clear four-beat pattern, larger when the music grows
-    const b = c[1], i = Math.floor(m.beat) & 3, f = ease(lim(frac(m.beat) * 1.25)), p = CUE[i], n = CUE[(i + 1) & 3], much = m.still ? 0 : .45 + .75 * m.force, X = (p[0] + (n[0] - p[0]) * f) * much, Y = (p[1] + (n[1] - p[1]) * f - 6 * Math.sin(PI * f)) * much;
-    ink(g, b.rim, b.dark, make(p => p.rect(-24, -9, 48, 9))); stick(g, b.edge, 1.2, -24, -8.6, 24, -8.6);
-    g.save(); g.translate(0, -9); g.scale(.92, .92);
-    person(g, b, {hair: 0, dip: m.dip * .6, lean: m.sway + X * .08, L: [-26 - X * .6, -72 + Y * .7], R: [27 + X * .7, -74 + Y], play: (l, d) => { ink(g, b.ink, b.ink, make(p => poly(p, -9 + l, -48 + d, 9 + l, -48 + d, 10 + l, -26 + d, 2 + l, -28 + d, l, -44 + d, -2 + l, -28 + d, -10 + l, -26 + d))); }});
-    stick(g, b.pale, 1.3, 27 + X * .7, -74 + Y, 42 + X * 1.1, -84 + Y * 1.5); g.restore();
-  },
+  orchestra: concert,
   band(g, set, c, m) {
     const {rows, riser, deep} = set.plan;
     if (riser) { g.fillStyle = c[0].dark; g.fillRect(-riser, -deep, riser * 2, deep); const e = g.createLinearGradient(-riser, 0, riser, 0); e.addColorStop(0, c[0].edge); e.addColorStop(1, c[1].edge); stick(g, e, 1.6, -riser, -deep + .8, riser, -deep + .8); }
@@ -246,7 +157,7 @@ ACTS.solo = ACTS.band;
 
 export const DJ = {kind: "dj", kit: []};
 export class Act {
-  constructor(dj) { Object.assign(this, {dj, set: null, want: DJ, up: 1, T: 0, last: 0, hit: {k: 0, s: 0, h: 0}, low: {s: 0, h: 0}, prev: {s: 0, h: 0}, at: {s: -1, h: -1}, slow: {}, turn: [0, 0], who: 0, swing: [0, 0], push: [0, 0], crash: 0, haze: null, bow: 0}); }
+  constructor(dj) { Object.assign(this, {dj, set: null, want: DJ, up: 1, T: 0, last: 0, hit: {k: 0, s: 0, h: 0}, low: {s: 0, h: 0}, prev: {s: 0, h: 0}, at: {s: -1, h: -1}, slow: {}, turn: [0, 0], who: 0, swing: [0, 0], push: [0, 0], crash: 0, haze: null, bow: 0, full: 0, struck: {k: [-9, -9], s: [-9, -9], h: [-9, -9], d: -9, c: -9}, hand: 0}); }
 
   hear(st, dt) {                          // the hits in the spectrum: a jump in the top is a hi-hat, one in the middle and the top a snare
     const b = st.levels || [], mean = (i, j) => { let s = 0; for (let k = i; k < j; k++) s += b[k] || 0; return s / (j - i) / 100; }, h = this.hit, f = Math.exp(-dt / 95);
@@ -257,16 +168,16 @@ export class Act {
         const o = this.low[k] = Math.min(this.low[k] + .02, v[k], this.prev[k]);
         if (v[k] - o > (k === "s" ? .16 : .12) && v[k] > this.prev[k] && this.T - this.at[k] > (k === "s" ? .19 : .1)) {
           this.at[k] = this.T; h[k] = lim(.55 + 1.2 * (v[k] - o)); this.low[k] = v[k]; this.turn[this.who ^= 1] = h[k];
-          if (k === "s" && v.s > .62 && st.kick > .5 && this.T - (this.big || 0) > 1.7) { this.big = this.T; this.crash = 1; this.push[1] += 2.6; }
-          this.push[k === "s" ? 1 : 0] += k === "s" ? .5 : .35;
+          if (k === "s" && v.s > .62 && st.kick > .5 && this.T - (this.big || 0) > 1.7) { this.big = this.T; this.crash = 1; this.push[1] += 2.6; if (this.full > .6) this.struck.c = this.T; }
+          this.push[k === "s" ? 1 : 0] += k === "s" ? .5 : .35; if (this.full > (k === "s" ? .55 : .15)) this.struck[k][this.who] = this.T;
         }
         this.prev[k] = v[k];
       }
       this.now = {voice: mean(22, 34), low: mean(6, 16), mid: mean(16, 40), all: mean(0, 48)};
     }
     for (const k in this.now) this.slow[k] = (this.slow[k] || 0) + (this.now[k] - (this.slow[k] || 0)) * (1 - Math.exp(-dt / 220));
-    if (st.section === 3 && this.part !== 3 && st.move === 1) { this.crash = 1; this.push[1] += 2.6; this.big = this.T; } this.part = st.section;
-    if (h.k > was + .3) this.push[0] += .3;
+    if (st.section === 3 && this.part !== 3 && st.move === 1) { this.crash = 1; this.push[1] += 2.6; this.big = this.struck.c = this.T; } this.part = st.section;
+    if (h.k > was + .3) { this.push[0] += .3; if (this.full > .5) this.struck.k[this.hand ^= 1] = this.T; if (this.full > .7 && h.k > .75) this.struck.d = this.T; }
     for (const i of [0, 1]) { const s = dt / 1000, o = this.swing; o[i + 2] = ((o[i + 2] || 0) + this.push[i] * st.move * (i ? 1 : -1) - o[i] * 210 * s) * Math.exp(-s * 3.4); o[i] = lim(o[i] + o[i + 2] * s, -.5, .5); this.push[i] = 0; }      // a cymbal swings on its stand
   }
 
@@ -275,7 +186,9 @@ export class Act {
     this.much = (this.much || 0) + (much - (this.much || 0)) * (1 - Math.exp(-dt / 400)); const e = this.much, bob = Math.abs(Math.sin(PI * b)) * e;
     const long = st.bpm > 150 ? 4 : 2, bow = on ? Math.sin(PI * b / long) * (.35 + .65 * lim((s.mid || 0) * 2)) * lim((s.all || 0) * 4) : 0; this.bow += (bow - this.bow) * (1 - Math.exp(-dt / 60));
     const beat = 1 - lim(frac(b * 2) * 2.2), fast = on ? gain * Math.max(h.h, .55 * beat * lim((s.all || 0) * 3) * (st.section === 0 ? .4 : 1)) : 0, k = on ? h.k : 0;
-    return {beat: b, still: !on, bob, dips: [0, .13, -.11].map(o => (1 - Math.abs(Math.sin(PI * (b + o)))) * 3.4 * e), dip: (1 - Math.abs(Math.sin(PI * b))) * 3 * e, sway: on ? gain * wave(calm ? 4 : 2) * (calm ? 1.7 : .8 + .8 * st.heat) * lim((s.all || 0) * 4) : 0,
+    const full = (st.loud || 0) ** 2.1 * lim((s.all || 0) * 6); this.full += (full - this.full) * (1 - Math.exp(-dt / (full > this.full || s.all < .05 ? 350 : 1200))); const ago = t => on ? this.T - t : 9, since = {}; for (const n in this.struck) { const t = this.struck[n]; since[n] = t.map ? t.map(ago) : ago(t); }
+    this.keys = (this.keys || [0, 0]).map((v, i) => v + (luck(Math.floor(b * 2) * 3 + i) * 2 - 1 - v) * (on ? 1 - Math.exp(-dt / 90) : 0));
+    return {beat: b, still: !on, frozen: !gain, gain, full: this.full, big: lim(this.full * 1.25 - .1), since, keys: this.keys, bob, dips: [0, .13, -.11].map(o => (1 - Math.abs(Math.sin(PI * (b + o)))) * 3.4 * e), dip: (1 - Math.abs(Math.sin(PI * b))) * 3 * e, sway: on ? gain * wave(calm ? 4 : 2) * (calm ? 1.7 : .8 + .8 * st.heat) * lim((s.all || 0) * 4) : 0,
       voice: on ? lim((s.voice || 0) * 1.7) : 0, wave: on ? lim(st.section === 3 || st.section === 1 && st.q > .6 ? .75 + .25 * wave(2) : .25 + .3 * wave(8)) : 0, wild: gain === 1 && on && (st.section === 3 || st.heat > .6 && !calm), force: lim(.2 + (s.all || 0) * 1.3) * gain,
       strum: on ? gain * Math.cos(2 * PI * b * (st.bpm > 135 || calm ? 1 : 2)) * lim((s.mid || 0) * 2.2) * (calm ? .7 : 1) : 0, pluck: on ? gain * Math.cos(2 * PI * b) * lim((s.low || 0) * 2) : 0, swell: on ? lim((s.mid || 0) * 1.6) : 0, slide: on ? luck(Math.floor(b)) * ease(lim(frac(b) * 3)) + luck(Math.floor(b) - 1) * (1 - ease(lim(frac(b) * 3))) : .3,
       tap: on ? [0, 1].map(i => Math.max(0, Math.sin(2 * PI * b + i * PI)) * lim((s.mid || 0) * 2)) : [0, 0], hit: on ? {k: h.k, s: h.s * gain, h: h.h * gain} : {k: 0, s: 0, h: 0}, k, fast, crash: on ? this.crash * gain : 0, swing: this.swing, turn: on ? this.turn.map((v, i) => gain * Math.max(v, .4 * lim(1 - frac(b + i * .5) * 3) * lim((s.all || 0) * 3))) : [0, 0], roll: on ? [k, Math.max(k > .8 ? 0 : k, h.s * .5 * gain)] : [0, 0],
@@ -284,7 +197,7 @@ export class Act {
 
   tones(col, lit) {                       // the lamps colour the edges; wood, brass and keys keep a little of their own
     const t = (own, k, tint = .35) => rgb(mix(INK, mix(own, col, tint), k)); lit = lim(lit);
-    return {ink: rgb(INK), rim: t(col, .22 + .6 * lit), dark: rgb(mix([10, 12, 19], col, .05 * lit)), tint: t(col, .1 + .32 * lit), neck: rgb(mix([24, 27, 38], col, .12 * lit)), wood: t(WOOD, .3 + .5 * lit, .3), copper: t(WOOD, .3 + .55 * lit, .15), gold: t(GOLD, .28 + .62 * lit, .3), pale: t(IVORY, .3 + .6 * lit, .3), white: t(IVORY, .5 + .5 * lit, .15), steel: rgb(mix([58, 66, 88], col, .3 * lit)), glow: t(col, .2 + .75 * lit), edge: t(col, .3 + .65 * lit)};
+    return {col, lit, ink: rgb(INK), rim: t(col, .22 + .6 * lit), dark: rgb(mix([10, 12, 19], col, .05 * lit)), tint: t(col, .1 + .32 * lit), neck: rgb(mix([24, 27, 38], col, .12 * lit)), wood: t(WOOD, .3 + .5 * lit, .3), copper: t(WOOD, .3 + .55 * lit, .15), gold: t(GOLD, .28 + .62 * lit, .3), pale: t(IVORY, .3 + .6 * lit, .3), white: t(IVORY, .5 + .5 * lit, .15), steel: rgb(mix([58, 66, 88], col, .3 * lit)), glow: t(col, .2 + .75 * lit), edge: t(col, .3 + .65 * lit)};
   }
 
   // box: {x: middle, y: floor line, w, h}; look: {a, b: the two lamp colours, lit: 0..1, off}; st: {act, levels: 48 bars, kick, beat, bpm, section, q, heat, move, t: seconds}
@@ -297,7 +210,7 @@ export class Act {
     const same = this.set.key === key; this.up = lim(this.up + (same ? dt / 800 : -dt / 700));
     if (!same && this.up <= 0) this.set = {key, ...this.want};
     const s = this.set, k = ease(this.up), lit = look.lit * (.15 + .85 * k);
-    if (s.kind !== "dj" && s.W !== W) { s.W = W; s.plan = s.kind === "orchestra" ? orchestra(W) : seats(s.kind, s.kit, W); s.keep = []; }
+    if (s.kind !== "dj" && s.W !== W) { s.W = W; s.plan = s.kind === "orchestra" ? seating(W, u) : seats(s.kind, s.kit, W); s.keep = []; }
     if (k <= 0) { this.mist(g, box, look, 1); return; }
     g.save();
     if (k < 1) { const e = 700 * u; g.beginPath(); g.rect(box.x - e, box.y - 400 * u, 2 * e, 400 * u + 1); g.clip(); if (st.move) g.translate(0, (1 - k) * 128 * u); else g.globalAlpha = k; }
@@ -305,7 +218,7 @@ export class Act {
     if (s.kind !== "dj" || s.kit.length) {
       const c = [look.a, look.b, mix(look.a, look.b, .5)].map(q => this.tones(q, lit)), m = this.moves(st, dt);
       g.translate(box.x, box.y); g.scale(u, u); g.lineCap = g.lineJoin = "round";
-      if (s.kind !== "dj") ACTS[s.kind](g, s, c, m);
+      if (s.kind !== "dj") ACTS[s.kind](g, s, c, m, dt);
       else { g.translate(-90, 0); s.keep = s.keep || []; PLAY.vocals(g, c[0], {...m, keep: {}, hair: 1}, 0); }          // hip-hop: somebody raps next to the DJ
     }
     g.restore();

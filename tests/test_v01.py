@@ -116,13 +116,13 @@ class Standen(unittest.TestCase):
         for i in range(0, int(self.demo.dur * 50), 25):
             c = Cue(t=i / 50, **self.demo.song.cue(i / 50))
             f = app.scene(c)
-            self.assertEqual(len(f), 8)
+            self.assertEqual(len(f), 9)
             self.assertIn(f[0], range(5))
-            self.assertTrue(0 <= f[1] <= 100 and 0 <= f[4] <= 100)
+            self.assertTrue(0 <= f[1] <= 100 and 0 <= f[4] <= 100 and 0 <= f[8] <= 100)
             self.assertLess(len(json.dumps(f)), 60)
         beelden, doet, sc, _ = app.Demo().frames(self.S)
         self.assertEqual(np.array(beelden).shape, (2, 6, 3))
-        self.assertTrue(doet and len(sc) == 8)
+        self.assertTrue(doet and len(sc) == 9)
 
 
 class Vanzelf(unittest.TestCase):
