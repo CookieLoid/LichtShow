@@ -971,7 +971,7 @@ class Show:
             if bar >= self.scene_end or self.scene_key != self.pal_key or bar < self.scene_end - 20:
                 self.new_scene(cue, pal)
         if not isinstance(self.done, int) or at < self.done or at > self.done + 2:
-            self.done = at - (cue.phase * 4 % 1 < 0.5)
+            self.done = int(at - (cue.phase * 4 % 1 < 0.5))
         if at > self.done:
             self.done = at
             z = self.scores(cue, s)
@@ -1109,9 +1109,10 @@ class Show:
 
     def grade(self, cue):
         """Houdt bij hoe goed deze opbouw is tegenover een doorsnee opbouw, -1..1, en zegt of hij te zwak is om te flitsen. Volgt traag, want op
-        gehoor verandert het oordeel onderweg."""
+        gehoor verandert het oordeel onderweg. Enkel in dansmuziek: in rustige muziek zegt die maat niets."""
         dt, self.gd_t = cue.t - self.gd_t, cue.t
-        self.gd = 2 * cue.good - 1 if not 0 <= dt < 1 else self.gd + min(1.0, dt / 0.8) * (2 * cue.good - 1 - self.gd)
+        g = (2 * cue.good - 1) * min(1.0, max(0.0, (cue.heat - 0.4) / 0.3))
+        self.gd = g if not 0 <= dt < 1 else self.gd + min(1.0, dt / 0.8) * (g - self.gd)
         self.faint = self.gd < (-0.55 if self.faint and 0 <= dt < 1 else -0.7)
         return self.faint
 
@@ -1146,15 +1147,14 @@ class Show:
             self.order = r.sample(range(n), n)
         # het bed: lamp na lamp erbij, met een hartslag die dieper en sneller wordt
         bed, lit = np.zeros((n, 3)), max(1.0, n * (0.2 + 0.85 * u) * (1 + 0.2 * g))
-        beats = 4 if u < 0.35 else 2
+        fast = min(1.0, max(0.0, (u - 0.3) / 0.1))      # van een slag per vier tellen naar een per twee, zonder sprong
         white = 0.5 * u ** 3 * s["white"]
         size = (0.33 + 0.65 * u if cue.run else 0.08 + 0.2 * p) if not cue.flash else max(0.12 + 0.26 * q, 0.6 - 2.4 * q)
-        size *= 1 + 0.3 * g
+        size *= 1 + 0.3 * g - 0.8 * max(0.0, -0.55 - g)       # een aanloop zonder flitsen blijft ook zacht
         turn = [pal[c % len(pal)] for c in (0, 1, 0, 2)]
         for j, i in enumerate(self.order):     # elke lamp een eigen kleur en slag: om de beurt, nooit allemaal gelijk
-            k = (x / beats + 0.5 * (j % 2)) % 1
-            dip = 0.5 + 0.5 * math.cos(2 * math.pi * k)     # zacht op en neer, geen flits
-            pulse = (1 - (0.4 if beats == 4 else 0.35) * dip) * (1 - 0.12 * (j % 3))
+            slow, quick = (0.5 + 0.5 * math.cos(2 * math.pi * (x / b + 0.5 * (j % 2))) for b in (4, 2))     # zacht op en neer, geen flits
+            pulse = (1 - 0.4 * (1 - fast) * slow - 0.35 * fast * quick) * (1 - 0.12 * (j % 3))
             c = x / 8 + j / n                  # lamp na lamp schuift door naar de volgende kleur
             mix = min(1.0, max(0.0, (c % 1 - 0.8) / 0.2))
             tint = fade(turn[(j + int(c)) % 4], turn[(j + int(c) + 1) % 4], mix)
