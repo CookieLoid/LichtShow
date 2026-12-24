@@ -11,7 +11,7 @@ import unicodedata
 
 VERSION = 1
 MAX = 20                    # zoveel eigen podia kun je bewaren
-ITEMS, PLACES, SPOTS, MOVERS = 180, 60, 24, 32      # hoogstens zoveel onderdelen, plaatsen voor lampen, spots en bewegende delen: anders wordt tekenen te traag
+ITEMS, PLACES, SPOTS, MOVERS = 220, 60, 24, 32      # hoogstens zoveel onderdelen, plaatsen voor lampen, spots en bewegende delen: anders wordt tekenen te traag
 SIZE = 60_000               # zo groot mag een podiumbestand zijn, in bytes
 GROUNDS = ("gloss", "wood", "grass", "dark")
 MOVES = ("turn", "sway", "breathe")

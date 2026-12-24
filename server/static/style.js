@@ -71,7 +71,7 @@ export class Style {
     if (e.part !== this.was) { if (e.part !== SILENT) this.mark = e.sway; this.was = e.part; }
     const mid = Math.abs(i - (n - 1) / 2), pair = Math.floor(mid), outer = mid > (n - 1) / 4, hard = e.heat > .5 && move === 1, b0 = e.sway - (this.mark || 0), b = b0 - .25 * pair + (b0 > 5 ? e.tempo / 66 : 0);
     if (e.part === SILENT) return null;                       // it stays where it was
-    if (e.part === BUILD) return hard && e.q > .96 ? 1 : 0;       // the last breath: ready to come down
+    if (e.part === BUILD) return 0;       // however long it takes: coming down is for the drop
     const turn = every => (Math.floor(b / every) + i) % 2, show = {all: 1, sky: 0, turns: turn(4), outer: +outer, sides: +((i < n / 2) === (Math.floor(b / 4) % 2 === 0)), half: i % 2, inner: +!outer};
     const plan = !hard || e.part === CALM ? ["sky", "half", "sky", "outer", "inner"] : e.part === DROP ? ["all", "turns", "sky", "outer", "all", "sides", "sky", "turns"] : ["sky", "turns", "sky", "all", "outer", "sky", "half"];
     return show[plan[Math.max(0, Math.floor(b / (!hard || e.part === CALM ? 32 : e.part === DROP ? 8 : 16))) % plan.length]];

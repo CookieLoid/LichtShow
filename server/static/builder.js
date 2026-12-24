@@ -6,7 +6,7 @@ import {BASE, water} from "./podium.js";
 import {DJ} from "./act.js";
 import {KINDS, GROUPS, amount, depth, has, paint} from "./decor.js";
 
-const LIMIT = {items: 180, spots: 24, places: 60, moves: 32}, WIDE = 16 / 9, SPECIAL = {band: "Performers", low: "Lasers on the floor", high: "Lasers up high"};
+const LIMIT = {items: 220, spots: 24, places: 60, moves: 32}, WIDE = 16 / 9, SPECIAL = {band: "Performers", low: "Lasers on the floor", high: "Lasers up high"};
 const lim = (x, a, b) => Math.min(b, Math.max(a, x)), r4 = v => Math.round(v * 1e4) / 1e4, copy = o => JSON.parse(JSON.stringify(o)), DEG = 180 / Math.PI;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 let root = null, stage, over, D, id, done, sel = null, tab = "add", undo = [], redo = [], saved = "", rev = 0, demo = false, lights = 0, drag = null, frames = null, kick = 0, coalesce = "", coalT = 0, guide = false, finger = matchMedia("(pointer: coarse)").matches, mark = -1;      // finger: the last touch was no mouse; mark: the part whose row in the list is pointed at

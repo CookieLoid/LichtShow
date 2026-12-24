@@ -108,7 +108,7 @@ export class Stage {
       const want = Math.sign(d) * Math.min(slow ? .3 : 1.25, Math.sqrt(1.6 * acc * Math.abs(d))); o.ov = (o.ov || 0) + Math.min(acc * step, Math.max(-acc * step, want - (o.ov || 0))); o.over = Math.min(1, Math.max(0, (o.over || 0) + o.ov * step));
       if (o.over > .002) {                // on its way from the sky to the crowd, or there: a real turn towards whoever is watching
         const f = o.over, B = (60 + (o.tilt - 38) * .45) * Math.PI / 180, W = o.p * .55 + u * .3; let a = Math.sin(A) * (1 - f) + Math.sin(W) * Math.sin(B) * f, b = -Math.cos(A) * (1 - f) + Math.cos(B) * f, c = Math.cos(W) * Math.sin(B) * f; const l = Math.hypot(a, b, c); a /= l; b /= l; c /= l;
-        const high = Math.max(20, floor - Y), eye2 = floor - .4 * high, r = Math.min(len / high, b > .02 ? 1.1 / b : 9, c > .02 ? 1.95 / c : 9), k = 2.4 / (2.4 - c * r);
+        const high = Math.max(20, floor - Y), eye2 = floor - .4 * high, r = Math.min(len / high * (1 + 2 * f), b > .02 ? 1.5 / b : 9, c > .02 ? 2.02 / c : 9), k = 2.4 / (2.4 - c * r);
         Object.assign(o, {dx: a, dy: -b, dz: Math.max(.25, c), lx: X(i) + a * hr, ly: Y + b * hr, ex: cx + ((X(i) - cx) / high + a * r) * k * high, ey: eye2 - (.6 - b * r) * k * high, k: Math.min(2, Math.max(k, 1.25 * (1 - f))), out: 1}); continue;
       }
       Object.assign(o, {dx: Math.sin(A), dy: Math.max(.1, Math.cos(A)), dz: .25, lx: X(i) + Math.sin(A) * hr, ly: Y - Math.cos(A) * hr, ex: X(i) + Math.sin(A) * len, ey: Y - Math.cos(A) * len, k: 1.25, out: 1});
@@ -135,7 +135,7 @@ export class Stage {
     L.forEach(({v, rgb}, i) => {
       if (v < .01) return;
       const {lx, ly, ex, ey, k, z, out, up, over} = this.heads[i], hr = R(i), l = Math.max(1, Math.hypot(ex - lx, ey - ly)), ux = -(ey - ly) / l, uy = (ex - lx) / l, flat = 1 - out, a = .13 * v * (1 - .3 * out) * (look.soft || 1) * (1 + .7 * (over || 0));       // thin cones on top of each other give a soft edge
-      const beam = b.createLinearGradient(lx, ly, ex, ey); beam.addColorStop(0, `rgba(${rgb},${a * 1.9})`); beam.addColorStop(.45, `rgba(${rgb},${a * .85})`); if (over) beam.addColorStop(.75, `rgba(${rgb},${a * (.38 + .2 * over)})`); beam.addColorStop(1, `rgba(${rgb},${up ? 0 : a * .22 * (1 - .6 * out)})`);
+      const beam = b.createLinearGradient(lx, ly, ex, ey); beam.addColorStop(0, `rgba(${rgb},${a * 1.9})`); beam.addColorStop(.45, `rgba(${rgb},${a * .85})`); if (over) beam.addColorStop(.75, `rgba(${rgb},${a * (.38 + .3 * over)})`); beam.addColorStop(1, `rgba(${rgb},${up ? a * .55 * (over || 0) : a * (.22 + .22 * out)})`);       // over the crowd it goes on until it leaves the picture
       b.fillStyle = beam;
       for (let j = 1; j < 9; j++) { const half = rx * .95 * z * k * j / 8, m = hr * .5 * j / 8, hx = half * (ux * out + (ux < 0 ? -1 : 1) * flat), hy = half * uy * out; b.beginPath(); b.moveTo(lx - ux * m, ly - uy * m); b.lineTo(lx + ux * m, ly + uy * m); b.lineTo(ex + hx, ey + hy); b.lineTo(ex - hx, ey - hy); b.fill(); }
     });
@@ -185,7 +185,12 @@ export class Stage {
     if (P && V.decor && !V.focus && !off) P.style.air(kind, g, e, w, h, floor, s, move);        // what floats through the air of this stage
     if (fire) fire.over(g, this.fire);
     if (V.crowd) e.crowd(g, w, h, s);
-    g.globalCompositeOperation = "lighter"; g.globalAlpha = .85; g.drawImage(this.layer, 0, half, bw, bh - half, 0, half * 2, bw * 2, (bh - half) * 2); g.globalAlpha = 1;
+    g.globalCompositeOperation = "lighter";
+    if (V.crowd) for (let j = 0, d = Math.max(2, Math.round(h * .005)); j < 8; j++) {       // the light reaches the first heads softly, not at one straight line
+      const y = half - (8 - j) * d; g.globalAlpha = .85 * (j + .5) / 8; g.drawImage(this.layer, 0, y, bw, d, 0, y * 2, bw * 2, d * 2);
+      if (beams) { const c = beams.height / h; g.drawImage(beams, 0, y * 2 * c, beams.width, 2 * d * c, 0, y * 2, w, 2 * d); }
+    }
+    g.globalAlpha = .85; g.drawImage(this.layer, 0, half, bw, bh - half, 0, half * 2, bw * 2, (bh - half) * 2); g.globalAlpha = 1;
     if (beams) { const c = beams.height * low / h; g.drawImage(beams, 0, c, beams.width, beams.height - c, 0, low, w, h - low); }       // laser light over the heads of the crowd
     g.globalCompositeOperation = "source-over";
     if (off) { g.fillStyle = "rgba(5,6,10,.45)"; g.fillRect(0, 0, w, h); }
