@@ -9,6 +9,7 @@ import multiprocessing
 import shutil
 import subprocess
 import threading
+import time
 from concurrent.futures import CancelledError, ProcessPoolExecutor
 
 import numpy as np
@@ -18,11 +19,13 @@ import analysis
 import features
 import rhythm
 import structure
+import surge
 import band
 import bounce
 import genre
 import hits
 import journey
+import memory
 import moments
 import toll
 import tease
@@ -30,6 +33,8 @@ import tones
 import vibe
 from maths import clamp
 
+RECENT = 600  # seconds that a song stays ready to play after it was last needed
+IDLE = 60  # seconds without work after which the separate process stops
 EXT = (".mp3", ".flac", ".wav", ".m4a", ".ogg", ".opus", ".aac", ".wma", ".aif", ".aiff")
 VERSION = 2  # layout of the features; other versions are unusable
 HEARD = 2  # only songs that certainly came from Spotify itself
@@ -155,6 +160,7 @@ def analyse_saved(path, name=""):
 
 
 def lower_priority():
+    memory.lean()
     if hasattr(os, "nice"):
         os.nice(10)
 
@@ -189,8 +195,15 @@ class Entry:
         self.path = path
         self.a = meta["analysis"]
         self._F = None
+        self.used = 0.0  # when this song was last needed
         self.gate = threading.RLock()
-        self.top = self.drive = self.pace = self.wave = self.flow = self.trip = None
+        self._blank()
+        lo, hi = genre_range(meta.get("genre", ""))
+        self.club = min(max(self.a["club"], lo), hi)
+
+    def _blank(self):
+        """Nothing calculated yet."""
+        self.top = self.drive = self.pace = self.wave = self.flow = self.trip = self.falls = self.growl = None
         self.energy = None
         self.genres = []
         self.like = ""
@@ -212,8 +225,20 @@ class Entry:
         self.force = None
         self.nature = (0.0, 0.4, 0.0)
         self.traits = None
-        lo, hi = genre_range(meta.get("genre", ""))
-        self.club = min(max(self.a["club"], lo), hi)
+
+    def forget(self):
+        """Lets go of everything that ready() calculated. If the song plays again, it calculates the same again."""
+        with self.gate:
+            if self._F is None and time.monotonic() - self.used > RECENT:
+                self._blank()
+
+    def shape(self):
+        """The waveform for the page."""
+        with self.gate:
+            self.used = time.monotonic()
+            if self.wave is None:
+                self.wave = wave(np.asarray(self.F, np.float32))
+            return self.wave
 
     @property
     def F(self):
@@ -228,6 +253,7 @@ class Entry:
 
     def ready(self):
         with self.gate:  # the reanalysis and the light can prepare the same song at the same time
+            self.used = time.monotonic()
             return self._ready()
 
     def _ready(self):
@@ -286,6 +312,12 @@ class Entry:
             for q in self.teases:
                 q["good"] = self.rate(q["top"])
         return self
+
+    def growls(self):
+        """Does it sound like dubstep, whatever the names say?"""
+        if self.growl is None:
+            self.growl = self.meta["source"] != "plan" and bounce.sniff(self.F)
+        return self.growl
 
     def rate(self, end):
         """How good the build-up ending at `end` (s) is, 0..1. What happens in the last breath before the drop does
@@ -365,6 +397,10 @@ class Entry:
                     held = (pos - q["top"]) * a["bpm"] / 60
                     tension = 0.3
         F = self.F
+        if self.falls is None:
+            self.falls = surge.course(F) if self.meta["source"] != "plan" else (np.zeros(0, int), [])
+        parts, falls = self.falls
+        past = bisect.bisect_right(falls, pos)
         if self.trip is None:  # the course of the whole song, on the bars the show counts
             num = np.asarray(getattr(self, "num", np.arange(len(b))))
             on1 = np.flatnonzero(num % 4 == 0)
@@ -391,7 +427,10 @@ class Entry:
         wall = float(self.wall[min(max(int(pos * features.FPS), 0), len(self.wall) - 1)]) if len(self.wall) else 0.0
         kaal, gat = (float(q) for q in self.bare[:, min(max(int(pos * 10), 0), self.bare.shape[1] - 1)])
         note, tune = tones.at(self.notes, self.tune, pos)
-        return dict(step=step if held is None and sec == "build" else 0, note=note, tune=tune,
+        return dict(course=int(parts[min(max(int(pos * 10), 0), len(parts) - 1)]) if len(parts) else None,
+                fell=min(pos - falls[past - 1], surge.NEVER - 1) if past else surge.NEVER,
+                falls=falls[past] - pos if past < len(falls) else None,
+                step=step if held is None and sec == "build" else 0, note=note, tune=tune,
                 wub=bounce.wub(F, int(pos * features.FPS)) if sec in ("drop", "groove") else 0.0,
                 toll=float(self.toll[min(max(int(pos * 10), 0), len(self.toll) - 1)]),
                 air=float(self.air[min(max(int(pos * 2), 0), len(self.air) - 1)]), bare=kaal, gap=gat, good=good,
@@ -491,7 +530,7 @@ class Library:
         os.makedirs(folder, exist_ok=True)
         self.items = {}
         self.busy = ""
-        self.pool = None
+        self.pool, self.hold, self.running, self.worked = None, threading.Lock(), 0, 0.0
         self.gen = 0
         for f in os.listdir(folder):
             if f.endswith(".json"):
@@ -501,6 +540,7 @@ class Library:
                     if m.get("source") == "spotify" and m.get("heard") != HEARD:
                         continue  # learned when the PC program could still hear another program: learn again
                     if m.get("version") == VERSION:
+                        m["analysis"] = memory.pack(m["analysis"])
                         self.items[m["id"]] = Entry(m, os.path.join(folder, f[:-5] + ".npy"))
                 except (OSError, ValueError, KeyError) as e:
                     print("Skipped:", f, e)
@@ -512,9 +552,28 @@ class Library:
         """Runs heavy calculations in a separate low-priority process."""
         if self.closed:
             raise Closed
-        if self.pool is None:
-            self.pool = ProcessPoolExecutor(1, multiprocessing.get_context("spawn"), lower_priority)
-        return self.pool.submit(fn, *args).result()
+        with self.hold:
+            if self.pool is None:
+                self.pool = ProcessPoolExecutor(1, multiprocessing.get_context("spawn"), lower_priority)
+            job = self.pool.submit(fn, *args)
+            self.running += 1
+        try:
+            return job.result()
+        finally:
+            with self.hold:
+                self.running, self.worked = self.running - 1, time.monotonic()
+
+    def tidy(self):
+        """Every now and then: gives back the memory of songs that are over, and of the process that has nothing to
+        do."""
+        with self.hold:
+            if self.pool and not self.running and time.monotonic() - self.worked > IDLE:
+                self.pool.shutdown(wait=False)
+                self.pool = None
+        for e in list(self.items.values()):
+            if e.drive is not None or e.wave is not None:
+                e.forget()
+        memory.trim()
 
     def add(self, tid, title, artist, source, F, a=None, **extra):
         if a is None:
@@ -526,7 +585,7 @@ class Library:
             json.dump(m, f)
         os.replace(p + ".new.npy", p + ".npy")
         os.replace(p + ".tmp", p + ".json")
-        return self.show(Entry(m, p + ".npy"))
+        return self.show(Entry({**m, "analysis": memory.pack(a)}, p + ".npy"))
 
     def show(self, e):
         self.items = {**self.items, e.meta["id"]: e}  # new dict: safe towards other threads
@@ -545,7 +604,7 @@ class Library:
         with open(p + ".tmp", "w", encoding="utf8") as f:
             json.dump(m, f)
         os.replace(p + ".tmp", p + ".json")
-        return self.show(Entry(m, e.path))
+        return self.show(Entry({**m, "analysis": memory.pack(a)}, e.path))
 
     def remove(self, tid):
         if tid in self.items:
@@ -611,8 +670,9 @@ class Library:
                 for k, e in sorted(self.items.items(), key=lambda x: x[1].meta["title"].lower())]
 
     # --- own files -------------------------------------------------------
-    def scan(self):
-        """Analyses new music files. Runs in its own thread."""
+    def scan(self, settled=0):
+        """Analyses new music files. Runs in its own thread. `settled`: only files that nobody has touched for this
+        many seconds, so one that is still being copied has to wait."""
         if self.busy:
             return
         skipf = os.path.join(self.dir, "overgeslagen2.txt")
@@ -647,6 +707,8 @@ class Library:
                     if f.lower().endswith(EXT) and not f.startswith("._"):
                         st, rel = os.stat(p), os.path.relpath(p, self.music)
                         tid = f"file:{rel}:{st.st_size}:{int(st.st_mtime)}"
+                        if settled and 0 <= time.time() - max(st.st_mtime, st.st_ctime) < settled:
+                            continue
                         if tail(tid, f) not in have:
                             todo.append((genre_range(rel)[0] == 0, tid, p, rel))
             todo.sort()  # dance music first

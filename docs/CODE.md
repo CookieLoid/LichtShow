@@ -38,6 +38,9 @@ sound (PC program or phone) ──> features.py   21 numbers, 50 times a second
 | the same for a song nobody knows yet | `server/hearing.py`, `server/klap.py` (is this really the drop?) |
 | the forecast on the play bar | `server/ahead.py`, `server/turns.py` |
 | how dubstep bounces | `server/bounce.py` |
+| how a song nobody can name is recognised as dubstep | `Sniff` in `server/bounce.py` |
+| calm, full and dropping parts of dubstep | `server/surge.py` |
+| how much memory the server keeps | `server/memory.py`, and `tidy` and `RECENT` in `server/library.py` |
 | when lasers join in, and which figure they draw | `server/laserist.py` (when), `server/laser.py` (figures) |
 | how the spots on the stage move | `server/motion.py` |
 | who plays on the stage | `server/band.py` (who), `server/static/act.js` and `orchestra.js` (drawing) |
@@ -45,7 +48,8 @@ sound (PC program or phone) ──> features.py   21 numbers, 50 times a second
 | a stage, or a part to build stages from | `server/static/stages.js`, `decor.js`, and `KINDS` in `server/stages.py` |
 | the pictures on the LED wall | `server/static/fx.js` and `pics.js`, words in `server/lyrics.py` |
 | a text or a translation | `server/static/words.js` |
-| what the PC program listens to | `agent/pc.py` |
+| what the PC program listens to | `agent/pc.py` (`sound.pyw` runs it without a window, `install-sound.ps1` installs it) |
+| how a long title slides | `server/static/slide.js` |
 
 ### Add a laser figure
 

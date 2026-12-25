@@ -15,9 +15,9 @@ export class Lasers {
         {q: [], now: null, was: null, out: 0, v: 0, armed: false, lead: 0, level: 0, c: [120, 255, 160]});
   }
 
-  push(two, n) {
-    for (let i = 0; i < n; i++)
-      this.q.push(two ? two[two.length - n + i] || null : null);
+  // the pictures since the previous message; none at all means dark, an empty list that there is nothing new yet
+  push(list, n) {
+    this.q.push(...list || Array(n).fill(null));
     if (this.q.length > 8)
       this.q.splice(0, this.q.length - 5);
   }
@@ -26,7 +26,7 @@ export class Lasers {
     if (this.q.length) {
       this.was = this.now;
       this.now = this.q.shift();
-    }
+    } else this.was = this.now;             // a picture is late: hold still, do not play the last step again
   }
 
   step(dt, still) {
@@ -39,7 +39,7 @@ export class Lasers {
     this.lead += ((f ? f[1] / 100 * Math.min(1, this.level * 1.5) : 0) - this.lead) * (1 - Math.exp(-dt / 70));
     if (f)
       // the colour they show right now
-      this.c = f[5] < 10 && f[6] > 25 ? [f[10], f[11], f[12]] : [f[7], f[8], f[9]];
+      this.c = f[5] < 10 && f[3] <= 50 && f[6] > 250 ? [f[10], f[11], f[12]] : [f[7], f[8], f[9]];
   }
 
   see(X, Y, Z) {
@@ -84,13 +84,14 @@ export class Lasers {
     g.globalCompositeOperation = "lighter";
     g.lineCap = g.lineJoin = "round";
     // smooth between two pictures, but a real jump stays a jump
-    const v = (i, near) => Math.abs(f[i] - p[i]) > near ? f[i] : p[i] + (f[i] - p[i]) * mix;
+    const v = (i, near) => Math.abs(f[i] - p[i]) > near * 10 ? f[i] : p[i] + (f[i] - p[i]) * mix;
     const level = f[0] / 100, lines = f[2], round = f[3] > 50, sheet = f[4] / 100, grad = f[5] / 100,
-        flow = f[6] / 100, A = [f[7], f[8], f[9]], B = [f[10], f[11], f[12]], H = this.H;
+        turn = ((f[6] - p[6]) / 1000 + 1.5) % 1 - .5,
+        flow = Math.abs(turn) > .1 ? f[6] / 1000 : (f[6] / 1000 - turn * (1 - mix) + 1) % 1, A = [f[7], f[8], f[9]], B = [f[10], f[11], f[12]], H = this.H;
     const show = small ? Math.max(3, Math.round(lines * .6)) : lines, bins = grad < .1 ? 1 : 8,
         thick = (small ? .8 : lines > 5 ? 1.15 : 1.8) * (small ? 1 : Math.max(.75, s));
     const tone = t => {
-      const m = bins === 1 ? (flow > .25 ? 1 : 0) : lim(.5 + 3 * Math.sin(TAU * (flow + .42 * t * grad)));
+      const m = bins === 1 ? (!round && flow > .25 ? 1 : 0) : lim(.5 + 3 * Math.sin(TAU * (flow + .42 * t * grad)));
       return A.map((c, z) => c + (B[z] - c) * m);
     };
     for (let i = 0; i < N; i++) {
@@ -99,8 +100,8 @@ export class Lasers {
       const e = this.few && f[HEAD + 2 * N + i - SIDE] > f[HEAD + 2 * N + i] ? i - SIDE : i;
       const gate = f[HEAD + 2 * N + e] / 100 * level;
       if (gate < .03) continue;
-      const {ox, oy, X, Y} = this.at[i], a = v(HEAD + e, 30) / 100 * 1.3, wide = v(HEAD + N + e, 30) / 100 * 1.5,
-          lean = v(HEAD + 3 * N + e, 30) / 100, [rise, least] = this.aim(i, lean, round ? wide : 0), rays = [];
+      const {ox, oy, X, Y} = this.at[i], a = v(HEAD + e, 30) / 1000 * 1.3, wide = v(HEAD + N + e, 30) / 1000 * 1.5,
+          lean = v(HEAD + 3 * N + e, 30) / 1000, [rise, least] = this.aim(i, lean, round ? wide : 0), rays = [];
       for (let j = 0; j < show; j++) {
         const u = show > 1 ? j / (show - 1) * 2 - 1 : 0, psi = TAU * (j / show + flow),
             th = a + (round ? wide * Math.cos(psi) : wide * u), el = rise + (round ? wide * Math.sin(psi) : 0);
@@ -277,7 +278,7 @@ export class Lasers {
       if (off) return;
       const lit = f[HEAD + 2 * N + i] / 100 * this.level;
       if (lit < .05) return;
-      const r = (small ? 4 * s : 11 * Math.max(this.u, .45 * s)) * (.7 + .5 * lit) * (.7 + 1.5 * (f[HEAD + 3 * N + i] / 100) ** 2),
+      const r = (small ? 4 * s : 11 * Math.max(this.u, .45 * s)) * (.7 + .5 * lit) * (.7 + 1.5 * (f[HEAD + 3 * N + i] / 1000) ** 2),
           q = g.createRadialGradient(ox, oy, 0, ox, oy, r), c = this.c;
       q.addColorStop(0, `rgba(${c.map(v => Math.round(v * .4 + 153))},${.95 * lit})`);
       q.addColorStop(.16, `rgba(${c},${.62 * lit})`);

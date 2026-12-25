@@ -8,9 +8,11 @@ import time
 
 import numpy as np
 
+import bounce
 import features
 import genre
 import meters
+import surge
 from config import LOOK, PALETTES, SIM, VERSION, clean, palettes
 from library import Entry, wave
 from preview import Demo
@@ -122,32 +124,43 @@ class Page:
                     drops=[d for d in e.a["drops"] if d < e.until],
                         builds=[b for b in e.ready().flow[1] if b[1] < e.until], breaks=[])
         if e:
-            if e.wave is None:
-                e.wave = wave(np.asarray(e.F, np.float32))
             a = e.a
             lead = self.known is not None or e.meta["source"] != "plan"  # only show drops that the light follows too
-            return dict(id=t["id"], full=True, bins=e.wave, dur=a["dur"], drops=a["drops"] if lead else [],
+            return dict(id=t["id"], full=True, bins=e.shape(), dur=a["dur"], drops=self.falls(e) if lead else [],
                     builds=e.ready().flow[1] if lead else [], breaks=a["breaks"])
         v = self.learn.view() if self.learn.track and self.learn.track["id"] == t["id"] else None
         return dict(id=t["id"], full=False, bins=wave(*v) if v else [], dur=t["dur"], drops=[], builds=[], breaks=[])
 
+    @staticmethod
+    def falls(e):
+        """The drops to show. Dubstep hides them from the ordinary analysis, see surge.py."""
+        e.ready()
+        if bounce.bouncy(e.genres, e.like, e.growls()) < 0.75 or e.meta["source"] == "plan":
+            return e.a["drops"]
+        if e.falls is None:
+            e.falls = surge.course(e.F)
+        return e.falls[1] or e.a["drops"]
+
     def course(self, e):
         """How a song from the library progresses, as the algorithm sees it."""
-        if e.wave is None:
-            e.wave = wave(np.asarray(e.F, np.float32))
         a = e.a
-        return dict(id=e.meta["id"], full=True, bins=e.wave, dur=a["dur"], drops=a["drops"],
-                builds=Entry(e.meta, e.path).ready().flow[1], breaks=a["breaks"])
+        q = Entry(e.meta, e.path).ready()
+        return dict(id=e.meta["id"], full=True, bins=e.shape(), dur=a["dur"], drops=self.falls(q),
+                builds=q.flow[1], breaks=a["breaks"])
 
     def message(self, i):
         bars, kick = self.meters()
         late = time.monotonic() - (self.s["delay_ms"] / 1000 if self.queue else 0)
         # the whole list: with a slow speaker this lies up to 1.5 s back
-        then = [q for q in self.scenes if q[0] <= late][-2:]
-        # the last two frames: this way the page shows every flash
-        m = {"lamps": self.frames, "sp": bars, "k": kick, "fx": then[-1][1] if then else None}
-        if any(q[2] for q in then):  # two laser frames, like those of the lamps
-            m["lz"] = [q[2] for q in then]
+        then = [q for q in self.scenes if q[0] <= late][-4:]
+        # every frame since the previous message, once: this way the page shows every flash and moves evenly
+        new = min(max(self.drawn - self.shipped, 1), len(self.frames))
+        self.shipped = self.drawn
+        m = {"lamps": self.frames[-new:], "sp": bars, "k": kick, "fx": then[-1][1] if then else None}
+        fresh = [q[2] for q in then if q[0] > self.shown_t or late < self.shown_t]
+        self.shown_t = late
+        if any(fresh) or not fresh and then and then[-1][2]:  # an empty list: nothing new yet, keep what there is
+            m["lz"] = fresh
         if then and then[-1][3]:  # where each spot points now; without this they hang still
             m["mv"] = then[-1][3]
         if self.viewers:
@@ -171,9 +184,11 @@ class Page:
         return m
 
     async def broadcast(self):
-        i = 0
+        i, nxt = 0, time.monotonic()
         while True:
-            await asyncio.sleep(1 / 25)
+            # exactly 25 times a second: the time a message takes to make does not come on top of it
+            nxt = max(nxt + 0.04, time.monotonic() - 0.04)
+            await asyncio.sleep(max(0, nxt - time.monotonic()))
             i += 1
             if not self.clients:
                 continue

@@ -17,6 +17,7 @@ import numpy as np
 from aiohttp import WSMsgType, web
 
 import config
+import memory
 import stages
 from config import BUILD, HERE, LOOK, MUSIC, PORT, SIM, VERSION, clean, palettes
 from core import Core
@@ -576,9 +577,24 @@ async def local(app):
         await run.cleanup()
 
 
+async def newcomers():
+    """New songs in the music folder are learned by themselves, without a restart or a button."""
+    while True:
+        await asyncio.sleep(600)
+        if not core.lib.busy:
+            await asyncio.to_thread(core.lib.scan, 60)
+
+
+async def tidy():
+    """Once a minute, everything that is no longer needed goes back to the system."""
+    while True:
+        await asyncio.sleep(60)
+        await asyncio.to_thread(core.lib.tidy)
+
+
 async def on_start(app):
     for loop in (core.lights, core.genre_loop, core.names_loop, core.calib_loop, core.hue_loop, core.matcher,
-            core.broadcast, core.sp.run):
+            core.broadcast, core.sp.run, newcomers, tidy):
         core.spawn(core.keep(loop))
     core.spawn(asyncio.to_thread(core.lib.scan))
     core.spawn(asyncio.to_thread(Demo.load))
@@ -613,6 +629,7 @@ def site():
 
 def main():
     global core
+    memory.lean()
     core = Core()
     app = site()
     app.on_startup.append(on_start)

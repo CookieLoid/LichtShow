@@ -20,6 +20,7 @@ import hearing
 import meters
 import moments
 import stages
+import surge
 from config import DEFAULTS, LOCKED, LOOK, MUSIC, PRESETS, SIM, STAGE, clean, modern, palettes
 from following import Following
 from hue import Hue
@@ -90,6 +91,8 @@ class Core(Following, Page):
         self.colours, self.cue, self.known = np.zeros((6, 3)), Cue(), None
         self.gone_key, self.gone = None, (0.0, 0.0)     # what just dropped away in the music, and for which sound
         self.frames = []  # the last frames, for the stage on the page
+        self.drawn = self.shipped = 0  # how many frames there have been, and how many the page has
+        self.shown_t = 0.0  # up to which moment the page has the lasers
         # and what else happens on that stage, delayed just like the lamps
         self.scenes = collections.deque(maxlen=100)
         self.demos, self.demo = set(), None  # pages that want to see the demo song
@@ -311,7 +314,8 @@ class Core(Following, Page):
         """How much this music bounces; a new verdict slides in within half a second."""
         e, src = self.sounding(), self.source(now)
         ear = self.ears[src] if src else None
-        want = bounce.bouncy(names, e.like if e else ear.what if ear and ear.sure > 0.5 else None)
+        want = bounce.bouncy(names, e.like if e else ear.what if ear and ear.sure > 0.5 else None,
+                e.growls() if e else bool(src) and self.live[src].sniff.yes)
         self.bounce += clamp(want - self.bounce, -0.04, 0.04)
         return self.bounce
 
@@ -362,7 +366,8 @@ class Core(Following, Page):
         kaal, gat = self.gone
         note, tune = lv.tones.at((t - lv.time_of(0)) * features.FPS)
         wub = bounce.wub(lv.F, len(lv.F) - 1) if len(lv.F) else 0.0
-        return Cue(t=now, step=lv.step, wub=wub, note=note, tune=tune, air=mo.air, toll=mo.toll, bare=kaal, gap=gat,
+        return Cue(t=now, course=lv.surge.part, fell=lv.surge.since(), doubt=lv.surge.doubt(),
+                step=lv.step, wub=wub, note=note, tune=tune, air=mo.air, toll=mo.toll, bare=kaal, gap=gat,
                 lean=lv.ahead.lean(), power=lv.ahead.power(),
                 good=lv.ahead.feel.good if lv.section == "build" or climb and climb.run else 0.5,
                 omen=lv.ahead.omen(), mid=lv.mid, swell=lv.swell(t), wall=mo.wall, bloom=mo.voice, drum=drum,
@@ -438,12 +443,13 @@ class Core(Following, Page):
                 e, names = self.feel()
                 self.cue.vim = genre.lively(names, self.cue.vim)
                 want = genre.heat(e, self.cue.vim, names)
-                # a new genre verdict slides in, without a jolt
-                self.heat += clamp(want - self.heat, -0.01, 0.01)
+                self.cue.bounce = self.bouncing(names, now)
+                # a new genre verdict slides in, without a jolt; only a drop opens everything at once
+                want, up = surge.steer(self.cue, want)
+                self.heat += clamp(want - self.heat, -0.01, up)
                 self.cue.heat = self.heat
                 self.cue.zest = genre.groovy(names, self.cue.zest)
                 self.cue.edge = genre.edge(names)
-                self.cue.bounce = self.bouncing(names, now)
                 bad = [k for k, v in vars(self.cue).items() if isinstance(v, float) and not np.isfinite(v)]
                 if bad:
                     raise ValueError("not a number: " + ", ".join(bad))
@@ -475,7 +481,8 @@ class Core(Following, Page):
                     if repr(e) not in self.told:
                         self.told.add(repr(e))
                         traceback.print_exception(e)
-            self.frames = [*self.frames[-1:], (np.clip(self.colours, 0, 1) * 255).astype(int).tolist()]
+            self.drawn += 1
+            self.frames = [*self.frames[-3:], (np.clip(self.colours, 0, 1) * 255).astype(int).tolist()]
             nxt = max(nxt + 0.02, now)
             await asyncio.sleep(max(0, nxt - time.monotonic()))
 

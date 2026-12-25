@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 
 sys.path[:0] = [os.path.join(os.path.dirname(__file__), "..", "server"), os.path.dirname(__file__)]
-from bounce import bouncy, wub
+from bounce import bouncy, sniff, wub
 from config import DEFAULTS
 from show import Show
 from tuning import Cue
@@ -28,6 +28,21 @@ def play(growl, n=6, bounce=1.0, section="groove", secs=8, heat=0.9, **settings)
 def stroke(t):
     """A short stroke of the bass every two seconds."""
     return 1.0 if t % 2 < 0.12 else 0.0
+
+
+class OpGehoor(unittest.TestCase):
+    def test_naam_gaat_voor(self):
+        """What it sounds like only counts when no name says that it is something else."""
+        self.assertEqual(bouncy([], None, True), 1.0)
+        self.assertEqual(bouncy(["electronic"], None, True), 1.0)
+        for name in ("hardstyle", "Pop", "Hip-Hop", "Drum & Bass", "Industrial"):
+            self.assertEqual(bouncy([name], None, True), 0.0, name)
+        self.assertEqual(bouncy(["Pop", "Dubstep"], None, True), 1.0)
+        self.assertEqual(bouncy(["electronic"], None, False), 0.0)
+
+    def test_stil_en_kort_is_geen_dubstep(self):
+        for F in (np.zeros((0, 21)), np.zeros((100, 21)), np.zeros((3000, 21))):
+            self.assertFalse(bool(sniff(F)))
 
 
 class Veren(unittest.TestCase):

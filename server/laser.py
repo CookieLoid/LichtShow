@@ -151,12 +151,14 @@ class Lasers:
         if self.level < 0.02:
             self.level = 0.0 if not want else self.level
             return None
-        r = lambda v, k=100: np.round(np.asarray(v) * k).astype(int).tolist()
+        # directions in thousandths: in hundredths a slow ray would visibly go in steps
+        r = lambda v, k=1000: np.round(np.asarray(v) * k).astype(int).tolist()
         rgb = r(np.clip(self.colour, 0, 1), 255)
         return [round(100 * self.level), round(100 * self.lead), self.lines, round(100 * self.round),
                 round(100 * self.sheet),
-                round(100 * self.grad), round(100 * (self.flow % 1 if self.grad >= 0.1 else 0.5 * self.pair)),
-                    *rgb[0], *rgb[1], *r(self.aim), *r(self.spread), *r(np.clip(self.shine, 0, 1)),
+                round(100 * self.grad),
+                round(1000 * (self.flow % 1 if self.grad >= 0.1 or self.round else 0.5 * self.pair)),
+                    *rgb[0], *rgb[1], *r(self.aim), *r(self.spread), *r(np.clip(self.shine, 0, 1), 100),
                         *r(np.clip(self.tilt, 0, 0.95))]
 
     # --- the figures --------------------------------------------------------------

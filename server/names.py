@@ -40,12 +40,17 @@ class Names:
         the app hears itself: an artist sometimes makes something very different, so what does not match the sound
         does not count."""
         a, out, said = genre.norm(artist or ""), {}, 0
+        # the store says dubstep and the artist is said to play metal: that is somebody else with the same name
+        song = [n for n, _ in self.tags.get(a + "||" + genre.norm(clean(title)), [])
+                if genre.named(n) and genre.exact(n) == 1]
+        namesake = song and not genre.guitars(song) and genre.named(*song)[0] >= 0.6 and genre.guitars(
+                [n for n, _ in self.tags.get(a, [])])
         for key, most in ((a, 1.0), (a + "|" + genre.norm(clean(album)), 1.5),
                 (a + "||" + genre.norm(clean(title)), 0.0)):
             tags = ([(n, c)
                     for n, c in self.tags.get(key, []) if genre.named(n)
                     and (heard is None or "||" in key or genre.fits(n, heard))]
-                    if a else [])
+                    if a and not (namesake and key == a) else [])
             votes = sum(c for _, c in tags)
             if not votes:
                 continue
@@ -64,11 +69,13 @@ class Names:
     @classmethod
     def pick(cls, artist, d):
         """The genres of the right artist from the answer: the name must really be the same."""
+        who, also = genre.norm(artist), []
         for a in d.get("artists") or []:
-            names = [a.get("name", "")] + [q.get("name", "") for q in a.get("aliases") or []]
-            if a.get("score", 0) >= 90 and genre.norm(artist) in [genre.norm(n) for n in names]:
+            if genre.norm(a.get("name", "")) == who and a.get("score", 0) >= 80:
                 return cls.tagged(a)
-        return []
+            if a.get("score", 0) >= 90 and who in [genre.norm(q.get("name", "")) for q in a.get("aliases") or []]:
+                also.append(a)  # known under this name too: only if nobody is really called that
+        return cls.tagged(also[0]) if also else []
 
     @classmethod
     def pick_album(cls, artist, album, d):

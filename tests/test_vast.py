@@ -13,6 +13,7 @@ import analysis
 import features
 import app
 import config
+import library
 from lamps import Brake
 from show import Show
 from tuning import Cue
@@ -98,6 +99,46 @@ class TrageSpeaker(unittest.TestCase):
                 m = c.message(0)
                 self.assertTrue(m["fx"] and m["lz"] and m["mv"], ms)
                 self.assertAlmostEqual(99 - m["fx"][0], ms / 20, delta=6)
+
+    def test_elk_laserbeeld_precies_een_keer(self):
+        """The page gets every picture once: twice or not at all looks as if the lasers have a lower frame rate."""
+        with tempfile.TemporaryDirectory() as d:
+            config.DATA = d
+            c, got, lamps = app.Core(), [], 0
+            c.s["delay_ms"] = 0
+            real, t0 = time.monotonic, time.monotonic()
+            try:
+                for i in range(200):
+                    now = t0 + i / 50
+                    time.monotonic = lambda now=now: now
+                    c.scenes.append((now, [i], [i], [i]))
+                    c.drawn += 1
+                    c.frames = [*c.frames[-3:], [i] * 18]
+                    if i % 7 in (1, 3, 6):  # messages never come perfectly evenly
+                        m = c.message(0)
+                        got += [q[0] for q in m.get("lz", [])]
+                        lamps += len(m["lamps"])
+            finally:
+                time.monotonic = real
+            self.assertEqual(got, list(range(got[0], got[-1] + 1)))
+            self.assertGreater(len(got), 180)
+            self.assertAlmostEqual(lamps, 200, delta=6)
+
+
+class NieuweNummers(unittest.TestCase):
+    def test_half_gekopieerd_moet_wachten(self):
+        """A song that is still being copied into the music folder is left alone until it is complete."""
+        with tempfile.TemporaryDirectory() as d:
+            music = os.path.join(d, "music")
+            os.makedirs(music)
+            with open(os.path.join(music, "new.mp3"), "wb") as f:
+                f.write(b"x" * 1000)
+            L, seen = library.Library(os.path.join(d, "tracks"), music), []
+            L.work = lambda f, p, *a: seen.append(p)
+            L.scan(60)
+            self.assertEqual(seen, [])
+            L.scan()
+            self.assertEqual(len(seen), 1)
 
 
 if __name__ == "__main__":

@@ -92,6 +92,11 @@ class Cue:
     tune: float = 0.0  # how clearly there are notes to follow, 0..1
     bounce: float = 0.0  # how much this music bounces, as dubstep does, 0..1 (see bounce.py)
     wub: float = 0.0  # how open the growling bass is right now, 0..1
+    # dubstep: calm (0), in between (1) or full (2), and seconds since its last drop (see surge.py)
+    course: int | None = None
+    fell: float = 99.0
+    doubt: bool = False  # it is not certain yet that this really is the first drop
+    falls: float | None = None  # and seconds until the next one, if the song is known
     song: str = ""  # which song: the story of the lamps starts again for each song
     part: str = ""              # intro, calm, build, drop, groove, outro
     look: int | None = None  # parts with the same number sound the same and get the same look

@@ -123,7 +123,8 @@ export class Stage {
         move = still ? 0 : easy ? .4 : 1, hang = off || still || !V.moving, laser = V.lasers && !still;
     const dt = Math.max(0, Math.min(200, now - this.last));
     this.last = now;
-    this.acc += dt;
+    // a little faster or slower, so there are always a few pictures waiting: a late message then goes unnoticed
+    this.acc += dt * Math.min(1.2, Math.max(.85, 1 + .06 * (this.q.length - 2.5)));
     while (this.acc >= 20) {
       this.acc -= 20;
       if (this.q.length) {

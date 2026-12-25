@@ -205,6 +205,18 @@ class Opzoeken(unittest.TestCase):
         self.assertEqual(names.Names.pick("de band", self.BAND)[0], ("nu metal", 8))
         self.assertEqual(names.Names.pick("Onbekend", self.BAND), [])
 
+    def test_naamgenoot(self):
+        """RIOT makes dubstep; Riot V, once called Riot, makes metal."""
+        metal = dict(name="Riot V", score=100, aliases=[dict(name="Riot")], tags=[dict(name="heavy metal", count=5)])
+        duo = dict(name="RIOT", score=88, tags=[dict(name="dubstep", count=3)])
+        self.assertEqual(names.Names.pick("RIOT", dict(artists=[metal, duo])), [("dubstep", 3)])
+        self.assertEqual(names.Names.pick("Riot", dict(artists=[metal])), [("heavy metal", 5)])
+        N = names.Names(os.path.join(tempfile.mkdtemp(), "g.json"))
+        N.tags = {"riot": [("heavy metal", 5), ("power metal", 4)], "riot||jungle fury": [("Dubstep", 1)],
+                  "riot||warrior": [("Metal", 1)]}
+        self.assertEqual([n for n, _ in N.of("RIOT", "", "Jungle Fury")], ["dubstep"])
+        self.assertIn("heavy metal", [n for n, _ in N.of("RIOT", "", "Warrior")])
+
     def test_mengt_met_klank(self):
         e, g = genre.tagged(0.5, [("nu metal", 8), ("seen live", 3), ("pop", 1)])
         self.assertEqual(g, ["nu metal", "pop"])

@@ -2,24 +2,81 @@
 moves like a ball on a spring: a stroke of the bass throws it to one side of the room, it shoots past, bounces back and
 swings out, while its brightness breathes along with the growl itself."""
 import math
+import os
 import re
 
 import numpy as np
 
-from genre import norm
+from features import FPS
+from genre import brief, norm
 from lamps import FlashLimiter, brightest
 from maths import clamp
 from tuning import GENTLE
 
 WUB = re.compile(r"\b(dubstep|brostep|riddim|drumstep|tearout|halftime)\b")
+OTHER = re.compile(r"\b(house|techno|trance|hardstyle|rawstyle|hardcore|gabber|drum and bass|dnb|jungle|disco|metal|"
+        r"rock|punk|jazz|folk|country|schlager|classical|soundtrack|ambient|reggaeton|pop|rap|hip hop|r b|soul|"
+        r"carnaval|carnival|chill\w*|lounge|industrial)\b")  # certainly no dubstep
 SOFT_WUB = re.compile(r"\b(bass music|trap edm|festival trap|future bass|glitch hop)\b")
 LAMP_RATE = 3.2  # a single lamp swells at most about this often per second, however fast the bass growls
 SPRING = 0.2  # damping: lower swings on for longer
 
 
-def bouncy(names, heard=None):
-    """How much this kind of music bounces, 0..1. What the song sounds like counts first, then the name."""
+_f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wub.npz")
+M = {k: v.astype(np.float64) for k, v in np.load(_f).items()} if os.path.exists(_f) else None
+PIECE = 4 * FPS
+EDGES = [1, 2, 3.2, 4.5, 6, 8, 11, 16]  # how often per second the bass can growl
+
+
+def growls(f):
+    """How much four seconds of sound resemble dubstep: above zero it is likely. What counts most is how fast each
+    band swells and sinks."""
+    lv = f[:, 1:5] - f[:, 1:5].mean(0)
+    P = np.abs(np.fft.rfft(lv * np.hanning(len(lv))[:, None], axis=0)) ** 2
+    q = np.fft.rfftfreq(len(lv), 1 / FPS)
+    tot = P[q >= 0.7].sum(0) + 1e-6
+    mod = [P[(q >= a) & (q < b)].sum(0) / tot for a, b in zip(EDGES[:-1], EDGES[1:])]
+    x = np.r_[brief(f), np.array(mod).ravel(), np.log(tot / len(lv) ** 2 + 1e-6)]
+    return float(np.clip((x - M["m"]) / M["s"], -4, 4) @ M["v"][:-1] + M["v"][-1])
+
+
+class Sniff:
+    """Is this dubstep? Listens to the loud parts of a song that nobody knows the genre of."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.sum, self.n, self.at, self.loud, self.yes = 0.0, 0, 0, 0.0, False
+
+    def step(self, F, count):
+        f = F[-PIECE:]
+        if M is None or len(f) < PIECE or count - self.at < PIECE:
+            return self.yes
+        r = float(f[:, 0].mean())
+        self.loud = max(self.loud, r)
+        if r > max(0.55 * self.loud, 0.05):
+            self.at, self.n = count, self.n + 1
+            self.sum += clamp(growls(f), -6, 6) + 1
+            mean = self.sum / (self.n + 1) - 1  # starts from: probably not
+            self.yes = mean > (-1.0 if self.yes else -0.5)
+        return self.yes
+
+
+def sniff(F):
+    """The same verdict for a whole song."""
+    s = Sniff()
+    for i in range(PIECE, len(F) + 1, PIECE):
+        s.step(np.asarray(F[i - PIECE:i], np.float32), i)
+    return s.yes
+
+
+def bouncy(names, heard=None, growl=False):
+    """How much this kind of music bounces, 0..1. What the song sounds like counts first, then the name. `growl`: it
+    sounds like it to Sniff, which only counts if no name says otherwise."""
     N = [norm(n) for n in names]
+    if growl and not any(OTHER.search(n) for n in N):
+        return 1.0
     if heard == "dubstep" or any(WUB.search(n) for n in N):
         return 1.0
     return 0.5 if any(SOFT_WUB.search(n) for n in N) else 0.0

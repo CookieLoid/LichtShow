@@ -2,9 +2,11 @@
 import numpy as np
 
 import ahead
+import bounce
 import brain
 import klap
 import steps
+import surge
 import tease
 import tones
 from features import Extractor, FPS, LONG, NF, smooth
@@ -85,6 +87,8 @@ class Live:
         self.off_n = 0
         self.climb = tease.Climb()  # a steady climb of noise or filter, even without more hits being added
         self.roll = steps.Roll()  # how many hits fall per beat, and whether that speeds up
+        self.surge = surge.Surge()  # calm or everything at once, for music without a steady kick such as dubstep
+        self.sniff = bounce.Sniff()
         self.trail = Trail()  # the course of the song so far
         # beat on which it last became hard again: a block of 8 and 16 beats starts there
         self.hard0 = None
@@ -172,6 +176,8 @@ class Live:
         self.brain.reset()
         self.climb.reset()
         self.roll.reset()
+        self.surge.reset()
+        self.sniff.reset()
         self.trial, self.hard0, self.tension, self.calm0, self.gone = None, None, 0.0, None, None
         if self.section in ("break", "build"):
             self.section, self.soft, self.low_since = "break", True, self.time_of(self.born)
@@ -210,6 +216,8 @@ class Live:
             self._pace(k)
             was = self.section
             self.roll.hear(F[:k + 1], *self.beat(t), self.period)
+            self.surge.step(F[k - 4:k + 1])
+            self.sniff.step(F[:k + 1], self.surge.n)
             self._sections(k, t)
             if was in ("break", "build") and self.section in ("drop", "groove"):
                 self.hard0 = self.beat(t)[0]
