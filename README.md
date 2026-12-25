@@ -12,7 +12,8 @@ switch all flashing off at any time. See [Flashing light](#flashing-light).
 
 **Windows:** download [install-lichtshow.bat](https://raw.githubusercontent.com/CookieLoid/LichtShow/main/install-lichtshow.bat) (right-click the link and choose *Save link as*; a normal click only shows the text) and double-click it. It does the rest and opens the page.
 
-**NAS or server:** with Docker, `docker compose up -d --build`. See [On a server with Docker](docs/GUIDE.md#on-a-server-with-docker).
+**On a server:** with Docker, `docker compose up -d --build`. See [On a server with Docker](docs/GUIDE.md#on-a-server-with-docker).
+_not mandatory, it can run locally on only windows_
 
 On your own PC is the easiest. On a server the show is always ready, also when your PC is off.
 
