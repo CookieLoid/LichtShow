@@ -161,6 +161,14 @@ const lancet = (w, h) => {
 };       // and one with a point
 const blade = (w, h, bend = 0) => M(0, h / 2)
     + `C${N(-w * .62)} ${N(h * .22)} ${N(-w * .62 + bend * w)} ${N(-h * .2)} ${N(bend * w)} ${N(-h / 2)}C${N(w * .62 + bend * w)} ${N(-h * .2)} ${N(w * .62)} ${N(h * .22)} 0 ${N(h / 2)}Z`;
+// a clump of leaves: round, but with a ragged edge
+const clump = (x, y, a, b, seed) => {
+  const m = 22, q = times(m, i => {
+    const k = (.78 + .3 * rnd(seed * 13 + i * 3)) * (i % 2 ? .8 : 1.08), z = (i + .5 * rnd(seed + i)) / m * TAU;
+    return [x + Math.sin(z) * a * k, y - Math.cos(z) * b * k];
+  });
+  return poly(q);
+};
 const heart = (h, bend = 0, w = 1) => M(0, h * .46) + Q(bend * w * .2, 0, bend * w * .8, -h * .36);
 
 // A smooth line through points in hundredths of the box, with 0 0 in the middle: for everything that is drawn by hand.
@@ -851,6 +859,54 @@ export const KINDS = {
   }, {count: [2, 6, 14]}),
 
   // plants and nature
+  // the side wall of a theatre, seen from the hall: rows of boxes that run away from you toward the stage. Near the
+  // edge of the picture they are large, further on smaller and closer together.
+  gallery: kind("Theatre boxes", "build", .2, .78, (p, w, h, n) => {
+    const k = 1.7, s = d => 1 / (1 + k * d), X = d => -w / 2 + w * .8 * (1 - s(d)) / (1 - s(1)), eye = h * .3,
+        Y = (y, d) => eye + (y - eye) * s(d), bays = 5, step = h * .86 / n, out = w * .2,
+        quad = (a, b, x = 0, d0 = 0, d1 = 1) => poly([[X(d0) + x * s(d0), Y(a, d0)], [X(d1) + x * s(d1), Y(a, d1)],
+          [X(d1) + x * s(d1), Y(b, d1)], [X(d0) + x * s(d0), Y(b, d0)]]);
+    const red = p.mask ? [230, 70, 70] : [170, 34, 42];
+    p.fill(quad(-h / 2, h / 2), .3, .16);
+    for (let j = 0; j < n; j++) {
+      const a = -h / 2 + h * .05 + step * j, rail = a + step * .52, foot = a + step * .86;
+      p.dark(quad(a, rail + step * .1), .82);
+      for (let i = bays - 1; i >= 0; i--) {          // from far to near: curtain, red seats and who sits there
+        const d0 = i / bays, d1 = (i + 1) / bays;
+        dyed(p, red, () => {
+          p.fill(quad(a, a + step * .1, 0, d0, d1), .5, .3);
+          for (const v of [.25, .7]) {
+            const d = d0 + v / bays, r = step * .13 * s(d);
+            p.fill(M(X(d) - r, Y(rail, d)) + Q(X(d) - r, Y(rail, d) - r * 3, X(d), Y(rail, d) - r * 3, X(d) + r,
+                Y(rail, d) - r * 3, X(d) + r, Y(rail, d)) + "Z", .62, .3);
+          }
+        });
+        for (const v of [.3, .74])
+          if (rnd(i * 5 + j * 11 + v * 9) > .22) {
+            const d = d0 + v / bays, r = step * .075 * s(d), y = Y(rail, d) - r * 2.6;
+            p.dark(oval(X(d) + out * .3 * s(d), y, r, r * 1.2)
+                + M(X(d) + out * .3 * s(d) - r * 2, y + r * 3.6)
+                + Q(X(d) + out * .3 * s(d), y - r * .6, X(d) + out * .3 * s(d) + r * 2, y + r * 3.6) + "Z", .95);
+          }
+        const c = d0 + .01, t = w * .045 * s(c);      // the column that carries the row above
+        p.fill(box(X(c) + out * .8 * s(c), Y(a - step * .1, c), t, Y(rail, c) - Y(a - step * .1, c)), .8, .45);
+      }
+      // the underside, in the shadow, and the front that sticks out into the hall
+      p.dark(poly([[X(0), Y(foot, 0)], [X(1), Y(foot, 1)], [X(1) + out * s(1), Y(foot, 1)],
+        [X(0) + out * s(0), Y(foot, 0)]]), .9);
+      p.dark(quad(foot, foot + step * .16), .45);
+      p.fill(quad(rail, foot, out), .95, .5);
+      p.line(quad(rail + step * .07, foot - step * .07, out), .4, .25);
+      for (let i = 0; i < bays; i++) {
+        const d = (i + .5) / bays, r = step * .075 * s(d);
+        p.fill(oval(X(d) + out * s(d), (Y(rail, d) + Y(foot, d)) / 2, r * 1.5, r), 1, .7);
+        const e = i / bays;
+        p.line(M(X(e) + out * s(e), Y(rail, e)) + L(X(e) + out * s(e), Y(foot, e)), .35, .25);
+      }
+      p.led(M(X(0) + out, Y(rail, 0)) + L(X(1) + out * s(1), Y(rail, 1)), .7, .4);
+      p.line(M(X(0) + out, Y(foot, 0)) + L(X(1) + out * s(1), Y(foot, 1)), 1, .5);
+    }
+  }, {count: [1, 3, 5]}),
   tree: kind("Old tree", "nature", .22, .6, (p, w, h, n) => {
     const own = p.body, mix = (a, k) => own.map((v, i) => v * (1 - k) + a[i] * k), bark = () => {
       p.body = p.mask ? mix([235, 180, 120], .8) : mix([150, 92, 48], .9);
@@ -868,7 +924,7 @@ export const KINDS = {
     const crown = (m, r, k, dy, t0, t1) => {
       for (let i = 0; i < m; i++) {
         const [x, y, z] = leaf(i, m, r, k, dy);
-        p.fill(oval(x, y, w * z, h * z * .42), t0, t1);
+        p.fill(clump(x, y, w * z, h * z * .42, i + m), t0, t1);
       }
     };
     green();
@@ -900,6 +956,80 @@ export const KINDS = {
       p.led(M(-a, y + k) + Q(-a * .5, y + k * .93, 0, y + k * 1.02, a * .5, y + k * .93, a, y + k), .3, .3);
     }
   }, {count: [2, 5, 9], base: true}),
+  // a slender tree with a light trunk and loose, airy leaves
+  birch: kind("Birch", "nature", .1, .7, (p, w, h, n) => {
+    const seed = Math.round((p.o.x || 0) * 97), bend = (rnd(seed) - .5) * w * .5,
+        at = v => bend * v * v, y = v => h / 2 - h * v, green = p.mask ? [150, 235, 130] : [66, 132, 74],
+        bark = p.mask ? [225, 205, 180] : [186, 176, 160], t = w * .055, twigs = [];
+    for (let i = 0; i < n * 4; i++) {
+      const v = .34 + .6 * (i + rnd(i + seed)) / (n * 4), q = i % 2 ? 1 : -1,
+          l = w * (.5 - .34 * Math.abs(v - .55) / .45) * (.6 + .5 * rnd(i * 7 + seed));
+      twigs.push([v, q, l, at(v) + q * l, y(v) - l * .55]);
+    }
+    dyed(p, green, () => twigs.forEach(([, , l, x, z], i) => p.fill(clump(x * .75, z, l * .42, l * .32, i + seed), .34, .2)));
+    dyed(p, bark, () => {
+      p.fill(M(-t * 1.6, h / 2) + Q(-t, h * .3, at(.5) - t * .7, y(.5)) + L(at(1), y(.98)) + L(at(.5) + t * .7, y(.5))
+          + Q(t, h * .3, t * 1.6, h / 2) + "Z", .5, .75, true);
+      for (const [v, , , x, z] of twigs) p.line(M(at(v), y(v)) + Q(at(v) + (x - at(v)) * .4, z + w * .06, x, z), .5, .22);
+    });
+    for (let i = 0; i < 9; i++) {
+      const v = .04 + .5 * i / 9, a = rnd(i + seed) * t - t * .7;
+      p.dark(box(at(v) + a, y(v), t * .8, h * .004), .6);
+    }
+    dyed(p, green, () => twigs.forEach(([, q, l, x, z], i) => {
+      for (let j = 0; j < 6; j++)
+        p.fill(clump(x - q * l * .2 * j + (rnd(i + j * 5) - .5) * l * .4, z + (rnd(i * 3 + j) - .6) * l * .55,
+            l * .14, l * .1, i * 5 + j + seed), .95 - .09 * j, .45);
+    }));
+  }, {count: [3, 7, 14], base: true}),
+  // branches that hang into the picture above your head
+  boughs: kind("Branches overhead", "nature", .4, .3, (p, w, h, n) => {
+    const green = p.mask ? [120, 200, 110] : [52, 104, 60], arms = times(4, i => {
+      const a = -h / 2 + h * .2 * i, l = w * (1 - .2 * i);
+      return v => [-w / 2 + l * v, a + h * (.06 + .1 * i) * v + h * .22 * v * v + Math.sin(v * 6 + i) * h * .03];
+    });
+    dyed(p, [120, 84, 56], () => arms.forEach(f => p.line(M(...f(0)) + times(9, i => L(...f((i + 1) / 9))).join(""), .5, .7)));
+    dyed(p, green, () => arms.forEach((f, i) => {
+      for (let j = 0; j < n * 8; j++) {
+        const v = (j + rnd(j + i * 31)) / (n * 8), [x, y] = f(v), r = h * (.03 + .035 * rnd(j * 3 + i)) * (1.2 - .5 * v);
+        p.fill(clump(x + (rnd(j * 7 + i) - .5) * r * 2, y + (rnd(j * 5 + i) - .35) * h * .16, r * 1.3, r, j + i * 9),
+            .4 + .4 * rnd(j + i), .3);
+      }
+    }));
+  }, {count: [4, 9, 18]}),
+  fern: kind("Fern", "nature", .09, .12, (p, w, h, n) => {
+    dyed(p, p.mask ? [120, 220, 110] : [58, 128, 66], () => {
+      for (let i = 0; i < n; i++) {
+        const v = n > 1 ? i / (n - 1) * 2 - 1 : 0, x = v * w * .5, y = -h / 2 + h * (.05 + .62 * v * v + .1 * rnd(i)),
+            c = [x * .45, y - h * .04], on = t => [2 * t * (1 - t) * c[0] + t * t * x,
+              (1 - t) ** 2 * h / 2 + 2 * t * (1 - t) * c[1] + t * t * y];
+        let d = "";
+        for (let j = 2; j < 13; j++) {
+          const [a, b] = on(j / 13), l = h * .16 * (1.15 - j / 13);
+          for (const s of [-1, 1])
+            d += M(a, b) + Q(a + s * l * .7, b - l * .5, a + s * l * 1.2, b + l * .1) + Q(a + s * l * .5, b + l * .2, a, b) + "Z";
+        }
+        p.fill(d, .85, .35, false, "nonzero");
+        p.line(M(0, h / 2) + Q(...c, x, y), .5, .2);
+      }
+    });
+  }, {count: [3, 7, 14], base: true}),
+  // a bank of mist: hardly there in the dark, but it catches the light of every lamp
+  mist: kind("Mist", "back", 1, .25, (p, w, h) => {
+    const {g, mask} = p, c = mask ? "170,190,200" : "120,150,165";
+    for (let i = 0; i < 16; i++) {
+      const x = ((i + rnd(i)) / 16 - .5) * w, y = (rnd(i * 3 + 1) - .5) * h * .4, a = w * (.1 + .12 * rnd(i + 7)),
+          b = h * (.22 + .24 * rnd(i + 4)), q = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+      q.addColorStop(0, `rgba(${c},${mask ? .3 : .1})`);
+      q.addColorStop(1, `rgba(${c},0)`);
+      g.save();
+      g.translate(x, y);
+      g.scale(a, b);
+      g.fillStyle = q;
+      g.fillRect(-1, -1, 2, 2);
+      g.restore();
+    }
+  }, {wide: true}),
   petal: kind("Petal", "nature", .1, .4, (p, w, h) => {
     p.fill(blade(w, h), 1, .3);
     p.g.save();
@@ -1418,6 +1548,37 @@ export const KINDS = {
     p.fill(box(x - t, y, w - t * .6, t * .7), .95, .45);
     p.line(M(x, y + w * .5) + L(x + w * .45, y + t * .5), .7, .3);
   }),
+  // logs and flames in a ring of stones, with its warm light on the ground around it
+  campfire: kind("Campfire", "light", .07, .1, (p, w, h) => {
+    const {g} = p, q = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    q.addColorStop(0, p.mask ? "rgba(255,190,120,.3)" : "rgba(255,140,50,.34)");
+    q.addColorStop(1, "rgba(255,120,40,0)");
+    g.save();
+    g.translate(0, h * .4);
+    g.scale(w * 1.5, h * .42);
+    g.fillStyle = q;
+    g.fillRect(-1, -1, 2, 2);
+    g.restore();
+    dyed(p, [120, 80, 52], () => {
+      for (const s of [-1, 1])
+        p.fill(poly([[-s * w * .34, h * .42], [-s * w * .3, h * .3], [s * w * .2, h * .12], [s * w * .24, h * .2]]), .7, .4);
+    });
+    const was = p.tint;
+    for (const [k, c] of [[1, [255, 120, 30]], [.66, [255, 180, 60]], [.36, [255, 236, 170]]]) {
+      p.tint = c;
+      g.save();
+      g.translate(0, h * .34 * (1 - k));
+      g.scale(k, k);
+      p.glass(KINDS.campfire.light(w, h));
+      g.restore();
+    }
+    p.tint = was;
+    for (let i = 0; i < 7; i++)
+      p.fill(oval((i / 6 - .5) * w * .92, h * (.4 + .05 * Math.sin(i / 6 * Math.PI)), w * .085, h * .06), .6, .25);
+  }, {glow: true, rigid: true, base: true,
+    light: (w, h) => M(-w * .24, h * .34) + Q(-w * .34, h * .08, -w * .13, -h * .1) + Q(-w * .1, h * .02, -w * .05, h * .02)
+        + Q(-w * .08, -h * .28, w * .06, -h * .5) + Q(w * .02, -h * .22, w * .14, -h * .08)
+        + Q(w * .17, -h * .14, w * .18, -h * .2) + Q(w * .34, h * .1, w * .22, h * .34) + "Z"}),
   lantern: kind("Lantern", "light", .04, .12, (p, w, h) => {
     p.line(M(0, -h / 2) + L(0, -h * .3), .8, .35);
     p.fill(poly([[-w * .2, -h * .3], [w * .2, -h * .3], [w * .42, -h * .16], [-w * .42, -h * .16]])
@@ -1562,6 +1723,12 @@ export const GROUPS = [["light", "Lights"], ["build", "Buildings"], ["nature", "
     ["tech", "Technique"], ["back", "Background"]];
 // 0 at the back, 1 in the middle, 2 in front of whoever plays
 export const depth = o => o.layer ?? (KINDS[o.type].group === "back" ? 0 : 1);
+// How far away: 1 in the distance, 0 as sharp as the stage, -1 right in front of you. Without a choice of its own the
+// place in the picture decides, so every stage gets a front, a middle and a back.
+const FAR = {hills: .75, woods: .6, ferris: .6};
+export const far = o => o.far ?? (KINDS[o.type].screen || KINDS[o.type].spot || KINDS[o.type].glow ? 0
+    : FAR[o.type] ?? (o.layer > 1 && KINDS[o.type].group === "nature" ? -.5
+      : o.layer === 0 && KINDS[o.type].group === "build" ? .3 : 0));
 export const has = t => Object.hasOwn(KINDS, t), amount = o => {
   const c = KINDS[o.type].count;
   return c ? lim(o.count ?? c[1], c[0], c[2]) : 0;

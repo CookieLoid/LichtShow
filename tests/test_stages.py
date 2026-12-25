@@ -69,6 +69,17 @@ class Controle(unittest.TestCase):
             m = re.search(r"count: \[(\d+), \d+, (\d+)\]", tekst)
             self.assertEqual((int(m[1]), int(m[2])) if m else None, stages.KINDS[k], k)
 
+    def test_diepte_en_minder_lasers(self):
+        s = stages.tidy(podium(deel("pine", far=-0.5), deel("hills", far=1), deel(), lasers=3))
+        self.assertEqual([o.get("far") for o in s["items"]], [-0.5, 1, None])
+        self.assertEqual(s["lasers"], 3)
+        self.assertNotIn("lasers", stages.tidy(podium(deel())))
+        for fout in (dict(far="ver"), dict(far=float("nan"))):
+            with self.assertRaises(stages.StageError):
+                stages.tidy(podium(deel(**fout)))
+        bos = ingebouwd()["forest"]
+        self.assertLessEqual(bos["lasers"], 3)
+
     def test_getallen(self):
         o = tidy(podium(deel(x=99, y=-99, w=50, h=0, turn=725, layer=9)))["items"][0]
         self.assertEqual((o["x"], o["y"], o["w"], o["h"], o["turn"], o["layer"]), (1.5, -0.5, 1.5, 0.005, 5, 2))

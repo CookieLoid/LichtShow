@@ -74,9 +74,13 @@ class Glow:
         light rises and falls like breathing. Lively pop and rock keep their own pace."""
         return clamp((0.3 - heat) / 0.14, 0, 1)
 
+    def pace(self, cue):
+        """The same, for this moment: a drum solo or a part with clearly more power may stand out."""
+        return self.unhurried(cue.heat) * (1 - min(1.0, 2 * self.solo)) * (1 - 0.6 * clamp(self.lifted, 0, 1))
+
     def breathe(self, cue, out, dt):
         """In unhurried music no lamp rises or falls faster than a breath, whichever layer moves it."""
-        slow = self.unhurried(cue.heat)
+        slow = self.pace(cue)
         if slow <= 0 or self.prev is None or len(self.prev) != len(out):
             return out
         was, now = self.prev.max(1), out.max(1)
@@ -194,7 +198,7 @@ class Glow:
         beat = 60 / max(cue.bpm, 40)
         # with few lamps each lamp still gets time to fade out
         rest = 1.7 / n
-        slow = self.unhurried(cue.heat)
+        slow = self.pace(cue)
         per = next(k
                 for k in (1, 2, 4, 8,
                 16) if k

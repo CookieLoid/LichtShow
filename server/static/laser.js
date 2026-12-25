@@ -94,10 +94,13 @@ export class Lasers {
       return A.map((c, z) => c + (B[z] - c) * m);
     };
     for (let i = 0; i < N; i++) {
-      const gate = f[HEAD + 2 * N + i] / 100 * level;
+      if (this.at[i].off) continue;
+      // on a stage with only a few lasers each of them also takes over the figure of the one below it
+      const e = this.few && f[HEAD + 2 * N + i - SIDE] > f[HEAD + 2 * N + i] ? i - SIDE : i;
+      const gate = f[HEAD + 2 * N + e] / 100 * level;
       if (gate < .03) continue;
-      const {ox, oy, X, Y} = this.at[i], a = v(HEAD + i, 30) / 100 * 1.3, wide = v(HEAD + N + i, 30) / 100 * 1.5,
-          lean = v(HEAD + 3 * N + i, 30) / 100, [rise, least] = this.aim(i, lean, round ? wide : 0), rays = [];
+      const {ox, oy, X, Y} = this.at[i], a = v(HEAD + e, 30) / 100 * 1.3, wide = v(HEAD + N + e, 30) / 100 * 1.5,
+          lean = v(HEAD + 3 * N + e, 30) / 100, [rise, least] = this.aim(i, lean, round ? wide : 0), rays = [];
       for (let j = 0; j < show; j++) {
         const u = show > 1 ? j / (show - 1) * 2 - 1 : 0, psi = TAU * (j / show + flow),
             th = a + (round ? wide * Math.cos(psi) : wide * u), el = rise + (round ? wide * Math.sin(psi) : 0);
@@ -217,7 +220,8 @@ export class Lasers {
   housings(g, small) {
     if (this.out < .02 || small) return;
     const f = this.now, u = this.u, hw = 12 * u, hh = 14 * u;
-    this.at.forEach(({x, y, up}, i) => {
+    this.at.forEach(({x, y, up, off}, i) => {
+      if (off) return;
       const lit = f ? f[HEAD + 2 * N + i] / 100 * this.level : 0;
       g.save();
       g.translate(x, y);
@@ -269,7 +273,8 @@ export class Lasers {
     if (!f) return;
     g.save();
     g.globalCompositeOperation = "lighter";
-    this.at.forEach(({ox, oy}, i) => {
+    this.at.forEach(({ox, oy, off}, i) => {
+      if (off) return;
       const lit = f[HEAD + 2 * N + i] / 100 * this.level;
       if (lit < .05) return;
       const r = (small ? 4 * s : 11 * Math.max(this.u, .45 * s)) * (.7 + .5 * lit) * (.7 + 1.5 * (f[HEAD + 3 * N + i] / 100) ** 2),

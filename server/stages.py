@@ -22,8 +22,10 @@ STYLES = ("club", "festival", "bloom", "concert", "forest", "lines")
 # stand for a lamp.
 KINDS = dict(sky=(0, 30), hills=(1, 4), woods=(3, 30), curtain=(4, 60), drape=(1, 20), arch=(1, 3), gothic=(1, 3),
         tower=(0, 8), column=None, castle=(1, 20), dome=(2, 12), roof=(2, 30),
-             stairs=(2, 16), riser=(1, 20), book=(0, 14), panel=(1, 5), balcony=(2, 14), tree=(4, 16), pine=(2, 9),
-                 petal=None, leaf=None, flower=(4, 18), vine=(2, 24), mushroom=(0, 12),
+             stairs=(2, 16), riser=(1, 20), book=(0, 14), panel=(1, 5), balcony=(2, 14), gallery=(1, 5), campfire=None,
+             tree=(4, 16), pine=(2, 9),
+                 petal=None, leaf=None, birch=(3, 14),
+             boughs=(4, 18), fern=(3, 14), mist=None, flower=(4, 18), vine=(2, 24), mushroom=(0, 12),
              waterfall=None, tusk=None, fountain=None, ruin=(2, 8), digger=None, shell=None, ferris=(8, 36),
                  hall=(3, 40), spire=(2, 14), torch=None, rock=(1, 10), screen=None, archscreen=None,
                  roundscreen=None, ledblock=None,
@@ -93,6 +95,8 @@ def item(d):
         o["color"] = c.lower()
     if "layer" in d:
         o["layer"] = int(number(d["layer"], 0, 2, 0))
+    if "far" in d:  # -1 close to you, 0 as sharp as the stage itself, 1 far away in the haze
+        o["far"] = number(d["far"], -1, 1, 2)
     if d.get("move"):
         if d["move"] not in MOVES:
             raise StageError(DAMAGED)
@@ -146,6 +150,8 @@ def tidy(d, inner=False):
                     out[k]["stand"] = True
     if d.get("above") is True:  # the camera hangs above the crowd
         out["above"] = True
+    if "lasers" in d:  # a small stage can do with fewer than the usual ten
+        out["lasers"] = int(number(d["lasers"], 1, 5, 0))
     if d.get("keep") is True:  # locked: this stage cannot be deleted by accident
         out["keep"] = True
     q = d.get("after")

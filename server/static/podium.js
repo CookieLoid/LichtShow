@@ -1,6 +1,6 @@
 // Builds a stage out of its parts and lights it with your lamps. A stage is plain data: a list of parts with a place (0 to 1, from the left and
 // from the top), a size, and what they do. Everything that stands still is drawn once per size; each picture only lays the light over it.
-import {KINDS, has, paint, lightOf, depth} from "./decor.js";
+import {KINDS, has, paint, lightOf, depth, far} from "./decor.js";
 import {Style, styleOf} from "./style.js";
 import {flame} from "./blaze.js";
 import {Block, faces} from "./block.js";
@@ -263,11 +263,17 @@ export class Podium {
       const c = r[name] = keep(r.w * z, r.h * z), g = c.getContext("2d");
       g.scale(z, z);
       g.translate(-x0, -y0);
-      for (const p of r.list) {
-        g.save();
-        this.put(g, p);
-        paint(g, p.o, p.W, p.H, G.H / 100, z, name === "mask");
-        g.restore();
+      for (let i = 0; i < r.list.length;) {        // neighbours that stand equally far away go through the haze together
+        const a = far(r.list[i].o), t = a ? keep(c.width, c.height) : c, b = a ? t.getContext("2d") : g;
+        if (a) b.setTransform(g.getTransform());
+        for (; i < r.list.length && far(r.list[i].o) === a; i++) {
+          const p = r.list[i];
+          b.save();
+          this.put(b, p);
+          paint(b, p.o, p.W, p.H, G.H / 100, z, name === "mask");
+          b.restore();
+        }
+        if (a) this.air(g, t, a, z, name === "mask");
       }
     }
   }
@@ -278,7 +284,7 @@ export class Podium {
       r.path = new Path2D(p.K.path(p.W, p.H));
       return r;
     }
-    r.sig = [this.size, p.o.type, p.W, p.H, p.o.color, p.o.count, p.layer, p.o.lamp].join();
+    r.sig = [this.size, p.o.type, p.W, p.H, p.o.color, p.o.count, p.layer, p.o.lamp, far(p.o)].join();
     const had = this.had.get(r.sig);
     if (had) {
       r.base = had.base;
@@ -290,8 +296,33 @@ export class Podium {
       g.scale(z, z);
       g.translate(p.W / 2 + m, p.H / 2 + m);
       paint(g, p.o, p.W, p.H, G.H / 100, z, name === "mask");
+      if (far(p.o)) {
+        const t = keep(c.width, c.height);
+        t.getContext("2d").drawImage(c, 0, 0);
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, c.width, c.height);
+        this.air(g, t, far(p.o), z, name === "mask");
+      }
     }
     return p.run = r;
+  }
+
+  // Depth: what is far away fades into the haze and gets softer, what is right in front of you is dark and out of focus.
+  // This happens once, when the stage is drawn, so it costs nothing while the show runs.
+  air(g, c, a, z, mask) {
+    const b = c.getContext("2d"), sky = (this.D.items || []).find(o => o.type === "sky" && o.color), s = sky ? sky.color : "#3a4066",
+        q = [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
+    b.setTransform(1, 0, 0, 1, 0, 0);
+    b.globalCompositeOperation = "source-atop";
+    b.fillStyle = a < 0 ? `rgba(3,4,8,${-.5 * a})` : mask ? `rgba(${q.map(v => Math.round(34 + v * .22))},${.6 * a})`
+        : `rgba(${q.map(v => Math.round(8 + v * .3))},${.72 * a})`;
+    b.fillRect(0, 0, c.width, c.height);
+    b.globalCompositeOperation = "source-over";
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.filter = `blur(${(this.G.H * z * (a < 0 ? -.0045 * a : .0036 * a)).toFixed(2)}px)`;      // older browsers skip this
+    g.drawImage(c, 0, 0);
+    g.restore();
   }
 
   soil() {                                // the floor, from the back of the stage to the bottom of the picture
@@ -640,7 +671,10 @@ export class Podium {
   }
 
   beams(la, s, crowd) {                   // the two rows of lasers: five that stand, five that hang
+    // a small stage may hold fewer lasers: then only the hanging row is used, spread out evenly
+    const few = la.few = this.D.lasers || 0, on = {1: [7], 2: [6, 8], 3: [5, 7, 9], 4: [5, 6, 8, 9], 5: [5, 6, 7, 8, 9]}[few];
     la.at.forEach((q, i) => {
+      q.off = !!on && !on.includes(i);
       const low = i < 5, r = this.rows[low ? 0 : 1], up = low || r.stand,
           [dx, dy] = r.spread ? r.spread[i % 5] : [(i % 5) / 4 - .5, 0];
       let y = r.y + dy * this.G.H;

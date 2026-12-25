@@ -313,6 +313,7 @@ export class Stage {
     } else e.decor(g, w, top - (small ? 10 : 16), back,
         L.map((q, i) => ({...q, v: Math.min(1, q.v * (1 - .75 * this.heads[i].out) * (V.wall ? 1 : 1.7))})), F,
         gap * (V.wall ? 1 : 1.6), !small && V.decor);
+    if (!P && !small) this.room(g, w, h, edge, back);
     if (V.wall && !P) e.wall(g, w, top + (small ? 5 : 15 * s), back - (small ? 2 : 4 * s), s, small);
     if (V.focus) {
       g.fillStyle = "rgba(5,6,10,.42)";
@@ -510,6 +511,50 @@ export class Stage {
   }
 
   // a moving head: a flat base on the truss, a short yoke, and a round-backed head with one big lens
+  // the club itself: walls with pillars and a ceiling with beams that come towards you from behind the stage. What is
+  // near you is dark and out of focus. Drawn once for every size of the window.
+  room(g, w, h, edge, back) {
+    const k = g.getTransform().a || 1, key = [w, h, edge, back, k].join(), side = Math.max(edge * .82, 12);
+    if (this.roomKey !== key) {
+      this.roomKey = key;
+      const c = this.hall = make(Math.round(w * k), Math.round(h * k)), b = c.getContext("2d"),
+          x0 = side, y0 = h * .06, D = 1.6, at = d => 1 / (1 + D * d), end = at(1),
+          near = d => (at(d) - end) / (1 - end),       // 1 right next to you, 0 at the wall behind the stage
+          X = d => x0 * (1 - near(d)) - 2 * near(d), T = d => y0 * (1 - near(d)) - h * .1 * near(d),
+          B = d => back + (h * .98 - back) * near(d);
+      b.scale(k, k);
+      const quad = (q, tone) => {
+        b.fillStyle = tone;
+        for (const s of [0, 1]) {
+          b.beginPath();
+          q.forEach(([x, y]) => b.lineTo(s ? w - x : x, y));
+          b.fill();
+        }
+      };
+      for (let i = 0; i < 6; i++) {
+        const d0 = 1 - i / 6, d1 = 1 - (i + 1) / 6, m = d0 - .045, tone = v => `rgb(${v},${v + 3},${v + 12})`,
+            lit = 40 - 5 * i;
+        b.filter = i > 2 ? `blur(${((i - 2) * h * .0022 * k).toFixed(2)}px)` : "none";
+        quad([[X(d0), T(d0)], [X(d1), T(d1)], [X(d1), B(d1)], [X(d0), B(d0)]], tone(lit - 6));
+        quad([[X(d0), T(d0)], [X(m), T(m)], [X(m), B(m)], [X(d0), B(d0)]], tone(lit + 20));   // a pillar
+        const u = (d0 + d1) / 2 - .02, z = f => T(f) + (B(f) - T(f)) * .3, y = f => T(f) + (B(f) - T(f)) * .36;
+        quad([[X(u + .04), z(u + .04)], [X(u - .04), z(u - .04)], [X(u - .04), y(u - .04)], [X(u + .04), y(u + .04)]],
+            "rgba(255,176,96,.6)");                    // a small lamp on the wall between them
+        b.fillStyle = tone(lit + 10);                  // the beam above it, from one wall to the other
+        b.fillRect(X(d0), T(d0), w - 2 * X(d0), Math.max(1.5, h * .013 * (.5 + near(d0))));
+      }
+    }
+    g.save();
+    g.beginPath();                    // the curtain behind the stage hangs between the walls
+    g.rect(0, 0, side, h);
+    g.rect(w - side, 0, side, h);
+    g.rect(0, 0, w, h * .065);
+    g.clip();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(this.hall, 0, 0);
+    g.restore();
+  }
+
   head(g, x, y, py, r, o, v, rgb, dark, small) {
     const body = dark ? "#151821" : "#252a38", lit = dark ? "#1e222e" : "#343b4e",
         rim = dark ? "#3a4152" : "#566078", c = Math.abs(Math.cos(o.p)), q = Math.abs(Math.sin(o.p)),
