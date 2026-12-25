@@ -469,6 +469,21 @@ dd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* a text that is too long for its place, see slide.js */
+.slides {
+  text-overflow: clip !important;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), #0000);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 18px), #0000);
+}
+.slides > span {
+  display: inline-block;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  #title, #sub, .song[aria-expanded=true] .name > * {
+    white-space: normal;
+  }
+}
 #track, #relink {
   grid-column: 1 / -1;
   min-width: 0;
@@ -1205,6 +1220,7 @@ ol.dots .now {
   }
   #art[hidden] + #now {
     grid-column: 1 / 3 !important;
+    contain: inline-size;      /* a long title must not push the waveform away */
   }
   #art {
     width: 78px;

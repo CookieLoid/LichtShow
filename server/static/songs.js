@@ -1,7 +1,8 @@
 // The Songs page: everything the app knows, sorted into lists by how the algorithm sees it.
-import {$, el, api, live, cap, mmss, word, t as tr, raw, say, LEVELS, drawWave} from "./core.js";
+import {$, $$, el, api, live, cap, mmss, word, t as tr, raw, say, LEVELS, drawWave} from "./core.js";
 import {fit} from "./stage.js";
 import {picklist} from "./pick.js";
+import {slide, stop} from "./slide.js";
 
 const lv = t => t.level === null || t.level === undefined ? -1 : t.level,
     between = (a, b) => t => lv(t) >= a && lv(t) < b;
@@ -105,6 +106,7 @@ function list() {
   $("#listname").textContent = `${tr(g[1])} (${L.length})`;
   $("#songlist").replaceChildren(...L.slice(0, limit).map(row));
   $("#more").hidden = L.length <= limit;
+  $$(".song[aria-expanded=true] .name > *").forEach(slide);      // on a phone: tap a song to read its whole title
 }
 
 function row(t) {
@@ -112,11 +114,14 @@ function row(t) {
     type: "button", "aria-expanded": open === t.id, onclick: () => {
       open = open === t.id ? null : t.id;
       list();
-    }
+    },
+    onpointerenter: e => e.pointerType === "mouse" && open !== t.id && $$(".name > *", head).forEach(slide),
+    onpointerleave: () => open !== t.id && $$(".name > *", head).forEach(stop)
   },
     bars(lv(t)),
-        el("span.name", {}, el("b", {}, raw(t.title)),
-        el("small", {}, raw([t.artist, (t.tags && t.tags[0]) || t.genre || t.like].filter(Boolean).join(", ")))),
+        el("span.name", {}, el("b", {}, el("span", {}, raw(t.title))),
+        el("small", {}, el("span", {},
+            raw([t.artist, (t.tags && t.tags[0]) || t.genre || t.like].filter(Boolean).join(", "))))),
         el("span.num", {}, t.bpm + " bpm"), el("span.num.dur", {}, mmss(t.dur)));
   li.append(head);
   if (open === t.id) li.append(detail(t));
