@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import zipfile
 import zlib
@@ -25,6 +26,50 @@ def nummer(versie):
 def lees(naam):
     with open(os.path.join(ROOT, naam), "rb") as f:
         return f.read()
+
+
+@unittest.skipUnless(sys.platform == "win32", "alleen op Windows")
+class Geluid(unittest.TestCase):
+    def test_installeren_bijwerken_verwijderen(self):
+        """The sound program gets its own folder, runs without a window, keeps its pairing and leaves nothing behind."""
+        t = tempfile.TemporaryDirectory(prefix="José Łuk ")
+        self.addCleanup(t.cleanup)
+        bron, doel, start = (os.path.join(t.name, n) for n in ("agent", "Licht Show Sound", "start"))
+        os.mkdir(bron)
+        for n in ("install-sound.ps1", "install-sound.bat"):
+            with open(os.path.join(bron, n), "wb") as f:
+                f.write(lees("agent/" + n))
+        with open(os.path.join(bron, "sound.pyw"), "w") as f:  # keeps running, like the real one
+            f.write("import time\nopen('sound.log', 'w').close()\ntime.sleep(60)\n")
+        for n, d in (("pc.py", ""), ("video.py", ""), ("requirements.txt", ""), ("oud.json", "van mij")):
+            with open(os.path.join(bron, n), "w") as f:
+                f.write(d)
+
+        def draai(*args):
+            r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                    os.path.join(bron, "install-sound.ps1"), "-Dir", doel, *args], stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL, env={**os.environ, "LICHTSHOW_STARTUP": start}, timeout=90)
+            return r.returncode
+
+        def loopt():
+            for _ in range(100):
+                if os.path.exists(os.path.join(doel, "sound.log")):
+                    return True
+                time.sleep(0.1)
+        self.addCleanup(draai, "-Uninstall")
+        self.assertEqual(draai("-Pairing", os.path.join(bron, "oud.json")), 0)
+        self.assertTrue(loopt())
+        self.assertEqual(os.listdir(start), ["Licht Show Sound.lnk"])
+        os.remove(os.path.join(doel, "sound.log"))
+        self.assertEqual(draai(), 0)  # an update: stops the old one, starts the new one, still paired
+        self.assertTrue(loopt())
+        with open(os.path.join(doel, "pc-config.json")) as f:
+            self.assertEqual(f.read(), "van mij")
+        with open(os.path.join(doel, "eigen.txt"), "w") as f:
+            f.write("van mij")
+        self.assertEqual(draai("-Uninstall"), 0)
+        self.assertEqual((os.listdir(doel), os.listdir(start)), (["eigen.txt"], []))
+        self.assertEqual(draai("-Uninstall"), 1)  # nothing there any more
 
 
 @unittest.skipUnless(sys.platform == "win32", "alleen op Windows")

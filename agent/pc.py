@@ -3,6 +3,7 @@
   python pc.py                      sound of the PC
   python pc.py --source "Line In"   a microphone or line-in, by (part of) its name
   python pc.py --list               shows the available inputs
+  python pc.py --pair               only connects with the server, for install-sound.ps1
 """
 import argparse
 import asyncio
@@ -384,12 +385,15 @@ async def main():
     p.add_argument("--source", "--bron", dest="bron",
             help="part of the name of your preferred output; it is remembered")
     p.add_argument("--list", "--lijst", dest="lijst", action="store_true", help="show the available inputs")
+    p.add_argument("--pair", action="store_true", help="only connect with the server")
     a = p.parse_args()
     if a.lijst:
         for m in sc.all_microphones(include_loopback=True):
             print("output" if m.isloopback else "input ", m.name)
         return
     cfg, loop, q = setup(), asyncio.get_running_loop(), asyncio.Queue()
+    if a.pair:
+        return
     if a.bron is not None and a.bron != cfg.get("bron"):
         cfg["bron"] = a.bron
         with open(CFG, "w", encoding="utf8") as f:

@@ -138,7 +138,7 @@ You can keep 20 stages of your own. **Export** makes a small file that you can g
 
 The app needs to hear the music, or know which song is playing. Pick what suits you; you can use several.
 
-- **Windows PC, with the app on a server:** start `agent/start.bat` (needs Python 3.11 or newer). The page asks whether the PC may connect; click Allow if both screens show the same code. The program follows whatever plays: Spotify, YouTube, games. The key is stored in readable form in `agent/pc-config.json`.
+- **Windows PC, with the app on a server:** double-click `agent/install-sound.bat` (needs Python 3.11 or newer). The page asks whether the PC may connect; click Allow if both screens show the same code. The program follows whatever plays: Spotify, YouTube, games. It gets its own folder, *Licht Show Sound* in your user folder, starts with Windows and never shows a window. The key is stored in readable form in `pc-config.json` in that folder.
 - **Any computer, without installing:** on the page, choose *Sound of this computer* in Chrome or Edge, pick *Entire screen* and turn on *Also share system audio*. It works while the page stays open.
 - **Phone or tablet:** open the page and tap *Microphone*. It hears the room, not the sound inside other apps. Keep the screen on.
 
@@ -150,12 +150,13 @@ Bluetooth speakers play late. Set *Speaker delay*, or let the app measure it wit
 More for the PC program:
 
 - Hotkeys with Ctrl+Alt: `1` to `9` for moods, `L` on or off, `0` plain light, hold `W` or `C` for a strobe.
+- To remove it: `install-sound.bat -Uninstall`. Prefer a window that shows what it does? Use `agent/start.bat` instead.
 - Line-in or another source: `start.bat --source "Line In"`. All names: `start.bat --list`.
 - Spotify in exclusive mode, or Voicemeeter through ASIO: nobody else can hear that sound. Songs the app already knows still follow Spotify's clock. In Voicemeeter Potato you can also turn on a spare B output for the strip Spotify plays through, and pick it under Settings > Sound.
 
 ## Music folder
 
-Songs in your music folder are analysed before you play them, so the show knows every build-up and drop. Loose songs and folders inside folders both work.
+Songs in your music folder are analysed before you play them, so the show knows every build-up and drop. Loose songs and folders inside folders both work. New songs are picked up by themselves within about ten minutes.
 A folder named after a genre helps, but isn't needed.
 
 Choose the folder under Settings > Music folder. The app runs in a container, so it only sees folders you give it. For more than one, add lines in

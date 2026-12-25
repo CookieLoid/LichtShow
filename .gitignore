@@ -4,6 +4,7 @@ music/
 agent/pc-config.json
 agent/server.txt
 agent/spotify-analyse/
+agent/*.log
 
 agent/venv/
 venv/
