@@ -23,16 +23,26 @@ class Glow:
                 if cue.section == "groove" or cue.section == "build" and cue.progress > 0.5
                 or cue.section == "drop" and cue.since_drop > 1
                 else 0.0)
+        # after a real rest the first notes already bring it back
+        if gentle and self.before and self.hollow > 0.5 and self.lowest < 0.5 * self.before[1]:
+            want *= 1 - clamp((self.heard_level / max(self.before[1], 0.1) - 0.4) / 0.25, 0, 1)
         if want > 0.3 and self.veiled.max() < 0.05:
             self.veil_turn = int(np.argmax(out.max(1)))
         late = (np.arange(n) * 5 + self.veil_turn) % n / max(n, 1)
-        tau = np.where(want > self.veiled, 0.3 if gentle else 0.08, 0.1 + 0.3 * late if gentle else 0.03)
+        tau = np.where(want > self.veiled, 0.3 if gentle else 0.08,
+                (0.1 + 0.3 * late) * (1 - 0.6 * self.unhurried(cue.heat)) if gentle
+                else 0.03)
+        if gentle:  # mode Calm: softer, also when the band returns
+            tau = tau * (1 + 1.5 * clamp((0.4 - self.s["intensity"]) / 0.3, 0, 1))
         self.veiled = self.veiled + (want - self.veiled) * (1 - np.exp(-dt / tau))
         if self.veiled.max() < 0.01:
             return out
         down = np.full(n, 0.88 if gentle else 0.94)
+        if gentle:  # in slow rock or film music a rest is part of the playing: the room only leans back a little,
+            # and grows darker only if it stays quiet
+            down -= 0.46 * max(self.unhurried(cue.heat), 0.6 * self.hollow) * clamp(1 - (self.rest - 1.2) / 1.5, 0, 1)
         if gentle or n == 1:
-            down[self.veil_turn % n] = 0.55 - 0.25 * cue.bloom
+            down[self.veil_turn % n] = min(down[self.veil_turn % n], 0.55 - 0.25 * cue.bloom)
         return out * (1 - down * self.veiled)[:, None]
 
     def softly(self, cue, s):
@@ -73,6 +83,47 @@ class Glow:
         """0..1: how much time every swell gets. Slow rock, ambient and film music may be full and warm, but their
         light rises and falls like breathing. Lively pop and rock keep their own pace."""
         return clamp((0.3 - heat) / 0.14, 0, 1)
+
+    def remember(self, cue, dt):
+        """A rest in calm music is not a new, quiet part. The light keeps the strength of the music before it for a
+        few seconds, so it is back at once when the band goes on instead of having to build up again."""
+        self.heard_level = cue.level
+        if cue.section == "stil" or self.before is not None and self.before[0] != cue.song:
+            self.before, self.rest = None, 9.0
+            return cue
+        still = cue.gap > 0.3 or cue.level < 0.2  # a voice alone is no rest
+        if not still:
+            if self.rest > 0.4:
+                self.back = 0.0
+            self.rest, self.hollow, self.lowest, self.back = 0.0, 0.0, 1.0, self.back + dt
+            # measured over a few seconds, so for a while the rest itself still counts in it
+            hold = clamp(1 - (self.back - 3) / 2, 0, 1) if self.before else 0.0
+            if hold > 0:
+                cue = replace(cue, power=max(cue.power, hold * self.before[2]),
+                        lift=max(cue.lift, cue.lift + hold * (self.before[3] - cue.lift)))
+            now = cue.level, cue.power, cue.lift
+            # these are averages, so they already sink just before a rest: remember a rise soon and a fall late
+            self.before = cue.song, *(now if self.before is None
+                    else (a + min(1.0, dt / (1.5 if b > a else 6)) * (b - a) for a, b in zip(self.before[1:], now)))
+            return cue
+        self.rest += dt
+        self.hollow, self.lowest = max(self.hollow, cue.gap), min(self.lowest, cue.level)
+        k = clamp(1 - (self.rest - 4) / 3, 0, 1)
+        if self.before is None or k <= 0:
+            return cue
+        level, power, lift = self.before[1:]
+        return replace(cue, level=max(cue.level, k * level), power=max(cue.power, k * power),
+                lift=cue.lift + k * (lift - cue.lift))
+
+    def mellow(self, cue, out):
+        """Unhurried music is warm, not glaring: above two thirds the light rises only a little further. Only a
+        voice or tone that really swells may shine at full."""
+        slow = self.unhurried(cue.heat) * (1 - clamp((self.top - 0.3) / 0.4, 0, 1))
+        slow *= (1 - 0.5 * self.solo) * (1 - 0.25 * clamp(self.lifted, 0, 1))
+        if slow <= 0:
+            return out
+        light = out.max(1, keepdims=True)
+        return out * (1 - 0.68 * slow * np.maximum(light - 0.62, 0) / np.maximum(light, 1e-6))
 
     def pace(self, cue):
         """The same, for this moment: a drum solo or a part with clearly more power may stand out."""

@@ -66,6 +66,8 @@ class Show(Glow, Flashes, Builds, Bounce):
         self.solo = 0.0
         self.often = 0.0
         self.lifted = self.mood_t = self.lively = self.zesty = 0.0
+        # how long a rest has lasted, the music just before it, how empty it was and how long the band is back
+        self.rest, self.before, self.hollow, self.back, self.heard_level, self.lowest = 9.0, None, 0.0, 9.0, 0.0, 1.0
         # how far the light now gives way to a tone that keeps coming back
         self.toll_level = 0.0
         # how far each lamp is dimmed because the instruments dropped out
@@ -225,6 +227,8 @@ class Show(Glow, Flashes, Builds, Bounce):
             cue = replace(cue, flash=False)
         self.heat, gentle = cue.heat, cue.heat < GENTLE
         dt = clamp(cue.t - self.mood_t, 0, 0.1)
+        if gentle:
+            cue = self.remember(cue, dt)
         self.mood_t = cue.t
         self.lifted += min(1.0, dt / 1.0) * ((cue.lift if gentle else 0.0) - self.lifted)
         self.lively += (min(1.0, dt / 1.5)
@@ -385,6 +389,7 @@ class Show(Glow, Flashes, Builds, Bounce):
                     * (1 - 0.6 * self.lively * (1 - self.zesty) - self.zesty - 0.9 * self.solo
                         - 0.25 * cue.edge * self.lively
                     - 1.1 * min(1.0, max(0.0, cue.heat - 0.22) / 0.26)))))
+            out = self.mellow(cue, out)
             self.eased = self.prev.copy() if self.eased is None else self.eased + k * (out - self.eased)
             out = self.breathe(cue, self.prev + k * (self.eased - self.prev), dt)
         else:

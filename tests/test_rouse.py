@@ -67,6 +67,34 @@ class Adem(unittest.TestCase):
         self.assertGreater(np.ptp(slow, 0).min(), 0.1, "every lamp keeps moving")
 
 
+    def rust(self, heat, start=500, secs=1.2):
+        """A band that goes quiet for a moment and then simply plays on, 50 frames per second."""
+        sh, out, n = Show(3), [], int(secs * 50)
+        for i in range(start + n + 100):
+            t, stil = i / 50, start <= i < start + n
+            out.append(sh.render(Cue(t=t, song="x", bpm=120.0, beat=int(t * 2), phase=t * 2 % 1, section="groove",
+                    club=0.2, heat=heat, level=0.03 if stil else 0.7, bare=float(stil), gap=float(stil),
+                    # power is measured over seconds, so it stays low for a while afterwards
+                    power=0.1 if i >= start else 0.7), 6, dict(DEFAULTS), PAL, None).max(1).mean())
+        out = np.array(out)
+        voor, na = out[start - 50:start].mean(), out[start + n:]
+        return out[start:start + n].min() / voor, na[20:70].mean() / voor
+
+    def test_korte_stilte_is_geen_drop(self):
+        """A rest in slow rock: the room leans back but does not go dark, and is back as soon as the band plays on."""
+        diep, terug = self.rust(0.1)
+        print("rustpunt: zakt tot %.2f, daarna %.2f" % (diep, terug))
+        self.assertTrue(0.25 < diep < 0.75, diep)
+        self.assertGreater(terug, 0.7)
+        self.assertGreater(self.rust(0.4)[1], 0.6, "pop is back quickly too")
+        self.assertLess(self.rust(0.1, secs=5)[0], 0.3, "a long silence does get dark")
+
+    def test_rustig_is_nooit_schel(self):
+        """No lamp of slow music shines at full because of ordinary drumming."""
+        k = dict(section="groove", pace=0.8, power=1.0, lift=0.9, since_kick=0.1)
+        self.assertLess(play(heat=0.1, settings=dict(intensity=1.3), **k)[0].max(), 0.86)
+
+
 class LasersBijDefault(unittest.TestCase):
     def aan(self, **s):
         return any(play("build", 30, settings=s, progress=0.6, tension=0.9, drive=0.3, power=0.5, pace=0.9)[1])

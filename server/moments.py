@@ -173,6 +173,8 @@ def gone(F, i, span):
     low = np.clip((0.45 - now[:, 1].mean() / max(bass, 0.05)) / 0.17, 0, 1) if bass > 0.08 else 0.0
     roll = (now[:, 6] + now[:, 8]).max() / max(rest, 0.1)
     soft = np.clip((0.6 - now[:, 0].mean() / vol) / 0.2, 0, 1) * np.clip((0.7 - roll) / 0.25, 0, 1)
+    # the music is back: do not wait until the whole beat is full again
+    soft *= np.clip((0.95 - now[-4:, 0].mean() / vol) / 0.2, 0, 1)
     return float(still * max(low, soft)), float(still * max(soft, low * np.clip((0.5 - roll) / 0.2, 0, 1)))
 
 
