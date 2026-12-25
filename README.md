@@ -5,7 +5,7 @@ Makes your Philips Hue lights play along with your music: calm songs glow, dance
 ![The Show page: a stage that plays what the lights do](docs/show.jpg)
 
 **Flashing light:** quick flashes can trigger a seizure in people with photosensitive epilepsy. The setup guide asks about it, and you can
-switch all flashing off at any time. See [Flashing light](#flashing-light).
+switch all flashing off at any time. See [Seizure warning](#seizure-warning).
 
 ## Install
 
