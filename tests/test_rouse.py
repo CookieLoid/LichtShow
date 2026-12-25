@@ -54,6 +54,19 @@ class Wakker(unittest.TestCase):
             self.assertTrue(np.isfinite(o).all() and o.max() <= 1 and o.std() > 0.02, n)
 
 
+class Adem(unittest.TestCase):
+    def test_rustige_muziek_ademt(self):
+        """Slow rock and ambient swell like breathing: full of light, but without a lamp that jumps up or drops."""
+        k = dict(section="groove", pace=0.7, power=0.4, since_kick=0.1, zest=0.5)
+        slow, lively = play(heat=0.12, **k)[0], play(heat=0.42, **k)[0]
+        jump = [np.abs(o[8:] - o[:-8]).max() for o in (slow, lively)]  # in a third of a second
+        print("sprong rustig %.2f levendig %.2f, licht %.2f %.2f" % (*jump, slow.mean(), lively.mean()))
+        self.assertLess(jump[0], 0.2)
+        self.assertGreater(jump[1], jump[0] + 0.1, "lively pop keeps its own pace")
+        self.assertGreater(slow.mean(), 0.15, "it does not go out")
+        self.assertGreater(np.ptp(slow, 0).min(), 0.1, "every lamp keeps moving")
+
+
 class LasersBijDefault(unittest.TestCase):
     def aan(self, **s):
         return any(play("build", 30, settings=s, progress=0.6, tension=0.9, drive=0.3, power=0.5, pace=0.9)[1])

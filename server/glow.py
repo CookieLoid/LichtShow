@@ -68,6 +68,24 @@ class Glow:
         """0 = dance music, up to 1 = the calmest genres."""
         return 0.4 + 0.6 * (1 - max(heat, 0) / GENTLE) if heat < GENTLE else 0.0
 
+    @staticmethod
+    def unhurried(heat):
+        """0..1: how much time every swell gets. Slow rock, ambient and film music may be full and warm, but their
+        light rises and falls like breathing. Lively pop and rock keep their own pace."""
+        return clamp((0.3 - heat) / 0.14, 0, 1)
+
+    def breathe(self, cue, out, dt):
+        """In unhurried music no lamp rises or falls faster than a breath, whichever layer moves it."""
+        slow = self.unhurried(cue.heat)
+        if slow <= 0 or self.prev is None or len(self.prev) != len(out):
+            return out
+        was, now = self.prev.max(1), out.max(1)
+        # from this many parts of full brightness per second (lively) to this few (unhurried)
+        up, down = 0.45 * (6 / 0.45) ** (1 - slow), 0.36 * (6 / 0.36) ** (1 - slow)
+        light = np.clip(now, was - down * dt, was + up * dt)
+        hue = np.where(now[:, None] > 1e-3, out, self.prev)
+        return hue / np.maximum(hue.max(1, keepdims=True), 1e-6) * light[:, None]
+
     def calm(self, cue, n, want):
         r, t = self.rng, cue.t
         dt = min(max(t - (self.glow_share_t if self.glow_share_t is not None else t), 0.0), 0.2)
@@ -176,11 +194,13 @@ class Glow:
         beat = 60 / max(cue.bpm, 40)
         # with few lamps each lamp still gets time to fade out
         rest = 1.7 / n
+        slow = self.unhurried(cue.heat)
         per = next(k
                 for k in (1, 2, 4, 8,
                 16) if k
                 * beat >= max(
-                (1.05 + 0.5 * tame - 0.25 * x - 0.6 * z - 0.55 * g + 0.9 * (0.55 - self.strength)) / s["flow"],
+                (1.05 + 0.5 * tame - 0.25 * x - 0.6 * z - 0.55 * g + 0.9 * (0.55 - self.strength)) * (1 + 0.7 * slow)
+                / s["flow"],
                 0.4, rest))
         tick = cue.beat // per
         go, self.swell_tick = tick != self.swell_tick, tick
@@ -219,10 +239,11 @@ class Glow:
         a, up = t - self.swell_at, 0.24 - 0.11 * brisk + 0.2 * tame if kick else 0.5 - 0.12 * v - 0.16 * z - 0.16 * g
         # flowing music: longer waves, busily played music: shorter ones
         flow = 1.0 if kick else (1.2 - 0.5 * cue.busy) / s["flow"] ** 0.5
+        flow *= 1 + (0.8 if kick else 1.6) * slow
         up = up * flow
         rise, fall = np.clip(a / up, 0,
                 1), np.clip(1
-                - (a - up - 0.1) / ((1.4 - 0.35 * brisk) * beat if kick
+                - (a - up - 0.1) / ((1.4 - 0.35 * brisk) * beat * (1 + slow) if kick
                 else (1.5 - 0.4 * x - 0.5 * z - 0.55 * g) * flow),
                 0, 1)
         env = (np.where(a < up + 0.1, rise * rise * (3 - 2 * rise), fall * fall * (3 - 2 * fall)) * self.swell_power

@@ -386,7 +386,7 @@ class Show(Glow, Flashes, Builds, Bounce):
                         - 0.25 * cue.edge * self.lively
                     - 1.1 * min(1.0, max(0.0, cue.heat - 0.22) / 0.26)))))
             self.eased = self.prev.copy() if self.eased is None else self.eased + k * (out - self.eased)
-            out = self.prev + k * (self.eased - self.prev)
+            out = self.breathe(cue, self.prev + k * (self.eased - self.prev), dt)
         else:
             self.eased = None
         out = self.ease(np.clip(out, 0, 1), dt, cue, s, gentle)

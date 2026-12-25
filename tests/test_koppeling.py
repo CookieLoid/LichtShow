@@ -268,6 +268,10 @@ class LearnTest(unittest.TestCase):
                     else np.concatenate([G, G])[:len(F)])))
         self.assertTrue(any(wrong), "the wrong analysis stays")
         self.assertLess(wrong.index(True) * 1.5, 25)
+        half = np.array(F)  # learned, but the first part was never heard: that is no reason to let go of it
+        half[:int(0.6 * len(F))] = 0
+        with tempfile.TemporaryDirectory() as d:
+            self.assertFalse(any(asyncio.run(play(d, [(n, F)], half))), "the right analysis was thrown away")
         with tempfile.TemporaryDirectory() as d:  # the right one stays, also with other sound through it for a while
             self.assertFalse(any(asyncio.run(play(d, [(15, F), (n, ruis)], F))))
         with tempfile.TemporaryDirectory() as d:

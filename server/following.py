@@ -143,6 +143,7 @@ class Following:
                                                 anders=diff, genre=own.meta.get("genre", "") if own else "")
                         if self.strange == t["id"]:  # learned again, from the right sound
                             self.strange = None
+                        self.matched = "spotify:" + t["id"]  # comes straight from this sound, so it certainly fits
                 src = self.source(now)
                 pid = self.sp.track and self.s["spotify_data"] and (self.sp.track.get("real") or self.sp.track["id"])
                 if pid and pid not in self.plans.items:
@@ -241,6 +242,11 @@ class Following:
                     if sc > 0.42:
                         self.matched = ent.meta["id"]
                         self.lock, self.fail, self.wrong = (ent, t0 - k / features.FPS, "geluid"), 0, False
+                        continue
+                    part = ent.F[max(0, int(c)):max(0, int(c)) + len(L)]
+                    if len(part) < len(L) // 2 or part.any(1).mean() < 0.7:
+                        # this part was never heard before (or the song is over): that proves nothing
+                        self.lock = self.clock()
                         continue
                     self.fail += 1
                     sure = src == "pc" and self.agent.get("app") == "spotify" and now - self.agent["t"] < 30
