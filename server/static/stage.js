@@ -7,7 +7,7 @@ import {STYLES, styleOf} from "./style.js";
 import {Podium} from "./podium.js";
 import {design} from "./stages.js";
 import {Blaze, SWAP, END} from "./blaze.js";
-import {Rig} from "./rig.js";
+import {Rig, reach} from "./rig.js";
 
 const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // What stands on the stage: the switches under Look. They only change the picture; the light itself is always drawn. Focus mode has its own
@@ -37,8 +37,28 @@ export function dress(s) {
   view.design = D;      // which stage: the club that is built in here, or one made of parts
 }
 
-export function fit(c) {                  // sharp on every screen; returns [context, width, height]
-  const k = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight, W = Math.round(w * k),
+// A browser without its graphics card (switched off, or crashed) draws every picture with the processor. Then the big stage gets fewer pixels instead of
+// falling behind: one notch down after a second of slow pictures, and one up again when there is plenty of time left.
+const NOTCH = [1, .7, .5, .36], pace = {i: 0, slow: 0, fast: 0, tries: 0};
+
+export const sharp = () => Math.min(devicePixelRatio || 1, 2) * NOTCH[pace.i];
+
+export function keepUp(dt) {
+  if (dt > 600) return;                   // a page that was hidden says nothing
+  pace.slow = Math.max(0, pace.slow + (dt > 34 ? dt : -2 * dt));
+  pace.fast = dt < 20 ? pace.fast + dt : 0;
+  if (pace.slow > 1000 && pace.i < NOTCH.length - 1) {
+    pace.i++;
+    pace.slow = pace.fast = 0;
+  } else if (pace.i && pace.fast > 8000 * 2 ** pace.tries) {
+    pace.i--;
+    pace.tries++;                         // each time it waits longer, so it never keeps going back and forth
+    pace.slow = pace.fast = 0;
+  }
+}
+
+export function fit(c, k = Math.min(devicePixelRatio || 1, 2)) {     // sharp on every screen; returns [context, width, height]
+  const w = c.clientWidth, h = c.clientHeight, W = Math.round(w * k),
       H = Math.round(h * k);
   if (c.width !== W || c.height !== H) {
     c.width = W;
@@ -121,7 +141,7 @@ export class Stage {
   render(now, kick, off) {
     const V = this.fate(this.own || view, now), still = V.motion === "still", easy = V.motion === "gentle",
         move = still ? 0 : easy ? .4 : 1, hang = off || still || !V.moving, laser = V.lasers && !still;
-    const dt = Math.max(0, Math.min(200, now - this.last));
+    const past = now - this.last, dt = Math.max(0, Math.min(200, past));
     this.last = now;
     // a little faster or slower, so there are always a few pictures waiting: a late message then goes unnoticed
     this.acc += dt * Math.min(1.2, Math.max(.85, 1 + .06 * (this.q.length - 2.5)));
@@ -150,7 +170,8 @@ export class Stage {
     e.view = V;
     e.pics = look.pics;
     e.step(dt, this.soft, kick * move, still, move);
-    const [g, w, h] = fit(this.c), small = this.small,
+    if (!this.small) keepUp(past);
+    const [g, w, h] = fit(this.c, sharp()), small = this.small,
         P = !small && V.design ? (this.podium ||= new Podium()).lay(V.design, w, h, V, g.getTransform().a || 1)
         : null;
     const C = P ? P.spots.length : SPOTS, top = small ? 15 : Math.max(26, h * .1),
@@ -209,7 +230,6 @@ export class Stage {
           eye = floor - .4 * H;
       const o = this.heads[i] || (this.heads[i] = {pan: 0, tilt: 12, z: 1}), u = C > 1 ? (i + .5) / C * 2 - 1 : 0,
           m = go ? Math.round(C > 1 ? i * (M - 1) / (C - 1) : (M - 1) / 2) : 0;
-      let own = null;
       const at = (F, k) => F[2 + 2 * m + k] / 10, idle = hang || go === null;
       let pan = go ? at(go, 0) : u * 14,
           tilt = go ? at(go, 1) : idle ? 8 : 32 + 9 * Math.sin(e.sway * Math.PI / 16 + i * .7),
@@ -233,7 +253,6 @@ export class Stage {
       y /= l;
       z /= l;
       if (lean && !up) {
-        own = [x, y];
         const q = -lean * (1 - this.meet), s = Math.sin(q), c = Math.cos(q);
         [x, y] = [x * c + y * s, y * c - x * s];
       }
@@ -243,7 +262,7 @@ export class Stage {
           k = 2.4 / (2.4 - z * far), X0 = (px - cx) / H;
       if (!up) o.over = 0;
       Object.assign(o,
-          {dx: x, dy: y, dz: z, px, py, tip, own, lx: px + x * hr, ly: py + y * hr, ex: cx + (X0 + x * far) * k * H,
+          {dx: x, dy: y, dz: z, px, py, tip, lx: px + x * hr, ly: py + y * hr, ex: cx + (X0 + x * far) * k * H,
           ey: eye - (1 - y * far - .4) * k * H, k, out: Math.min(1, Math.max(0, z * far - .12) / .4), up});
       // together they end at the feet of the DJ, side by side: never in one bright circle in the middle of the crowd
       if (find && this.meet > .001) {
@@ -256,7 +275,6 @@ export class Stage {
       if (!up) continue;                  // a spot that stands on the ground throws its light into the air
       const A = Math.atan2(Math.sin(lean), -Math.cos(lean)) + Math.atan2(x, y) * 1.15,
           len = h * (1.02 - .35 * Math.abs(Math.asin(z))), Y = py;
-      o.own = tip ? [Math.sin(A - tip), Math.cos(A - tip)] : null;
       const slow = e.heat < .5 || move < 1 || e.part === 0,
           goal = hang || !look.over ? 0 : P.style.over(e, roof.indexOf(i), roof.length, move) ?? o.goal ?? 0,
           acc = slow ? .35 : 5, d = goal - (o.over || 0);
@@ -278,7 +296,6 @@ export class Stage {
             k = 2.4 / (2.4 - c * r);
         Object.assign(o,
             {dx: a, dy: -b, dz: Math.max(.25, c),
-            own: tip ? [a * Math.cos(tip) + b * Math.sin(tip), a * Math.sin(tip) - b * Math.cos(tip)] : null,
             lx: px + a * hr, ly: Y + b * hr, ex: cx + ((px - cx) / high + a * r) * k * high,
             ey: eye2 - (.6 - b * r) * k * high, k: Math.min(2, Math.max(k, 1.25 * (1 - f))), out: 1});
         continue;
@@ -287,16 +304,18 @@ export class Stage {
           {dx: Math.sin(A), dy: Math.max(.1, Math.cos(A)), dz: .25, lx: px + Math.sin(A) * hr,
           ly: Y - Math.cos(A) * hr, ex: px + Math.sin(A) * len, ey: Y - Math.cos(A) * len, k: 1.25, out: 1});
     }
+    for (let i = 0; i < C; i++) this.face(this.heads[i], R(i));
     const F = i => this.heads[i].ex;
     const rig = small || V.focus || !V.decor || P && this.fire > 0 ? null : this.rig;
     if (rig) {
       if (P)
         rig.of(P);
-      else rig.inClub(w, h, top, back, floor, edge, gap, s, Math.min(devicePixelRatio || 1, 2));
+      else rig.inClub(w, h, top, back, floor, edge, gap, s, sharp());
       rig.step(dt, e, move, hang, !off);
     }
     const la = this.lasers;
     la.step(dt, !laser);
+    la.sharp = small ? 1 : NOTCH[pace.i];
     const sizes = P ? P.spots.map((_, i) => R(i)).sort((a, b) => a - b) : [];
     la.place(w, top, floor, edge, gap, s, small, sizes.length ? sizes[sizes.length >> 1] : size);
     if (P) {
@@ -354,16 +373,19 @@ export class Stage {
     L.forEach(({v, rgb}, i) => {
       if (v < .01) return;
       // thin cones on top of each other give a soft edge
-      const {lx, ly, ex, ey, k, z, out, up, over} = this.heads[i], hr = R(i),
+      const {lx, ly, z, out, up, over, ...o} = this.heads[i], hr = R(i),
+          // what lands on the stage ends there, all the rest goes on to the edge of the picture
+          t = 1 + (reach(lx, ly, o.ex, o.ey, w, h) - 1) * (up ? 1 : out), ex = lx + (o.ex - lx) * t,
+          ey = ly + (o.ey - ly) * t, k = o.k * t,
           l = Math.max(1, Math.hypot(ex - lx, ey - ly)), ux = -(ey - ly) / l, uy = (ex - lx) / l, flat = 1 - out,
           a = .13 * v * (1 - .3 * out) * (look.soft || 1) * (1 + .7 * (over || 0));
       const beam = b.createLinearGradient(lx, ly, ex, ey);
       beam.addColorStop(0, `rgba(${rgb},${a * 1.9})`);
-      beam.addColorStop(.45, `rgba(${rgb},${a * .85})`);
+      beam.addColorStop(.45 / t, `rgba(${rgb},${a * .85})`);
       if (over)
-        beam.addColorStop(.75, `rgba(${rgb},${a * (.38 + .3 * over)})`);
+        beam.addColorStop(.75 / t, `rgba(${rgb},${a * (.38 + .3 * over)})`);
       // over the crowd it goes on until it leaves the picture
-      beam.addColorStop(1, `rgba(${rgb},${up ? a * .55 * (over || 0) : a * (.22 + .22 * out)})`);
+      beam.addColorStop(1, `rgba(${rgb},${up ? a * (.2 + .35 * (over || 0)) : a * (.22 + .22 * out)})`);
       b.fillStyle = beam;
       for (let j = 1; j < 9; j++) {
         const half = rx * .95 * z * k * j / 8, m = hr * .5 * j / 8,
@@ -376,7 +398,7 @@ export class Stage {
         b.fill();
       }
     });
-    if (rig) rig.beams(b, cx, floor, h);
+    if (rig) rig.beams(b, cx, floor, w, h);
     if (V.smoke) e.smoke(b, w, h);
     g.globalCompositeOperation = "lighter";
     // the pools of light on the floor
@@ -444,14 +466,14 @@ export class Stage {
         return;
       const o = this.heads[i], hr = R(i), Y = P ? P.spots[i].Y : y;
       if (!o.up && !o.tip)
-        return this.head(g, X(i), Y, deep(i), hr, o, v, rgb, dark, small);
+        return this.head(g, X(i), Y, deep(i), hr, o.at, v, rgb, dark, small);
       g.save();
       g.translate(X(i), Y);
       g.rotate(o.tip);
       if (o.up)
         g.scale(1, -1);
       g.translate(-X(i), -Y);
-      this.head(g, X(i), Y, Y + hr * 1.42, hr, o.own ? {...o, dx: o.own[0], dy: o.own[1]} : o, v, rgb, dark, small);
+      this.head(g, X(i), Y, Y + hr * 1.42, hr, o.at, v, rgb, dark, small);
       g.restore();
     });
     if (V.lasers && !fire) la.housings(g, small);
@@ -554,6 +576,16 @@ export class Stage {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(this.hall, 0, 0);
     g.restore();
+  }
+
+  // The lamp looks where its light goes. Seen from the hall a beam also shifts because it comes towards you; the head gets exactly that direction, so the
+  // light can never move without the lamp. `at`: the direction within its own yoke, which may hang at an angle or stand upside down
+  face(o, r) {
+    const l = Math.max(1, Math.hypot(o.ex - o.px, o.ey - o.py)), f = Math.hypot(o.dx, o.dy), x = (o.ex - o.px) / l * f,
+        y = (o.ey - o.py) / l * f, c = Math.cos(o.tip), s = Math.sin(o.tip), down = y * c - x * s;
+    o.lx = o.px + x * r * 1.02;
+    o.ly = o.py + y * r * 1.02;
+    o.at = {...o, dx: x * c + y * s, dy: o.up ? -down : down};
   }
 
   head(g, x, y, py, r, o, v, rgb, dark, small) {

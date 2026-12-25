@@ -74,7 +74,7 @@ export class Lasers {
   beams(w, h, s, small, mix, smoke) {
     const f = this.now, p = this.was || f;
     if (!f || f[0] < 2) return null;
-    const k = small ? 1 : Math.min(1.5, devicePixelRatio || 1), W = Math.round(w * k), Hh = Math.round(h * k);
+    const k = small ? 1 : Math.min(1.5, devicePixelRatio || 1) * (this.sharp || 1), W = Math.round(w * k), Hh = Math.round(h * k);
     if (!this.layer || this.layer.width !== W || this.layer.height !== Hh) this.layer = make(W, Hh);
     const g = this.layer.getContext("2d");
     g.setTransform(1, 0, 0, 1, 0, 0);

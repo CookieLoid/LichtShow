@@ -155,6 +155,15 @@ class Verloop(unittest.TestCase):
         self.assertGreater(gaps.min(), 14)
         self.assertGreaterEqual(len(set(N)), 5, "afwisseling")
 
+    def test_nooit_twee_keer_dezelfde_soort(self):
+        """After swaying comes something else: turning, snapping, sweeping, lifting, pointing, a fan or holding."""
+        for name in "abc":
+            _, _, names, _ = follow((("groove", 90),), name=name)
+            N = [q[1] for i, q in enumerate(names) if i == 0 or names[i - 1][1] != q[1]]
+            kinds = [motion.KIND[q] for q in N if q in motion.KIND]
+            self.assertTrue(all(a != b for a, b in zip(kinds, kinds[1:])), kinds)
+            self.assertGreaterEqual(len(set(kinds)), 5, kinds)
+
     def test_opbouw_komt_samen_en_staat_dan_stil(self):
         P, V, _, m = follow((("groove", 16), ("build", 16)))
         # where each beam hits the floor, calculated from its spot

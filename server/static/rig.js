@@ -35,6 +35,13 @@ const FIGURES = {
   split: (u, U, i, b) => (U < .5) === (Math.floor(b / 2) % 2 === 0) ? [.35 + .65 * (1 - frac(b)), .3] : [.1, -.2],
 };
 
+// A beam does not stop in the middle of the air: how many times as long it must be to leave the picture. Three times at most, for a beam that points
+// straight at you has hardly any length.
+export function reach(x, y, ex, ey, w, h) {
+  const a = ex - x, b = ey - y, t = Math.min(a ? ((a > 0 ? w : 0) - x) / a : 9, b ? ((b > 0 ? h : 0) - y) / b : 9);
+  return Math.min(3, Math.max(1, t * 1.04));
+}
+
 export class Rig {
   constructor() {
     Object.assign(this,
@@ -211,7 +218,7 @@ export class Rig {
 
   // --- the beams of the bars: up into the smoke, or leaning over the crowd ----------------
   // every head has a narrow beam of its own, bright in the middle and soft at the sides, that thins out in the smoke
-  beams(b, cx, floor, h) {
+  beams(b, cx, floor, w, h) {
     const eye = floor - .34 * h, S = h * .78;
     for (const p of this.list) {
       if (p.o.type !== "bar" || !p.L)
@@ -225,8 +232,12 @@ export class Rig {
         const T = Math.max(-.12, o.a * 1.15), up = Math.cos(T), z = Math.max(0, Math.sin(T)),
             x = KINDS.bar.at(i, n, p.W), y = -p.H * .14 - r * .5 * up, X = p.X + C * x - D * y,
             Y = p.Y + D * x + C * y, k = 2.4 / (2.4 - Math.min(1.6, z * 1.75));
-        const ex = cx + (X - cx + D * up * S) * k, ey = eye + (Y - eye - C * up * S) * k, wide = (hw + h * .011) * k,
-            l = Math.hypot(ex - X, ey - Y) || 1, nx = -(ey - Y) / l, ny = (ex - X) / l;
+        let ex = cx + (X - cx + D * up * S) * k, ey = eye + (Y - eye - C * up * S) * k, wide = (hw + h * .011) * k;
+        const t = reach(X, Y, ex, ey, w, h);
+        ex = X + (ex - X) * t;
+        ey = Y + (ey - Y) * t;
+        wide = hw + (wide - hw) * t;
+        const l = Math.hypot(ex - X, ey - Y) || 1, nx = -(ey - Y) / l, ny = (ex - X) / l;
         const key = (i * 2 < n ? 0 : 3) + (o.v > .66 ? 2 : o.v > .3 ? 1 : 0),
             q = bins.get(key)
             || bins.set(key,
@@ -253,7 +264,7 @@ export class Rig {
         G.addColorStop(0, `rgba(${c},${a})`);
         G.addColorStop(.25, `rgba(${c},${a * .6})`);
         G.addColorStop(.65, `rgba(${c},${a * .2})`);
-        G.addColorStop(1, `rgba(${c},0)`);
+        G.addColorStop(1, `rgba(${c},${a * .08})`);
         b.fillStyle = G;
         for (const d of q.d)
           b.fill(d);

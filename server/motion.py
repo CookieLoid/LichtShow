@@ -9,6 +9,8 @@ still:
 - groove: something else every 16 beats, alternated with a fixed fan;
 - the more energetic the music, the more each spot goes its own way; the floatier, the more they move together as a
   whole (see apart and own);
+- every figure has its own character: swaying, turning, snapping and holding, sweeping, lifting, pointing. Two of the
+  same kind never follow each other (see KIND);
 - almost every figure uses both motors: only up and down soon looks dull. They seek each other out, cross, part again
   or draw a figure eight;
 - build-up: everything slides towards the dj, the beams get narrower, and the last beats it stands still. In the dark
@@ -32,12 +34,19 @@ PUSH = 500.0  # top acceleration (degrees/s2)
 # on an ordinary stage the outermost spot hangs this far to the side, in multiples of its height; the page calculates
 # with the real position
 WIDE = 1.1
-FIT = {"park": ("park",), "calm": ("tide", "mirror", "fan", "drift", "lean", "weave", "rest"),
-        "warm": ("mirror", "drift", "wave", "lean", "weave", "eight", "roam", "rest"),
+FIT = {"park": ("park",),
+       "calm": ("tide", "mirror", "fan", "drift", "lean", "weave", "search", "breathe", "seek", "rest"),
+       "warm": ("mirror", "drift", "wave", "lean", "weave", "eight", "roam", "search", "breathe", "seek", "rest"),
        "groove": ("rest", "wave", "mirror", "cancan", "circle", "cross", "bump", "peel", "scissor", "eight", "weave",
-           "roam", "free"),
-           "build": ("gather",), "rise": ("bloom",),
-       "drop": ("split", "cancan", "whip", "peel", "rest", "cross", "scissor", "eight", "free", "roam", "bally")}
+           "roam", "free", "sweep", "step", "point", "duel", "cone", "lift", "run"),
+       "build": ("gather",), "rise": ("bloom",),
+       "drop": ("split", "cancan", "whip", "peel", "rest", "cross", "scissor", "eight", "free", "roam", "bally",
+           "sweep", "step", "point", "duel", "cone", "lift", "run")}
+# what a figure looks like from the hall. Two in a row are never of the same kind, or it all seems one movement
+KIND = {f: k for k, names in dict(
+        sway="tide mirror wave drift lean weave eight roam", turn="circle bally cone",
+        snap="scissor cross bump split whip free duel", travel="sweep search", lift="cancan peel run lift breathe",
+        aim="point seek", fan="fan step", rest="rest").items() for f in names.split()}
 # beats per figure
 PHRASE = {"park": 32, "calm": 32, "warm": 16, "groove": 16, "drop": 16, "build": 4096, "rise": 4096}
 # they leave this many beats before the new phrase, so they arrive on beat one
@@ -162,10 +171,12 @@ class Motion:
         if want < 0.2 and cue.air > 0.5:
             menu = [f for f in menu if f in ("tide", "mirror", "fan", "drift")] or menu
         if part == "groove" and force < 0.6:
-            menu = [f for f in menu if f not in ("bump", "peel", "cancan", "scissor")] or menu
+            menu = [f for f in menu if f not in ("bump", "peel", "cancan", "scissor", "lift", "run", "duel")] or menu
         if "bally" in menu and (nr < 2 or force < 0.75 or self.used.get("bally", 0) > 1):
             menu.remove("bally")  # the biggest movement stays rare
-        if "rest" in menu and r.random() < (0.3 if part in ("groove", "drop") else 0.15):
+        kind = KIND.get(self.last[-1]) if self.last else None
+        menu = [f for f in menu if KIND.get(f) != kind or kind is None] or menu
+        if "rest" in menu and r.random() < 0.15:
             return "rest"  # regularly just still: then the next movement stands out
         menu = [f for f in menu if f != "rest"] or menu
         return min(menu,
@@ -184,6 +195,8 @@ class Motion:
         self.from_, self.wait = x, wait * np.ones(self.n)
         d, bps = np.abs(self.pose(x + beats) - self.start), cue.bpm / 60
         self.dur = max(beats, float(max((1.7 * d / TOP).max(), np.sqrt(5.4 * d / PUSH).max())) * bps)
+        if self.key and self.key[0] in ("calm", "warm"):  # in calm music a change of figure is calm too
+            self.dur = max(self.dur, 1.7 * float(d.max()) / 38 * bps)
         self.r = self.start.copy()
 
     # --- one frame further --------------------------------------------------------
@@ -295,8 +308,9 @@ class Motion:
         out = np.stack((pan * np.ones(self.n), tilt * np.ones(self.n)))
         if self.name in STILL or self.name in ("roam", "free", "rest"):
             return out
+        # only a touch of its own: more would turn every figure into the same swaying
         return (out
-                + (0.55 if self.key[0] in ("groove", "drop") else 0.27) * self.alone * self.own(x)
+                + (0.0 if KIND[self.name] in ("aim", "fan", "lift", "travel") else 0.15) * self.alone * self.own(x)
                 * np.array([[1.0], [0.6]]))
 
     def own(self, x):
@@ -464,6 +478,90 @@ class Motion:
         """The big mill: one half turns counterclockwise, the other clockwise."""
         z = TAU * (x / beats_for(26, 8, self.k) - self.pair / self.n)
         return 22 * self.u + 26 * np.sin(z) * np.sign(self.u), 42 + 13 * np.cos(z)
+
+    def places(self, x, every, a, place, late=0.0):
+        """From one place to the next, on time on every so many beats, and then hold. `a`: the biggest jump in
+        degrees, `place(k)`: the pan and tilt of place k."""
+        beats = self.quick(a, 1)
+        while beats > every:
+            every *= 2
+        z = x - late + beats * np.ones(self.n)
+        k, u = np.floor(z / every).astype(int), ease((z % every) / beats)
+        spots = {q: np.stack([v * np.ones(self.n) for v in place(q)]) for q in range(k.min() - 1, k.max() + 1)}
+        i = self.i
+        return np.array([spots[q - 1][:, j] * (1 - w) + spots[q][:, j] * w for q, w, j in zip(k, u, i)]).T
+
+    def slow(self):
+        """The beats of one round that takes ten seconds or more, for the widest calm figures."""
+        beats = 16
+        while beats * 60 / self.k < 10:
+            beats *= 2
+        return max(beats, self.lap)
+
+    def f_sweep(self, x):
+        """Searchlights: all beams side by side in one great sweep from wall to wall."""
+        a = 48 * self.size
+        return self.wave(x, 8, a, 0.02 * self.i), 50 + 5 * math.cos(TAU * x / 16)
+
+    def f_search(self, x):
+        """The same for calm music: two lighthouses, the even spots against the odd ones, very slowly."""
+        z = TAU * x / self.slow() * self.dir
+        return self.odd * 40 * self.size * np.sin(z), 44 + self.base - 8 * np.cos(2 * z)
+
+    def f_step(self, x):
+        """The fan opens in notches, one on every beat, and claps shut again on beat one."""
+        def place(k):
+            w = (k % 4) / 3
+            return self.u * (8 + 44 * w), 26 + self.base + 24 * w
+        return self.places(x, 1 if self.k < 100 else 2, 44, place)
+
+    def aimed(self, side, front):
+        """The pan and tilt with which every beam lands on one point, in multiples of the height."""
+        d = side - WIDE * self.u
+        return np.degrees(np.arctan2(d, front)), np.degrees(np.arctan(np.hypot(d, front)))
+
+    def f_point(self, x):
+        """All beams meet in one point over the audience, and that point jumps through the hall."""
+        first = int(6 * self.lots[0, 0])
+        spots = ((-0.7, 1.1), (0.7, 1.1), (0.0, 1.5), (0.7, 0.8), (-0.7, 0.8), (0.0, 0.7))
+        return self.places(x, 4, 60, lambda k: self.aimed(*spots[(k * self.dir + first) % 6]))
+
+    def f_seek(self, x):
+        """The same, but the point wanders calmly."""
+        z = TAU * x / self.slow() * self.dir
+        return self.aimed(0.6 * math.sin(z), 1.2 + 0.3 * math.cos(2 * z))
+
+    def f_duel(self, x):
+        """Question and answer: one half swings out and back while the other half waits."""
+        mine = np.where((self.u < 0) == (self.dir > 0), 0, 4)
+        def place(k):
+            on = k % 4 == 1
+            return self.u * (14 + 40 * on), 24 + self.base + 30 * on
+        return self.places(x, 2, 40, place, mine)
+
+    def f_cone(self, x):
+        """All beams draw the same big circle together, as if one hand holds them."""
+        z = TAU * x / beats_for(30, 8, self.k) * self.dir
+        return 6 * self.u + 34 * self.size * np.sin(z), 42 + 14 * np.cos(z)
+
+    def f_lift(self, x):
+        """A curtain: together low on the stage, then all at once up over the audience."""
+        def place(k):
+            return self.u * (10 + 28 * (k % 2)), 15 + 45 * (k % 2)
+        return self.places(x, 4, 45, place)
+
+    def f_breathe(self, x):
+        """The curtain for calm music: it rises and sinks slowly while it opens and closes."""
+        z = 0.5 - 0.5 * np.cos(TAU * (x / self.slow() - 0.06 * self.mid))
+        return self.u * (6 + 34 * z), 20 + 32 * z
+
+    def f_run(self, x):
+        """A run along the row: every spot throws its beam up for a moment, one after the other."""
+        order = self.i if self.dir > 0 else self.n - 1 - self.i
+        def place(k):
+            on = k % 4 == 1
+            return self.u * 26, 18 + 40 * on
+        return self.places(x, 2, 40, place, 8 * order / self.n)
 
     def f_gather(self, x):
         """The build-up: an open fan that slides slowly towards the dj, with a wave that gets smaller."""
