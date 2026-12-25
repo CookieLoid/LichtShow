@@ -12,7 +12,7 @@ MUSIC = os.environ.get("MUSIC_DIR", "/music")
 PORT = int(os.environ.get("PORT", "8443"))
 SIM = os.environ.get("SIMULATE", "") == "1"  # no lamps, only the preview on the page
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.2"
+VERSION = "0.2.1"
 # If something about the page changes, a page that is still open reloads itself as soon as it reconnects.
 BUILD = hashlib.sha256(
         b"".join(open(os.path.join(HERE, "static", f), "rb").read()
