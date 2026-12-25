@@ -8,6 +8,8 @@ Each beat is cut into 24 slices and averaged over a few beats. Hits that are par
 same place and remain; a melody or stray sounds even out."""
 import numpy as np
 
+from maths import percentile
+
 FPS, CUT = 50, 24
 # a hit must be this hard compared to the hardest of the song, and it is this much softer in between
 HARD, SOFT = 0.5, 0.6
@@ -21,7 +23,7 @@ def strength(F, top=None):
 
 
 def loudest(F):
-    return np.percentile(np.asarray(F, np.float32)[::3, 5:7], 98, axis=0) + 0.12
+    return percentile(np.asarray(F, np.float32)[::3, 5:7], 98, axis=0) + 0.12
 
 
 def fold(x, beats):

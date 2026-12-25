@@ -39,6 +39,12 @@ class Extractor:
         while len(self.buf) >= WIN:
             w = self.buf[:WIN]
             self.buf = self.buf[HOP:]
+            if not w.any():  # exact silence: the row is all zeros, only the volume control moves on
+                self.ref = max(self.ref * 0.9995, 1e-2)
+                self.bref, self.gref = self.bref * 0.9985, self.gref * 0.9998
+                self.prev = (self.prev + [np.zeros(24)])[-2:]
+                rows.append(np.zeros(NF))
+                continue
             mag = np.abs(np.fft.rfft(w * self.win))
             rms = float(np.sqrt(np.mean(w * w)))
             b = np.sqrt(self.M @ (mag * mag))

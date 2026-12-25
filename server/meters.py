@@ -2,6 +2,8 @@
 Separate from the analysis, so it only serves the page."""
 import numpy as np
 
+from maths import percentile
+
 SR, HOP, KEEP, N = 22050, 441, 400, 48          # 50 rows per second, 8 seconds of history, 48 bars
 LOW, HIGH = 36.0, 10500.0
 EDGE = LOW * (HIGH / LOW) ** (np.arange(N + 1) / N)
@@ -27,7 +29,7 @@ def scale(rows, tilt=3.0):
     loudest part of the whole."""
     # high tones carry less energy but sound just as loud
     q = 20 * np.log10(np.asarray(rows, np.float32) + 1e-6) + tilt * np.log2(MID / 1000)
-    top = np.percentile(q, 97, axis=0)
+    top = percentile(q, 97, axis=0)
     all_ = top.max()
     if all_ < -62:
         return [0] * N
@@ -38,7 +40,7 @@ def scale(rows, tilt=3.0):
 
 def punch(rise):
     """0..100: jumps on every kick and falls back within a fifth of a second."""
-    k = np.asarray(rise[-12:], float) / (np.percentile(rise, 98) + 1e-9)
+    k = np.asarray(rise[-12:], float) / (percentile(rise, 98) + 1e-9)
     k = np.where(k > 0.35, np.minimum(k, 1), 0) * np.exp(-np.arange(len(k))[::-1] / 3.5)
     return int(100 * k.max()) if len(k) and np.max(rise) > 0.02 else 0
 
@@ -59,7 +61,8 @@ class Meters:
             return
         m, skip = min(m, KEEP), max(0, m - KEEP)
         w = np.lib.stride_tricks.sliding_window_view(self.buf, 2048)[skip * HOP::HOP][:m]
-        rows = np.sqrt((np.abs(np.fft.rfft(w * self.win, axis=1)) ** 2) @ self.W.T) / 512
+        rows = (np.sqrt((np.abs(np.fft.rfft(w * self.win, axis=1)) ** 2) @ self.W.T) / 512 if w.any()
+                else np.zeros((m, N)))  # exact silence
         self.buf = self.buf[(skip + m) * HOP:]
         for r in rows:
             low = float(np.sqrt((r[self.low] ** 2).mean()))
@@ -81,7 +84,7 @@ def from_features(F):
     if len(F) < 20:
         return [0] * N, 0
     at = np.log2(np.array([75.0, 250.0, 1200.0, 6000.0]))
-    lv = (np.array([np.interp(np.log2(MID), at, r) for r in F[-3:, 1:5]]).max(0) / (np.percentile(F[:, 1:5], 97)
+    lv = (np.array([np.interp(np.log2(MID), at, r) for r in F[-3:, 1:5]]).max(0) / (percentile(F[:, 1:5], 97)
             + 1e-6))
     note = F[-3:, 9:21].mean(0)
     note = note / (note.max() + 1e-6)

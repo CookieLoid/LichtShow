@@ -10,7 +10,7 @@ import numpy as np
 from features import FPS
 from genre import brief, norm
 from lamps import FlashLimiter, brightest
-from maths import clamp
+from maths import clamp, percentile
 from tuning import GENTLE
 
 WUB = re.compile(r"\b(dubstep|brostep|riddim|drumstep|tearout|halftime)\b")
@@ -87,7 +87,7 @@ def wub(F, i):
     w = F[max(0, i - 100):i + 1, 1:3] @ np.array([0.45, 0.55])
     if len(w) < 10:
         return 0.0
-    lo, hi = np.percentile(w, [10, 95])
+    lo, hi = percentile(w, [10, 95])
     return clamp((w[-1] - lo) / max(hi - lo, 0.12), 0, 1)
 
 

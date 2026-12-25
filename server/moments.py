@@ -3,6 +3,8 @@ solo. Everything only looks back in time, so it works the same for a known song 
 time now."""
 import numpy as np
 
+from maths import percentile, quantile
+
 import toll
 
 FPS = 50
@@ -118,7 +120,7 @@ class Watch:
         w = F[-min(len(F), max(count - born, 1), 1100):]
         if count // 5 != self.slow:
             self.slow = count // 5
-            self.high = float(np.percentile(F[-400:, 8], 97)) + 1e-6
+            self.high = float(percentile(F[-400:, 8], 97)) + 1e-6
             self.wall = float(wall(F[-100:])[-1])
             self.toll = toll.now(F[-min(len(F), max(count - born, 1)):])
             if self.slow % 5 == 0:
@@ -165,8 +167,8 @@ def gone(F, i, span):
     now, old = F[max(0, i - span):i], F[max(0, i - span - 10 * FPS):max(0, i - span)]
     if len(old) < 4 * FPS or len(now) < span:
         return 0.0, 0.0
-    vol, bass = np.quantile(old[:, 0], 0.6), np.quantile(old[:, 1], 0.6)
-    kick, rest = np.quantile(old[:, 5], 0.97), np.quantile(old[:, 6] + old[:, 8], 0.97)
+    vol, bass = quantile(old[:, 0], 0.6), quantile(old[:, 1], 0.6)
+    kick, rest = quantile(old[:, 5], 0.97), quantile(old[:, 6] + old[:, 8], 0.97)
     if vol < 0.02 or kick < 0.1:
         return 0.0, 0.0
     still = np.clip((0.55 - now[:, 5].max() / kick) / 0.2, 0, 1)

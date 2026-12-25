@@ -6,6 +6,8 @@ knows the song knows that the drop comes later. The light then simply builds up 
 the music and saves everything for the real drop."""
 import numpy as np
 
+from maths import percentile
+
 FPS = 50
 
 
@@ -20,9 +22,9 @@ def lines(F, raw, per):
     """
     F = np.asarray(F, np.float32)
     n = 4 * per * FPS
-    vol = box(F[:, 0], FPS)[::5] / (np.percentile(F[:, 0], 95) + 1e-6)
-    bas = box(F[:, 1], FPS)[::5] / (np.percentile(F[:, 1], 95) + 1e-6)
-    air = box(F[:, 4], n)[::5] / (np.percentile(box(F[:, 4], n)[::5], 98) + 1e-6)
+    vol = box(F[:, 0], FPS)[::5] / (percentile(F[:, 0], 95) + 1e-6)
+    bas = box(F[:, 1], FPS)[::5] / (percentile(F[:, 1], 95) + 1e-6)
+    air = box(F[:, 4], n)[::5] / (percentile(box(F[:, 4], n)[::5], 98) + 1e-6)
     m = min(len(vol), len(raw))
     return vol[:m], bas[:m], air[:m], box(raw, n / 5)[:m]
 
@@ -67,7 +69,7 @@ def find(F, a, drive, raw, rise=0.3):
     vol, _, air, ten = lines(F, raw, per)
     n = min(len(vol), len(drive))
     hard = np.asarray(drive[:n]) >= 0.5
-    last = box(F[:, 0], 10)[::5][:n] / (np.percentile(F[:, 0], 95) + 1e-6)  # where exactly does it fall away?
+    last = box(F[:, 0], 10)[::5][:n] / (percentile(F[:, 0], 95) + 1e-6)  # where exactly does it fall away?
     out, i = [], 0
     while i < n:
         if hard[i]:
@@ -165,7 +167,7 @@ class Climb:
         """Ten times per second. `F` ends now, `per` is one beat in seconds, `calm`: the beat is gone."""
         w = F[-5:]
         if self.strong is None or self.age % 20 == 0:  # how strong an attack is here
-            self.strong = np.maximum(np.percentile(F[-1500::3, 6:9], 97, axis=0), 0.2) + 0.05
+            self.strong = np.maximum(percentile(F[-1500::3, 6:9], 97, axis=0), 0.2) + 0.05
         self.age += 1
         on = np.minimum(w[:, 6:9] / self.strong, 1).sum()
         self.X = (self.X[1 - self.KEEP:]
@@ -176,7 +178,7 @@ class Climb:
             r = np.array(self.X[-300:])
             k = max(1, int(20 * per))
             r = r[:len(r) // k * k].reshape(-1, k, 5).mean(1) if len(r) >= 3 * k else r
-            self.top = np.maximum(np.percentile(r, 95, axis=0), 0.9992 * self.top)
+            self.top = np.maximum(percentile(r, 95, axis=0), 0.9992 * self.top)
         beat = 10 * per
         q = np.array(self.X[-max(2, int(beat)):])[:, :3].mean(0) / self.top[:3]
         if not calm:

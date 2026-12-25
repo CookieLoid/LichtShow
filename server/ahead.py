@@ -11,7 +11,7 @@ import numpy as np
 
 import turns
 import vibe
-from maths import clamp
+from maths import clamp, percentile
 
 FPS, ROW = 50, 25  # one row per half second
 AT = (2, 4, 8, 16, 24, 30)  # this many seconds ahead
@@ -37,10 +37,10 @@ def course(F, force, n, wall=None):
     """How powerful each moment sounds compared to the rest of the song, 0..1 per 0.1 s: volume and pounding
     together. `wall`: a wall of sound (see vibe.py) counts as much as pounding, per half second over the last two."""
     vol = np.convolve(F[:, 0], np.ones(2 * FPS) / (2 * FPS), "same")[::5][:n]
-    vol = np.minimum(vol / (np.percentile(vol, 96) + 1e-6), 1.1)
+    vol = np.minimum(vol / (percentile(vol, 96) + 1e-6), 1.1)
     f = np.asarray(force, float)[:len(vol)]
     if len(f) == len(vol):
-        f = np.minimum(f / (np.percentile(f, 96) + 0.05), 1)
+        f = np.minimum(f / (percentile(f, 96) + 0.05), 1)
         if wall is not None and len(wall):
             f = np.maximum(f, np.interp(np.arange(len(f)) / 10, np.arange(len(wall)) / 2 - 0.5, wall))
         vol = 0.55 * vol + 0.45 * f
@@ -51,7 +51,7 @@ def course(F, force, n, wall=None):
 def power(e):
     """Where does each moment sit between the quietest and the loudest of this song? 0..1; if everything is equally
     loud, it stays around 0.7."""
-    lo, hi = np.percentile(e, [8, 90])
+    lo, hi = percentile(e, [8, 90])
     trust = min(1.0, max(0.0, (hi - lo - 0.05) / 0.2))
     return 0.7 * (1 - trust) + trust * np.clip((e - lo) / max(hi - lo, 0.05), 0, 1)
 
@@ -272,7 +272,7 @@ class Ahead:
         f[n - m:] = np.maximum(f[n - m:], self.feel.wall[len(self.feel.wall) - m:])
         e = 0.55 * np.minimum(H[:, 0] / self.top[0], 1.1) + 0.45 * f
         now = float(e[-3:].mean())
-        lo, hi = np.percentile(e, [8, 90])
+        lo, hi = percentile(e, [8, 90])
         if self.out:
             to = [2 * self.out[f"force{h}"] - 1 for h in (8, 16, 24, 30)]
             hi, lo = max(hi, now + max(to)), min(lo, now + 0.6 * min(to))

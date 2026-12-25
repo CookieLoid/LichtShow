@@ -41,6 +41,7 @@ sound (PC program or phone) ──> features.py   21 numbers, 50 times a second
 | how a song nobody can name is recognised as dubstep | `Sniff` in `server/bounce.py` |
 | calm, full and dropping parts of dubstep | `server/surge.py` |
 | how much memory the server keeps | `server/memory.py`, and `tidy` and `RECENT` in `server/library.py` |
+| why the same sums cost less work here than in numpy | `quantile` in `server/maths.py`; `tests/test_quick.py` guards that the answer stays the same |
 | when lasers join in, and which figure they draw | `server/laserist.py` (when), `server/laser.py` (figures) |
 | how the spots on the stage move | `server/motion.py` |
 | who plays on the stage | `server/band.py` (who), `server/static/act.js` and `orchestra.js` (drawing) |

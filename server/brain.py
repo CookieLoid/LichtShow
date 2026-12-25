@@ -7,7 +7,7 @@ import os
 
 import numpy as np
 
-from maths import clamp
+from maths import clamp, percentile
 
 W = np.array([10, 25, 50, 100, 200, 400, 800])
 _f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain.npz")
@@ -54,8 +54,8 @@ class Brain:
             return None
         if self.n % 5 == 0 or self.top is None:
             q = F[-1500::3]
-            now = np.concatenate([np.percentile(q[:, 0:5], 95, axis=0) + 1e-3,
-                    np.percentile(q[:, 5:9], 97, axis=0) + 0.05])
+            now = np.concatenate([percentile(q[:, 0:5], 95, axis=0) + 1e-3,
+                    percentile(q[:, 5:9], 97, axis=0) + 0.05])
             self.top = now if self.top is None else np.maximum(now, 0.9985 * self.top)
         self.n += 1
         X = np.minimum(F[-800:, :9] / self.top, 1.6)

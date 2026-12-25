@@ -9,7 +9,7 @@ import os
 import numpy as np
 
 from features import FPS, smooth
-from maths import clamp
+from maths import clamp, percentile
 from tuning import GENTLE
 
 CALM, MID, FULL = 0, 1, 2
@@ -45,6 +45,7 @@ def low(m):
 _f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "surge.npz")
 M = {k: v.astype(np.float64) for k, v in np.load(_f).items()} if os.path.exists(_f) else None
 WIDE = 2 * FPS  # this much sound is enough to hear how full it is
+HUSH = None
 
 
 def texture(f):
@@ -53,8 +54,8 @@ def texture(f):
     r = f[:, 0] + 1e-4
     r, lv, fl, ch = r / np.sqrt((r * r).mean()), f[:, 1:5], f[:, 5:9], f[:, 9:21]
     mix = np.c_[lv, r].T + 1e-4 * np.random.default_rng(0).random((5, len(f)))
-    return np.concatenate([np.percentile(lv, [15, 50, 90], axis=0).ravel(), lv.mean(0), fl.mean(0),
-            np.percentile(fl, [60, 95], axis=0).ravel(), np.log(np.percentile(r, [5, 25, 50, 95])),
+    return np.concatenate([percentile(lv, [15, 50, 90], axis=0).ravel(), lv.mean(0), fl.mean(0),
+            percentile(fl, [60, 95], axis=0).ravel(), np.log(percentile(r, [5, 25, 50, 95])),
             db(lv.mean(0), 0.02) / 20,
             [ch.mean(), ch.max(0).max(), (ch.max(1) / (ch.sum(1) + 1e-4)).mean()],
             np.corrcoef(mix)[np.triu_indices(5, 1)]])
@@ -65,7 +66,16 @@ def sounds_full(f):
     rest. Learned from three hundred songs, tested on songs that were not among them."""
     if M is None or len(f) < WIDE:
         return 0.5
-    x = np.clip((texture(np.asarray(f[-WIDE:], np.float64)) - M["m"]) / M["s"], -4, 4)
+    f = np.asarray(f[-WIDE:], np.float64)
+    if f.any():
+        return _full(f)
+    global HUSH
+    HUSH = _full(f) if HUSH is None else HUSH  # silence always gives the same answer
+    return HUSH
+
+
+def _full(f):
+    x = np.clip((texture(f) - M["m"]) / M["s"], -4, 4)
     return float(x @ M["v"][:-1] + M["v"][-1])
 
 
@@ -155,7 +165,7 @@ class Surge:
         v = self.X[-25 * FPS:-10]
         v = v[len(v) % (2 * FPS):].reshape(-1, 2 * FPS, 3).mean(1)
         return (self.n > FIRST and self._bright()
-                and fullness(self._mean(8)) - np.percentile([fullness(q) for q in v], 65) < SETTING_IN)
+                and fullness(self._mean(8)) - percentile([fullness(q) for q in v], 65) < SETTING_IN)
 
     def _prove(self):
         """Half a second later: does it stay loud? A single hit takes everything back."""
@@ -245,7 +255,7 @@ def hindsight(F, parts, step=5):
     if len(F) < 20 * FPS:
         return parts
     G = 20 * np.log10(smooth(F[:, 0], WIDE) + 1e-4) + 4 * np.log10(smooth(F[:, 4], WIDE) + 0.03)
-    G = G[::step][:len(parts)] - np.percentile(G, 93)
+    G = G[::step][:len(parts)] - percentile(G, 93)
     G = np.pad(G, (0, len(parts) - len(G)), "edge")
     parts = np.where(G > -1.8, FULL, np.where((G < -5) & (parts == FULL), MID, parts))
     for i in np.flatnonzero(np.diff(parts)) + 1:  # a bar that is a bit thinner does not break up a full part

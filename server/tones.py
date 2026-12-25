@@ -4,7 +4,7 @@ notes, with their pitch: the same note will get the same lamp, so a riff that co
 Continuous sounds without a clear start give nothing."""
 import numpy as np
 
-from maths import clamp
+from maths import clamp, percentile
 
 FPS, GAP = 50, 0.17  # notes closer together than 0.17 s belong together
 
@@ -38,7 +38,7 @@ def notes(F, top=None):
     F = np.asarray(F, np.float32)
     if len(F) < 2 * FPS:
         return np.zeros((0, 4))
-    top = np.percentile(F[::3, 1:4], 95, axis=0) + 0.05 if top is None else top
+    top = percentile(F[::3, 1:4], 95, axis=0) + 0.05 if top is None else top
     s, w = onset(F, top), FPS
     pad = np.pad(s, (w, w // 4), "edge")[::2]
     base = np.median(np.lib.stride_tricks.sliding_window_view(pad, (w + w // 4) // 2 + 1), axis=1)
@@ -94,7 +94,9 @@ class Ear:
             return
         self.n += 1
         if self.top is None or self.n % 50 == 0:
-            self.top = np.percentile(F[-20 * FPS::3, 1:4], 95, axis=0) + 0.05
+            self.top = percentile(F[-20 * FPS::3, 1:4], 95, axis=0) + 0.05
+        if not F[-70:].any():
+            return  # silence has no notes
         s = onset(F[-70:], self.top)
         x = s[-4:] - np.median(s[6:])
         if not (x[1] > x[0] and x[1] >= x[2] and x[1] > 0.16):

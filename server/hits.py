@@ -5,7 +5,7 @@ This layer sits on top of the rest of the show. A steady hi-hat is expected and 
 in a build-up or a sudden fill is followed hit by hit."""
 import numpy as np
 
-from maths import clamp
+from maths import clamp, percentile
 
 FPS, MIN_GAP = 50, 0.075                 # closer together than 75 ms can't be seen on the lamps
 
@@ -57,7 +57,7 @@ def weight(s, i, bar, context):
 def rolls(F, per, builds, drops):
     """All hits worth following in a known song: (time, weight, seconds to the next hit in the run, run number)."""
     F = np.asarray(F, np.float32)
-    top = np.percentile(F[::3, 5:9], 97, axis=0) + 0.05
+    top = percentile(F[::3, 5:9], 97, axis=0) + 0.05
     s, bar = strength(F, top), 4 * per * FPS
     ix = peaks(s)
     if len(ix) < 4:
@@ -116,7 +116,7 @@ class Ear:
             return
         self.n += 1
         if self.n % 25 == 0 or self.top is None:
-            self.top = np.percentile(F[-20 * FPS::3, 5:9], 97, axis=0) + 0.05
+            self.top = percentile(F[-20 * FPS::3, 5:9], 97, axis=0) + 0.05
         near = strength(F[-14:], self.top)
         i = len(near) - 2
         if not (near[i] > 0.3 and near[i] >= near[i - 1] and near[i] > near[i + 1]

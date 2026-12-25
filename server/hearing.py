@@ -12,7 +12,7 @@ import tones
 from features import Extractor, FPS, LONG, NF, smooth
 from hits import Ear
 from journey import Trail
-from maths import clamp
+from maths import clamp, percentile
 from rhythm import BINS, FAST, HEAVY, MEM, NUDGE, PHASE, SLOW, TURN, click, club_score, comb, lock, tempo, twice, vote
 from structure import HIT, LOW, bass_gate, heavy, middle, pace_of, punch, tonal_change
 
@@ -28,7 +28,7 @@ def speaker_delay(pc, mic, now, secs):
         i = (t - lv.time_of(lv.count - len(lv.F))) * FPS
         x = np.interp(i, np.arange(len(lv.F)), lv.F[:, c], left=0, right=0)
         x = x - smooth(x, FPS)
-        x = np.minimum(x, np.percentile(x, 99))
+        x = np.minimum(x, percentile(x, 99))
         return x / (x.std() + 1e-6) * (x.std() > 1e-4)
     for c in range(5, 9):  # four bands together: a bar sometimes resembles the previous one, but rarely in all bands
         a, b = get(pc, c), get(mic, c)
@@ -191,7 +191,7 @@ class Live:
         if k < 2 * FPS:
             return
         w = F[max(0, k - 4 * FPS):k + 1, 5]
-        if F[k, 5] > max(0.5 * np.percentile(w, 98), 2.5 * w.mean(), 0.02) and t - self.last_kick > 0.12:
+        if F[k, 5] > max(0.5 * percentile(w, 98), 2.5 * w.mean(), 0.02) and t - self.last_kick > 0.12:
             self.last_kick = t
             self.kicks = [q for q in self.kicks if t - q < 4] + [t]
         up = self.tension if self.section in ("break", "build") else 0
@@ -206,8 +206,8 @@ class Live:
                 self.booms = self.booms[-7:] + [t]
         if idx % 25 == 0:
             r = F[max(0, k - 30 * FPS):k + 1:2]
-            self.low = max(float(np.percentile(np.maximum(r[:, 1], r[:, 2]), 92)), self.low * 0.997, LOW)
-            self.hit = max(float(np.percentile(r[:, 5] + r[:, 6], 98)), self.hit * 0.997, HIT)
+            self.low = max(float(percentile(np.maximum(r[:, 1], r[:, 2]), 92)), self.low * 0.997, LOW)
+            self.hit = max(float(percentile(r[:, 5] + r[:, 6], 98)), self.hit * 0.997, HIT)
             self._retempo(k, idx)
         if idx % 25 == 24 and self.brain.x is not None:
             self.ahead.step(F[k - 24:k + 1], self.period, self.brain.x, (self.drive, self.club, self.heavy),
@@ -226,9 +226,9 @@ class Live:
 
     def _pace(self, k):
         w, ref = self.F[max(0, k - 2 * FPS):k + 1], self.F[max(0, k - 30 * FPS):k + 1:3]
-        d = np.minimum(w[:, 6:9] / (np.maximum(np.percentile(ref[:, 6:9], 97, axis=0), FIRM[1:]) + 0.05), 1).sum(1)
+        d = np.minimum(w[:, 6:9] / (np.maximum(percentile(ref[:, 6:9], 97, axis=0), FIRM[1:]) + 0.05), 1).sum(1)
         rate = ((d[1:-1] > d[:-2]) & (d[1:-1] >= d[2:]) & (d[1:-1] > 0.6)).sum() * FPS / len(w)
-        self.vref = max(float(np.percentile(ref[:, 0], 95)), self.vref * 0.9994, 1e-6)
+        self.vref = max(float(percentile(ref[:, 0], 95)), self.vref * 0.9994, 1e-6)
         self.pace += 0.12 * (float(pace_of(rate, w[:, 0].mean() / self.vref)) - self.pace)
 
     def _own(self, k, sec):
@@ -353,12 +353,12 @@ class Live:
     def _drive(self, k, t):
         """On at once with hard beats; off as soon as it has been calm for 0.6 s."""
         F = self.F
-        self.bref = max(float(np.percentile(F[max(0, k - 30 * FPS):k + 1:3, 1], 95)), self.bref * 0.9994, 1e-6)
+        self.bref = max(float(percentile(F[max(0, k - 30 * FPS):k + 1:3, 1], 95)), self.bref * 0.9994, 1e-6)
         if F[max(0, k - FPS):k + 1, 0].max() < 8e-4:
             self.bref = 1e-6
-        gl = float(bass_gate(np.percentile(F[k - 49:k + 1, 1], 88) / self.bref))
-        gk = float(bass_gate(np.percentile(F[k - 24:k + 1, 1], 80) / self.bref))
-        ref = np.percentile(F[max(0, k - 30 * FPS):k + 1:3, 0], 90) + 1e-6
+        gl = float(bass_gate(percentile(F[k - 49:k + 1, 1], 88) / self.bref))
+        gk = float(bass_gate(percentile(F[k - 24:k + 1, 1], 80) / self.bref))
+        ref = percentile(F[max(0, k - 30 * FPS):k + 1:3, 0], 90) + 1e-6
         lang = float(punch(F[k - 59:k + 1, 5:9], F[k - 59:k + 1, 0].mean() / ref)) * gl
         kort = float(punch(F[k - 24:k + 1, 5:9], F[k - 24:k + 1, 0].mean() / ref)) * gk
         self.hot = self.hot + 1 if kort > 0.8 else 0
@@ -400,9 +400,9 @@ class Live:
         """Tension in a break: grows with time and especially when volume, onsets and high tones increase."""
         F = self.F
         w, ref = F[max(0, k - FPS):k + 1], F[max(0, k - 30 * FPS):k + 1:3]
-        on = np.minimum(w[:, 6:9] / (np.percentile(ref[:, 6:9], 97, axis=0) + 0.05), 1).sum(1).mean()
-        x = np.array([w[:, 0].mean() / (np.percentile(ref[:, 0], 90) + 1e-6), on,
-                w[:, 3:5].sum() / FPS / (np.percentile(ref[:, 3:5].sum(1), 90) + 1e-6)])
+        on = np.minimum(w[:, 6:9] / (percentile(ref[:, 6:9], 97, axis=0) + 0.05), 1).sum(1).mean()
+        x = np.array([w[:, 0].mean() / (percentile(ref[:, 0], 90) + 1e-6), on,
+                w[:, 3:5].sum() / FPS / (percentile(ref[:, 3:5].sum(1), 90) + 1e-6)])
         self.calm0 = x if self.calm0 is None else np.minimum(self.calm0, x)
         rise = float(np.clip((x - self.calm0) / np.array([0.5, 0.5, 0.6]), 0, 1) @ np.array([0.3, 0.4, 0.3]))
         beats = (t - self.low_since) * FPS / self.period
@@ -428,7 +428,7 @@ class Live:
         """Does the kick just keep going, as hard as in the rest of the song?"""
         f = self.F[:k + 1, 1]  # the bass volume: a snare roll does give ticks, but no bass
         return (self.drive > 0.5 and sum(t - q < 4 for q in self.kicks) >= 0.6 * 4 * FPS / self.period
-                and np.percentile(f[-4 * FPS:], 95) > 0.7 * np.percentile(f, 95))
+                and percentile(f[-4 * FPS:], 95) > 0.7 * percentile(f, 95))
 
     def _hit(self, k, t, at, big, dur, soft):
         """The bass or the volume jumps up: probably the drop. When in doubt, listen a bit longer first."""
@@ -516,7 +516,7 @@ class Live:
             self.calm_t = t  # last time it was hard
         b = self.F[:k + 1, 1]
         sm = b[max(0, len(b) - FPS):].mean()
-        ref = np.percentile(smooth(b, FPS)[::10], 85) + 1e-6
+        ref = percentile(smooth(b, FPS)[::10], 85) + 1e-6
         hi = self.F[max(0, k - FPS):k + 1][:, [3, 4, 7, 8]].sum(1).mean()
         if len(b) < 6 * FPS or max(self.style, self.floor) < 0.3:
             self.section, self.low_since = "groove", None
@@ -598,7 +598,7 @@ class Live:
         c = np.round(s0 + np.arange(first, first + hist) * per).astype(int)
         ok = (c >= 2) & (c < n - 2)
         c = np.clip(c, 2, max(n - 3, 2))
-        self.top = np.maximum(np.maximum(np.percentile(F[-hist * int(per + 1):, 5:9], 97, axis=0),
+        self.top = np.maximum(np.maximum(percentile(F[-hist * int(per + 1):, 5:9], 97, axis=0),
                 0.9994 ** (self.count - self.top_n) * self.top),
                 FIRM)
         self.top_n = self.count
@@ -681,5 +681,5 @@ class Live:
     def level(self):
         f = self.F[:, 0]
         if self.count // 5 != self.loud_n:  # how loud the song sounds changes slowly
-            self.loud_n, self.loud = self.count // 5, float(np.percentile(f[-20 * FPS:], 95))
+            self.loud_n, self.loud = self.count // 5, float(percentile(f[-20 * FPS:], 95))
         return clamp(f[-10:].mean() / (max(self.loud, 0.8 * self.vref) + 1e-9), 0, 1)

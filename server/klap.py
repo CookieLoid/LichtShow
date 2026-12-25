@@ -7,6 +7,8 @@ import os
 
 import numpy as np
 
+from maths import percentile
+
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "klap.json")) as f:
     W = [(np.array(w), b) for w, b in json.load(f)]
 WAIT = (0, 15, 30)  # frames after the hit
@@ -16,7 +18,7 @@ SHOW, DROP = 0.28, (0.15, 0.25)
 
 def features(X, k, k0, bref, dur, tension, soft, punch):
     """X: features up to now; k0: frame of the hit; k: the moment of judging."""
-    ref = np.percentile(X[max(0, k0 - 1500):k0 + 1:3, 0], 90) + 1e-6
+    ref = percentile(X[max(0, k0 - 1500):k0 + 1:3, 0], 90) + 1e-6
     pre = X[max(0, k0 - 150):max(1, k0 - 15)]
     V, S = X[max(0, k - 24):k + 1], X[max(0, k0 - 9):k + 1]
     raw = (np.sort(V[:, 5:9], 0)[-3:].mean(0) - np.median(V[:, 5:9], 0)) @ np.array([1, 0.5, 0.5, 0.25])

@@ -4,6 +4,8 @@ rhythm, with rest in between and without drums; an ordinary bass line, a kick or
 count."""
 import numpy as np
 
+from maths import percentile
+
 FPS, HOP = 50, 5
 BACK = 45 * FPS  # the listening looks back this far
 
@@ -17,8 +19,8 @@ def mean(x, n):
 def level(b):
     """How far the low end rises above its own floor, 0..1.2, compared to the last ten and twenty seconds."""
     w = np.lib.stride_tricks.sliding_window_view
-    lo = np.percentile(w(np.pad(b, (99, 0), "edge"), 100)[:, ::2], 15, axis=1)
-    hi = np.percentile(w(np.pad(b, (199, 0), "edge"), 200)[:, ::2], 93, axis=1)
+    lo = percentile(w(np.pad(b, (99, 0), "edge"), 100)[:, ::2], 15, axis=1)
+    hi = percentile(w(np.pad(b, (199, 0), "edge"), 200)[:, ::2], 93, axis=1)
     return np.clip((b - lo) / np.maximum(hi - lo, 0.18), 0, 1.2)
 
 
@@ -49,7 +51,7 @@ def tones(F):
         if long > 7 or long < (0.4 if live else 1.5):
             continue
         k = low[r.start * HOP:i * HOP]
-        steady = np.percentile(mean(k, 4)[4:], 12) / (k.mean() + 1e-6) if len(k) > 8 else 1.0
+        steady = percentile(mean(k, 4)[4:], 12) / (k.mean() + 1e-6) if len(k) > 8 else 1.0
         rest = max(b[max(0, s - 15):s + 1].min(), 0.0 if live else b[i:i + 15].min()) / (b[r].mean() + 0.01)
         beat = kick[max(0, s * HOP - FPS):i * HOP + FPS].sum() / ((i - s) * HOP / FPS + 2)
         if steady > 0.6 and rest < 0.5 and beat < 1.1:
