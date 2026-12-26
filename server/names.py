@@ -98,6 +98,21 @@ class Names:
                 return [(q.strip()[:40], 1) for q in str(x["primaryGenreName"]).split("/") if q.strip()]
         return []
 
+    @staticmethod
+    def pick_credit(artist, title, d):
+        """The full line of artists the store gives this song."""
+        a, t = genre.norm(artist), genre.norm(clean(title))
+        for x in d.get("results") or []:
+            who = str(x.get("artistName", ""))
+            if a in genre.norm(who) and genre.norm(clean(x.get("trackName", ""))) == t:
+                return [(who[:200], 1)]
+        return []
+
+    def credit(self, artist, title):
+        """All artists of a song as one text, "" if not looked up."""
+        got = self.tags.get(genre.norm(artist or "") + "|||" + genre.norm(clean(title)))
+        return got[0][0] if got else ""
+
     async def look(self, artist, now, album="", title=""):
         """One query at a time, the quick answer first. MusicBrainz is often busy; then we try again later."""
         a, say = genre.norm(artist), lambda s: '"' + s.replace("\\", " ").replace('"', " ") + '"'
@@ -124,7 +139,10 @@ class Names:
             async with s.get(url, params=ask, headers={"User-Agent": "light-show/1.0"}) as r:
                 if r.status != 200:
                     return
-                self.tags[key] = read(await r.json(content_type=None))
+                d = await r.json(content_type=None)
+                self.tags[key] = read(d)
+                if url == SHOP:
+                    self.tags[key.replace("||", "|||", 1)] = self.pick_credit(artist, title, d)
         self.wait.pop(key, None)
         await asyncio.to_thread(self.save)
 

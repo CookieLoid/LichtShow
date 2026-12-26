@@ -9,6 +9,7 @@ import * as settings from "./settings.js";
 import * as setup from "./setup.js";
 import * as builder from "./builder.js";
 import {keepSliding} from "./slide.js";
+import {song as songLink, artists} from "./links.js";
 import "./sound.js";
 
 let page = "show", S = null, kick = 0;
@@ -168,6 +169,18 @@ function glow() {                        // the live lights show exactly what ea
   }
 }
 
+// The title and every artist are links; they are only made again when something changes, so a click is never lost
+let credited = "";
+
+function credit(st) {
+  const k = st.track, now = st.video && st.known ? t("now:") + " " + st.known : "",
+      key = JSON.stringify([k.name, k.people, k.link, k.on, now]);
+  if (key === credited) return;
+  credited = key;
+  $("#title span").replaceChildren(k.on ? songLink(k.name, k.people, k.link, k.on) : raw(k.name));
+  $("#sub span").replaceChildren(...artists(k.people, k.on || {}), raw(now && k.people.length ? ", " + now : now));
+}
+
 function draw(st) {
   if (st.track) {
     lastTrack = st.track;
@@ -193,11 +206,13 @@ function draw(st) {
   document.body.classList.toggle("focus", !!s.focus);
   $("#focuschip").hidden = !s.focus;
   $("#info").hidden = !!s.focus && !debug && s.running;
-  name("#title span",
-      st.track ? st.track.name : st.known || t(steady("title", st.source ? "Unknown song" : "No music yet", 4000)));
-  name("#sub span",
-      st.track ? [st.track.artist, st.video && st.known ? t("now:") + " " + st.known : ""].filter(Boolean).join(", ")
-      : t(steady("sub", st.source ? "Play it through Spotify to see the title" : "Play something to begin", 4000)));
+  if (st.track) credit(st);
+  else {
+    credited = "";
+    name("#title span", st.known || t(steady("title", st.source ? "Unknown song" : "No music yet", 4000)));
+    name("#sub span",
+        t(steady("sub", st.source ? "Play it through Spotify to see the title" : "Play something to begin", 4000)));
+  }
   const art = st.track && st.track.art || "";
   $("#art").hidden = !art;
   if ($("#art").dataset.src !== art) {

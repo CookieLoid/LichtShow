@@ -78,7 +78,8 @@ class Media:
     def track(self):
         c = self.cur
         art = f"/api/cover?v={self.tag}" if self.art and self.art_id == c["id"] else None
-        return dict(id="media:" + c["id"], name=c["name"], artist=c["artist"], art=art, dur=c["dur"])
+        return dict(id="media:" + c["id"], name=c["name"], artist=c["artist"], art=art, dur=c["dur"],
+                people=[dict(name=c["artist"], id=None)] if c["artist"] else [], link=None, on=None)
 
     def audio(self, t0, rows, fps, drop):
         """Extends the waveform with what was just heard. `drop` = time of the last drop by ear."""

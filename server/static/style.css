@@ -73,6 +73,13 @@ output { color: var(--mut); font-size: .9rem; font-variant-numeric: tabular-nums
 }
 code { background: #000; border-radius: 6px; padding: 2px 7px; font-size: .88rem; overflow-wrap: anywhere; }
 a { color: var(--acc); }
+a.quiet {
+  color: inherit;
+  text-decoration: none;
+}
+a.quiet:hover, a.quiet:focus-visible {
+  text-decoration: underline;
+}
 a.button { color: inherit; }
 ul, ol { margin: 0; padding: 0; list-style: none; }
 input[type=text], input[type=password], input[type=search], select {

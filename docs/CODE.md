@@ -51,6 +51,7 @@ sound (PC program or phone) ──> features.py   21 numbers, 50 times a second
 | a text or a translation | `server/static/words.js` |
 | what the PC program listens to | `agent/pc.py` (`sound.pyw` runs it without a window, `install-sound.ps1` installs it) |
 | how a long title slides | `server/static/slide.js` |
+| who the artists of a song are, and what a title or artist links to | `server/credits.py`, `server/static/links.js` |
 
 ### Add a laser figure
 

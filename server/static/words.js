@@ -20,6 +20,14 @@ export const WORDS = [
   ["Deny", "Weigeren", "Refuser", "Ablehnen"],
 
   // Show page
+  ["Disconnect the account", "Account ontkoppelen", "Déconnecter le compte", "Konto trennen"],
+  ["Disconnected", "Ontkoppeld", "Déconnecté", "Getrennt"],
+  ["Privacy", "Privacy", "Confidentialité", "Datenschutz"],
+  ["Everything stays on your own device. The maker of this app receives nothing: no account, no statistics, no trackers.", "Alles blijft op je eigen toestel. De maker van deze app ontvangt niets: geen account, geen statistieken, geen trackers.", "Tout reste sur votre propre appareil. L'auteur de cette application ne reçoit rien : ni compte, ni statistiques, ni traceurs.", "Alles bleibt auf deinem eigenen Gerät. Der Entwickler dieser App erhält nichts: kein Konto, keine Statistiken, keine Tracker."],
+  ["Privacy Policy", "Privacybeleid (Engels)", "Politique de confidentialité (en anglais)", "Datenschutzerklärung (Englisch)"],
+  ["Terms of Use", "Gebruiksvoorwaarden (Engels)", "Conditions d'utilisation (en anglais)", "Nutzungsbedingungen (Englisch)"],
+  ["Open in Spotify", "Openen in Spotify", "Ouvrir dans Spotify", "In Spotify öffnen"],
+  ["Look up on MusicBrainz", "Opzoeken op MusicBrainz", "Chercher sur MusicBrainz", "Auf MusicBrainz nachschlagen"],
   ["I can't hear your music", "Ik hoor je muziek niet", "Je n'entends pas votre musique", "Ich höre deine Musik nicht"],
   ["Spotify only shares the title. Choose what I should listen to, otherwise the lights stay calm.", "Spotify deelt enkel de titel. Kies waarnaar ik moet luisteren, anders blijven de lampen rustig.", "Spotify ne partage que le titre. Choisissez ce que je dois écouter, sinon les lampes restent calmes.", "Spotify teilt nur den Titel. Wähle, worauf ich hören soll, sonst bleiben die Lampen ruhig."],
   ["Sound of this computer", "Geluid van deze computer", "Son de cet ordinateur", "Ton dieses Computers"],

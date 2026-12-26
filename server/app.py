@@ -62,7 +62,11 @@ async def hello(req):
 @routes.get("/")
 async def index(req):
     return web.FileResponse(os.path.join(HERE, "static", "index.html"), headers={
-        "Cache-Control": "no-cache", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"})
+        "Cache-Control": "no-cache", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
+        # the browser itself refuses to load anything from, or send anything to, any other address: no trackers
+        "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+        f"connect-src 'self' ws://{req.host} wss://{req.host}; object-src 'none'; base-uri 'none'; form-action 'self'; "
+        "frame-ancestors 'none'"})
 
 
 @routes.post("/login")
@@ -183,6 +187,12 @@ async def sp_login(req):
     return web.json_response({"url": core.sp.login_url(redirect_uri(req))})
 
 
+@routes.post("/api/spotify/forget")
+async def sp_forget(req):
+    core.sp.forget()
+    return web.json_response({})
+
+
 @routes.get("/spotify/callback")
 async def sp_callback(req):
     if "code" in req.query:
@@ -217,7 +227,8 @@ async def cover_add(req):
 
 @routes.get("/api/cover")
 async def cover_get(req):
-    art = core.sp.art if req.query.get("v") == core.sp.tag else core.media.art
+    v = req.query.get("v")
+    art = core.sp.art if v == core.sp.tag else core.sp.web if v == core.sp.web_tag else core.media.art
     if not art:
         raise web.HTTPNotFound
     return web.Response(body=art, content_type="image/jpeg",

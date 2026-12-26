@@ -15,10 +15,13 @@ import aiohttp
 import numpy as np
 from PIL import Image
 
+import credits
+
 # title and id must both stay unchanged this long before the app combines them; when skipping quickly they get
 # crossed
 SETTLE = 1.2
 REPAIR = 3.0  # an id that keeps differing for this long (s) replaces the one the song started with
+WHO = 3.0  # so long (s) after a song started, Spotify surely knows which one it is
 HERE = 6  # a message from the PC program is valid for this long (s)
 AUTH = "https://accounts.spotify.com"
 
@@ -78,6 +81,7 @@ class Spotify:
         # last song id from the Spotify extension, since when, and since when this title has been there
         self.real, self.real_t, self.track_t = None, -99.0, -99.0
         self.art, self.tag, self.pic = None, "", None  # cover from Windows, and which song it belongs to
+        self.web, self.web_tag = None, ""  # cover from the web API
         self.find = lambda name, artist, dur, real: real  # finds the id under which a song is already known
         self.wake = asyncio.Event()  # after a button, check again right away what is playing
 
@@ -112,6 +116,14 @@ class Spotify:
             raise RuntimeError("The sign-in expired, try again")
         await self._token(dict(grant_type="authorization_code", code=code, redirect_uri=p[1], code_verifier=p[0]))
         self.status = "gekoppeld"
+
+    def forget(self):
+        """Unlinks the account: the keys are gone, here and on disk."""
+        for k in ("refresh", "scope", "client_id"):
+            self.cfg[k] = None if k == "refresh" else ""
+        self.token, self.exp, self.pending = None, 0, {}
+        self.web, self.web_tag = None, ""
+        self.save()
 
     # --- what Windows says -------------------------------------------------
     def local(self, m, now):
@@ -259,6 +271,11 @@ class Spotify:
     async def poll(self):
         now = time.monotonic()
         if self.at_pc(now) and self.here["playing"]:  # Windows already says it, faster and without internet
+            t = self.track
+            if self.cfg.get("refresh") and now > self.block and not t.get("people") and t.get("asked", 0) < 2 \
+                    and now - self.track_t > WHO * (1 + 4 * t.get("asked", 0)):
+                t["asked"] = t.get("asked", 0) + 1
+                await self.credit(t)
             return 2
         if not self.cfg.get("refresh"):
             if self.track and now - self.here_t > HERE:
@@ -310,15 +327,39 @@ class Spotify:
                 self.track = dict(id=tid, real=it.get("id"), name=it["name"],
                         lead=it["artists"][0]["name"] if it["artists"] else "", album=it["album"].get("name", ""),
                         artist=", ".join(a["name"] for a in it["artists"]),
-                                  dur=it["duration_ms"] / 1000, art=art)
+                                  dur=it["duration_ms"] / 1000, art=None, link=it.get("id"),
+                        people=credits.spotify(it["artists"]))
                 self.palette = None
                 host = urlparse(art).hostname if art else None
                 if host and (host.endswith(".scdn.co") or host.endswith(".spotifycdn.com")):
                     async with s.get(art) as r:
                         if r.status == 200:
-                            self.palette = await asyncio.to_thread(art_palette, await r.read())
+                            pic = await r.read()
+                            self.palette = await asyncio.to_thread(art_palette, pic)
+                            # the page gets it from this server, so your browser never contacts Spotify's
+                            self.web, self.web_tag = pic, hashlib.sha256(pic).hexdigest()[:12]
+                            self.track["art"] = "/api/cover?v=" + self.web_tag
             left = self.track["dur"] - self.pos
             return 5 if self.playing and left > 6 else max(1.5, left + 0.5) if self.playing else 6
+
+    async def credit(self, t):
+        """Windows names only the first artist. With an account linked, Spotify is asked once per song who else is on
+        it."""
+        if time.monotonic() > self.exp:
+            await self._token(dict(grant_type="refresh_token", refresh_token=self.cfg["refresh"]))
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as s:
+            async with s.get("https://api.spotify.com/v1/me/player",
+                             headers={"Authorization": f"Bearer {self.token}"}) as r:
+                if r.status == 429:
+                    return self._wait(r)
+                if r.status == 401:
+                    self.exp = 0
+                if r.status != 200:
+                    return
+                it = (await r.json()).get("item") or {}
+        who = credits.spotify(it.get("artists"))
+        if who and song_key(it.get("name"), who[0]["name"]) == song_key(t["name"], t["artist"]):
+            t["people"], t["link"] = who, it.get("id")
 
     async def run(self):
         while True:

@@ -149,7 +149,16 @@ export function spotify() {
       el("li", {}, "Copy the Client ID of your new app and paste it here:")),
     el("div.row", {}, id, el("button.main", {}, "Connect")),
     el("p.mut", {},
-        "Spotify then asks for your permission. After that your browser may warn about the certificate once more: that is this page itself, on your own network."));
+        "Spotify then asks for your permission. After that your browser may warn about the certificate once more: that is this page itself, on your own network."),
+    live.S && live.S.spotify.linked ? el("button.small", {
+      type: "button", onclick: async e => {
+        const b = e.currentTarget;
+        await api("/api/spotify/forget", {});
+        id.value = "";
+        say(b, "Disconnected");
+        b.disabled = true;
+      }
+    }, "Disconnect the account") : null);
   return box;
 }
 
@@ -364,7 +373,10 @@ export function build(box, rerun) {
           el("div.item", {}, el("b", {}, "Back up"),
               el("p.mut", {},
               "Export saves your settings, moods and colours in one file, without keys or passwords. Import puts them back."),
-              backup())))),
+              backup()),
+          el("div.item", {}, el("b", {}, "Privacy"),
+              el("p.mut", {}, "Everything stays on your own device. The maker of this app receives nothing: no account, no statistics, no trackers."),
+              el("p.row", {}, paper("PRIVACY.md", "Privacy Policy"), paper("TERMS.md", "Terms of Use")))))),
     ...advanced(card("Technical",
       el("div.tech", {},
         el("div", {},
@@ -390,6 +402,9 @@ export function build(box, rerun) {
             el("div.row", {}, el("button.small", {type: "button", onclick: copyAbout}, "Copy these details")),
             el("p.mut", {}, "Handy when you report a problem. There are no keys or passwords in it.")))))));
 }
+
+const paper = (file, name) => el("a", {href: "https://github.com/CookieLoid/LichtShow/blob/main/" + file,
+  target: "_blank", rel: "noopener noreferrer", referrerPolicy: "no-referrer"}, name);
 
 export const language = id => pickrow(id, "Language", LANGS.map(([v, name]) => ({v, own: true, name})), lang,
     v => set({lang: v}));

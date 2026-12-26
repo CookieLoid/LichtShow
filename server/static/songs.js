@@ -3,6 +3,7 @@ import {$, $$, el, api, live, cap, mmss, word, t as tr, raw, say, LEVELS, drawWa
 import {fit} from "./stage.js";
 import {picklist} from "./pick.js";
 import {slide, stop} from "./slide.js";
+import {song as songLink, artists} from "./links.js";
 
 const lv = t => t.level === null || t.level === undefined ? -1 : t.level,
     between = (a, b) => t => lv(t) >= a && lv(t) < b;
@@ -151,6 +152,8 @@ function detail(t) {
           m("Loud parts", t.hard, "few", "most of it"), m("Quiet parts", t.calm, "few", "most of it")));
   } else box.append(el("p.mut", {}, "This song still gets its new analysis."));
   const sp = /^spotify:([A-Za-z0-9]{22})$/.exec(t.id);
+  const on = {spotify: S && S.spotify.linked}, id = sp && sp[1], who = t.artist ? [{name: t.artist}] : [];
+  box.append(el("p.links", {}, songLink(t.title, who, id, on), who.length ? raw(", ") : null, ...artists(who, on)));
   box.append(el("div.row", {},
       sp && S && S.spotify.linked
       ? el("button.small",

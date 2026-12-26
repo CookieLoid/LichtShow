@@ -9,6 +9,7 @@ import time
 import numpy as np
 
 import bounce
+import credits
 import features
 import genre
 import meters
@@ -21,6 +22,15 @@ from tuning import Cue
 
 class Page:
     """Everything between the server and the page: what the page gets to see, and the commands that come back."""
+
+    def credited(self, now):
+        """The song Spotify plays, with all its artists and what the page needs to link to them."""
+        t = self.sp.track
+        own = self.lib.items.get(t["id"])
+        who = credits.of(t, own.meta["artist"] if own else "", self.names.credit(t.get("lead"), t["name"]))
+        return dict({k: t[k] for k in ("id", "name", "art", "dur")}, people=who,
+                artist=", ".join(p["name"] for p in who), link=credits.song(t),
+                on=dict(spotify=bool(self.cfg["spotify"].get("refresh")), app=self.sp.at_pc(now)))
 
     def state(self):
         now, c, sp = time.monotonic(), self.cue, self.sp
@@ -44,7 +54,7 @@ class Page:
                 rising=bool(c.run),
             music=dict(path=self.lib.music or "", ok=bool(self.lib.music) and os.path.isdir(self.lib.music)),
             track=md.track() if md
-                else sp.track and {k: sp.track[k] for k in ("id", "name", "artist", "art", "dur")},
+                else sp.track and self.credited(now),
                 playing=md.cur["playing"] if md else sp.playing,
             pos=round(md.at(now), 2) if md else round(max(0.0, sp.position(now)), 2) if sp.track else None,
                 shuffle=sp.shuffle, repeat=sp.repeat,
