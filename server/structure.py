@@ -61,6 +61,26 @@ def hard_starts(F, p, drops):
     return out + [d for d in first_power(F, on, per) if all(abs(d - q) >= 16 * per for q in [*drops, *out])]
 
 
+INTRO = 72  # beats: an intro is rarely longer; a first hit later in the song nearly always is the drop
+
+
+def just_begins(F, d, per, hard):
+    """Is this hit only the end of the intro, where the beat simply starts? A real first drop is announced: there is
+    tension before it, or the volume leaps to about three times as much. An intro that is equally tense all along
+    (much techno) announces nothing: then the volume must about double. hard: drive_curve(F)."""
+    if d > INTRO * per or (hard[:int(max(d - 2 * per, 0) * 10)] >= 0.5).sum() >= 30:
+        return False
+    vol, ten = smooth(np.asarray(F[:, 0], np.float32), FPS // 2), tension_parts(F)
+    mean = lambda x, r, a, b: float(x[max(0, int(a * r)):max(1, int(b * r), int(max(a, 0) * r) + 1)].mean())
+    top = np.percentile(F[:, 0], 95) + 1e-6
+    # a short silence right before the hit announces it too
+    was = min(mean(vol, FPS, d - k * per, d - per / 2) for k in (4, 8)) / top
+    now = mean(vol, FPS, d + per, d + 16 * per) / top
+    part = [mean(ten, 10, d - a * per, d - b * per) for a, b in ((32, 24), (24, 16), (16, 8), (8, 0.5), (4, 0.5))]
+    tense, rise = max(part[2:]), max(part[2:]) - min(part[:3])
+    return now < 0.25 or tense < 0.42 and now < 2.8 * was or rise < 0.12 and now < 1.9 * was
+
+
 def first_power(F, on, per):
     """Where a song goes to full power for the first time after a long calm lead-in. A beat may already be running:
     what counts is that volume and bass jump up together there to a level that was not there all that time, and

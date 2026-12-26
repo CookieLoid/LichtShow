@@ -448,8 +448,20 @@ class Live:
                 self.intro]
         return klap.chance(stage, hint, self.F[:k + 1], k, k0, *self.trial["arg"], punch)
 
+    def _just_begins(self):
+        """End of the intro, and only the beat starts: nothing announced a drop within eight seconds, and the volume
+        does not leap up either. The same idea as structure.just_begins, for a song that is still unknown."""
+        v = self.F[-int(8 * self.period) - 15:, 0]
+        # in seconds: during an intro the tempo is often not certain yet
+        return (self.intro and self.count - self.born < 36 * FPS and len(v) > 60
+                and self.brain.omen()[2] < 0.3 and v[-15:].mean() < 2.5 * v[:-15].mean())
+
     def _drop(self, q=None):
         q = self.trial or q
+        if self._just_begins():
+            self.section, self.low_since, self.big, self.trial, self.back = "groove", None, False, None, None
+            self.calm_t = self.time_of(self.count)
+            return
         self.section, self.low_since, self.big, self.last_drop, self.style = "drop", None, q["big"], q["at"], max(
                 self.style,
                 0.85)

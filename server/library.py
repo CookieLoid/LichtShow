@@ -43,7 +43,7 @@ HEARD = 2  # only songs that certainly came from Spotify itself
 # calculated at every use anyway. Which version of the analysis made the stored songs. Raise it whenever a change in
 # analysis.py, genre.py or genre.npz should reach songs that were analysed before: the server then analyses them all
 # again.
-REV = "faf8e43a1a23"
+REV = "45afc8c962ad"
 # The name of the genre folder helps choose the style: (minimum, maximum) of the club score
 GENRES = {("techno", "house", "hardstyle", "hardcore", "drum", "dnb", "dubstep", "industrial", "trance",
         "rave"): (0.85, 1.0),

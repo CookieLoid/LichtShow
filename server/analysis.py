@@ -3,7 +3,7 @@ import numpy as np
 
 from features import FPS, NF, smooth
 from rhythm import LAG, click, club_score, fast, halved, steady, tempo, track_beats
-from structure import drive_curve, hard_starts, roll_drops
+from structure import drive_curve, hard_starts, just_begins, roll_drops
 
 
 def analyse_track(F):
@@ -69,7 +69,8 @@ def analyse_track(F):
             builds.append((max(0.0, d - 16 * p / FPS), d))
         # after a drop it stays hard; a single heavy note in a silent intro is not one
         hard = drive_curve(F) if drops else None
-        echt = [d for d in drops if hard[int(d * 10):int(d * 10) + 60].mean() > 0.15]
+        echt = [d for d in drops if hard[int(d * 10):int(d * 10) + 60].mean() > 0.15
+                and not just_begins(F, d, p / FPS, hard)]
         drops, builds = sorted(echt), sorted(b for b in builds if b[1] in echt)
     fb = F[:, 5]
     thr = max(np.percentile(fb, 90) * 0.6, 1e-3)
