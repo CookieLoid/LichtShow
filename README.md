@@ -184,8 +184,9 @@ The [Privacy Policy](PRIVACY.md) says exactly what goes where.
 
 ## 13. More to read, and the license
 
+- [The wiki](https://github.com/CookieLoid/LichtShow/wiki): what it does, how it works, and the roadmap to V1, V2 and V3
 - [The guide](docs/GUIDE.md): everything on the page, and how the show follows the music
 - [How the code works](docs/CODE.md): which file does what, and how to run the tests
-- [Privacy Policy](PRIVACY.md) and [Terms of Use](TERMS.md)
+- [Privacy Policy](PRIVACY.md), [Terms of Use](TERMS.md) and [Security Policy](SECURITY.md)
 
 The code is free to use, change and share under the [MIT license](LICENSE).
