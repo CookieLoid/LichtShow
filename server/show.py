@@ -428,7 +428,8 @@ class Show(Glow, Flashes, Builds, Bounce):
         if lead.any():
             # whoever flashes together with the front lamp stays a bit softer
             out[~lead & (t - self.flash_at < 0.3)] *= 1 - 0.35 * k
-            for i in np.flatnonzero(self.lead_at == t):
+            # only on the beat or half beat: the fast hits in between belong to the music alone
+            for i in np.flatnonzero(self.lead_at == t) if abs((cue.phase * 2 + 0.5) % 1 - 0.5) < 0.16 else ():
                 c = pal[h[i] % len(pal)]
                 self.pulse_at[i], self.pulse_power[i], self.pulse_colour[i] = t, 0.8, c / max(float(np.max(c)), 1e-6)
         # a pulse always falls on the beat or the half beat, and never in a build-up: that has its own flashes
@@ -470,7 +471,14 @@ class Show(Glow, Flashes, Builds, Bounce):
                 for i in np.argsort(-self.pulse_at, kind="stable") if env[i] > 0.4 and now[i] <= 0.5][max(0,
                 max(1, (n + 1) // 2) - int((now > 0.5).sum())):]
         env[over] = 0.4
-        return brightest(out, self.pulse_colour * env[:, None])
+        full = brightest(out, self.pulse_colour * env[:, None])
+        # when all spots swing as one, their lamps still never jump up together: one keeps the light it had
+        if n > 1 and self.prev is not None and len(self.prev) == n:
+            was, up = self.prev.max(1), full.max(1)
+            if (up - was > 0.3).all():
+                i = int(np.argmin(now))
+                full[i] *= (was[i] + 0.25) / up[i]
+        return full
 
     def apart(self, out, t):
         """Two lamps: in a build-up, and in mode High always, they never jump up together. The one that jumps up

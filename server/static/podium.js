@@ -552,8 +552,15 @@ export class Podium {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = "multiply";
     c.imageSmoothingEnabled = true;
-    c.imageSmoothingQuality = "high";
-    c.drawImage(this.map, A.x / w * 96, A.y / h * 54, A.w / w * 96, A.h / h * 54, 0, 0, lit.width, lit.height);
+    // the light of the lamps is a tiny picture: once made twice as large with care, the rest of the way is quick
+    const M = this.fine ||= make(192, 108);
+    if (!front) {
+      const f = M.getContext("2d");
+      f.imageSmoothingQuality = "high";
+      f.drawImage(this.map, 0, 0, 192, 108);
+    }
+    c.imageSmoothingQuality = "low";
+    c.drawImage(M, A.x / w * 192, A.y / h * 108, A.w / w * 192, A.h / h * 108, 0, 0, lit.width, lit.height);
     g.save();
     g.globalCompositeOperation = "lighter";
     g.globalAlpha = 1 - dim;

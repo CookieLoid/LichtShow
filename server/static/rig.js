@@ -1,6 +1,7 @@
 // The other lights on the stage: LED bars whose little heads all shine and tilt on their own, strobes, blinders and LED bulbs. The server decides what
 // every kind does (see fixtures.py); here they are drawn. Their colours come from your lamps, their brightness from the show.
 import {KINDS, amount, paint} from "./decor.js";
+import {lite} from "./pace.js";
 const TAU = Math.PI * 2, lim = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), frac = x => x - Math.floor(x),
     rnd = i => {
   const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
@@ -259,14 +260,14 @@ export class Rig {
         q.Y += Y;
       }
       for (const [key, q] of bins) {
-        const m = q.m, c = p.c[key < 3 ? 0 : 1], a = q.v / m * .2,
+        const m = q.m, c = p.c[key < 3 ? 0 : 1], few = lite(), a = q.v / m * (few ? .38 : .2),
             G = b.createLinearGradient(q.X / m, q.Y / m, q.x / m, q.y / m);
         G.addColorStop(0, `rgba(${c},${a})`);
         G.addColorStop(.25, `rgba(${c},${a * .6})`);
         G.addColorStop(.65, `rgba(${c},${a * .2})`);
         G.addColorStop(1, `rgba(${c},${a * .08})`);
         b.fillStyle = G;
-        for (const d of q.d)
+        for (const d of few ? [q.d[1], q.d[3]] : q.d)
           b.fill(d);
       }
     }

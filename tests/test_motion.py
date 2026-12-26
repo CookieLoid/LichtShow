@@ -277,6 +277,27 @@ def lamps(intensity, n=6, heat=0.95, seed=3, swap=None, parts=SHORT, **s):
     return np.array(out), sh
 
 
+class Verschil(unittest.TestCase):
+    def test_elke_beweging_is_groot_en_anders(self):
+        """Seen from the hall every figure of a groove moves the beams far enough, and no two draw the same."""
+        seen = {}
+        for f in motion.FIT["groove"]:
+            if f == "rest":
+                continue
+            m, out = Motion(HEADS, 3), []
+            m.pick, m.part, m.apart = (lambda *a, f=f: f), (lambda c: "groove"), (lambda c: 0.0)
+            for c, _ in song((("groove", 16),)):
+                m.step(c, 0)
+                pan, tilt = np.radians(m.p)
+                out.append(np.degrees(np.arctan2(np.sin(pan) * np.sin(tilt), np.cos(tilt))))
+            seen[f] = np.array(out[200:])
+            self.assertGreater(np.ptp(seen[f], 0).max(), 30, f)
+        names = list(seen)
+        for i, a in enumerate(names):
+            for b in names[i + 1:]:
+                self.assertGreater(np.abs(seen[a] - seen[b]).mean(), 8, (a, b))
+
+
 class Lampen(unittest.TestCase):
     ZONDER = staticmethod(lambda cue, n, pal, out, gentle, room: out)
 

@@ -185,6 +185,9 @@ Only features are stored, never audio. Spotify's terms forbid analysing their co
 Copy `spicetify/lichtshow.js` to `%APPDATA%\spicetify\Extensions`, then run `spicetify config extensions lichtshow.js` and `spicetify apply`.
 The app doesn't depend on it.
 
+**Titles and artists are links.** With an account linked, or when the song's Spotify id is known, they open Spotify: the app itself on the Windows PC where it is open, otherwise its website. In all other cases they look the name up at [MusicBrainz](https://musicbrainz.org), an open music encyclopedia. The links carry no tracking codes and nothing is sent until you click.
+Windows only passes on the first artist of a song. The others come from your linked account, from the tags of your own music files, or from *Look up genres online*.
+
 ## Videos and DJ sets
 
 When Spotify is paused, the PC program asks Windows what is playing. The page shows the title and picture, with pause and seek if the player allows it.
@@ -216,7 +219,7 @@ A song inside a DJ set that is also in your music folder is recognised by its so
 
 **On the stage**
 
-- **Moving spots** turn with the speed and the braking of a real moving head. Every part of a song gets its own figures, which change on whole phrases. On High your real lights follow along, also when the picture doesn't show the spots: when one whips past or turns on the beat, its light takes the flash.
+- **Moving spots** turn with the speed and the braking of a real moving head. Every part of a song gets its own figures, which change on whole phrases: great sweeps, dominoes, scissors, wings, and many more. Two that look alike never follow each other. On High your real lights follow along, also when the picture doesn't show the spots: when one whips past or turns on the beat, its light takes the flash.
 - **Lasers** join in at High, and also at Default if you switch that on under Look. They have a layer of their own in the algorithm, which weighs for every part of a song whether it asks for them. Build-ups, breakdowns and grooves get them most easily, a drop only when the song really calls for it, and the longer they have been on, the more reason it takes. The beams go over the heads of the crowd, never into them. While the lasers lead, the same movement rolls through your room. When the music holds its breath before a drop, every light and laser goes out.
 - **Pictures from the lyrics:** when a song sings of rain, a train or a lion, the LED wall shows it for a moment. It knows 47 pictures. This uses a word list in five languages on your own server, not an AI service. The title always counts. Turn on *Pictures from the lyrics* to look up the lyrics at [LRCLIB](https://lrclib.net) too: only song, artist and length are sent, and only the moments and the names of the pictures are kept, never the lyrics themselves.
 
@@ -225,4 +228,5 @@ When an update changes how songs are analysed, the app goes over all stored song
 ## Your data
 
 Everything stays in the `data` folder, on your own server or PC: settings, keys for your bridge and Spotify, and the features of your songs, never the sound itself. Outside your home
-it only contacts Philips, to find your bridge while linking, and what you switch on: Spotify, looking up genres and looking up lyrics. See [Backup and technical](#backup-and-technical) for copies.
+it only contacts Philips, to find your bridge while linking, and what you switch on: Spotify, looking up genres and looking up lyrics. Your browser is told to refuse every other address, so no tracker can load.
+The [Privacy Policy](../PRIVACY.md) lists exactly what goes where. See [Backup and technical](#backup-and-technical) for copies.

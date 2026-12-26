@@ -8,6 +8,7 @@ import {Podium} from "./podium.js";
 import {design} from "./stages.js";
 import {Blaze, SWAP, END} from "./blaze.js";
 import {Rig, reach} from "./rig.js";
+import {keepUp, lite, sharp} from "./pace.js";
 
 const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // What stands on the stage: the switches under Look. They only change the picture; the light itself is always drawn. Focus mode has its own
@@ -35,26 +36,6 @@ export function dress(s) {
   const D = design(view.set, !!s.debug);
   dressed = JSON.stringify([view, D && D.rev]);
   view.design = D;      // which stage: the club that is built in here, or one made of parts
-}
-
-// A browser without its graphics card (switched off, or crashed) draws every picture with the processor. Then the big stage gets fewer pixels instead of
-// falling behind: one notch down after a second of slow pictures, and one up again when there is plenty of time left.
-const NOTCH = [1, .7, .5, .36], pace = {i: 0, slow: 0, fast: 0, tries: 0};
-
-export const sharp = () => Math.min(devicePixelRatio || 1, 2) * NOTCH[pace.i];
-
-export function keepUp(dt) {
-  if (dt > 600) return;                   // a page that was hidden says nothing
-  pace.slow = Math.max(0, pace.slow + (dt > 34 ? dt : -2 * dt));
-  pace.fast = dt < 20 ? pace.fast + dt : 0;
-  if (pace.slow > 1000 && pace.i < NOTCH.length - 1) {
-    pace.i++;
-    pace.slow = pace.fast = 0;
-  } else if (pace.i && pace.fast > 8000 * 2 ** pace.tries) {
-    pace.i--;
-    pace.tries++;                         // each time it waits longer, so it never keeps going back and forth
-    pace.slow = pace.fast = 0;
-  }
 }
 
 export function fit(c, k = Math.min(devicePixelRatio || 1, 2)) {     // sharp on every screen; returns [context, width, height]
@@ -284,7 +265,7 @@ export class Stage {
       o.over = Math.min(1, Math.max(0, (o.over || 0) + o.ov * step));
       // on its way from the sky to the crowd, or there: a real turn towards whoever is watching
       if (o.over > .002) {
-        const f = o.over, B = (60 + (o.tilt - 38) * .45) * Math.PI / 180, W = o.p * .55 * (1 - this.meet) + u * .3;
+        const f = o.over, B = (60 + (o.tilt - 38) * .45) * Math.PI / 180, W = o.p * .8 * (1 - this.meet) + u * .3;
         let a = Math.sin(A) * (1 - f) + Math.sin(W) * Math.sin(B) * f, b = -Math.cos(A) * (1 - f) + Math.cos(B) * f,
             c = Math.cos(W) * Math.sin(B) * f;
         const l = Math.hypot(a, b, c);
@@ -315,7 +296,6 @@ export class Stage {
     }
     const la = this.lasers;
     la.step(dt, !laser);
-    la.sharp = small ? 1 : NOTCH[pace.i];
     const sizes = P ? P.spots.map((_, i) => R(i)).sort((a, b) => a - b) : [];
     la.place(w, top, floor, edge, gap, s, small, sizes.length ? sizes[sizes.length >> 1] : size);
     if (P) {
@@ -373,12 +353,14 @@ export class Stage {
     L.forEach(({v, rgb}, i) => {
       if (v < .01) return;
       // thin cones on top of each other give a soft edge
-      const {lx, ly, z, out, up, over, ...o} = this.heads[i], hr = R(i),
+      const N = lite() ? 5 : 8, {lx, ly, z, out, up, over, ...o} = this.heads[i], hr = R(i),
           // what lands on the stage ends there, all the rest goes on to the edge of the picture
           t = 1 + (reach(lx, ly, o.ex, o.ey, w, h) - 1) * (up ? 1 : out), ex = lx + (o.ex - lx) * t,
           ey = ly + (o.ey - ly) * t, k = o.k * t,
           l = Math.max(1, Math.hypot(ex - lx, ey - ly)), ux = -(ey - ly) / l, uy = (ex - lx) / l, flat = 1 - out,
-          a = .13 * v * (1 - .3 * out) * (look.soft || 1) * (1 + .7 * (over || 0));
+          // a thin beam is a bright one
+          a = .13 * v * (1 - .3 * out) * (look.soft || 1) * (1 + .7 * (over || 0))
+              * Math.max(.8, Math.min(1.45, z ** -.6)) * 8 / N;
       const beam = b.createLinearGradient(lx, ly, ex, ey);
       beam.addColorStop(0, `rgba(${rgb},${a * 1.9})`);
       beam.addColorStop(.45 / t, `rgba(${rgb},${a * .85})`);
@@ -387,8 +369,8 @@ export class Stage {
       // over the crowd it goes on until it leaves the picture
       beam.addColorStop(1, `rgba(${rgb},${up ? a * (.2 + .35 * (over || 0)) : a * (.22 + .22 * out)})`);
       b.fillStyle = beam;
-      for (let j = 1; j < 9; j++) {
-        const half = rx * .95 * z * k * j / 8, m = hr * .5 * j / 8,
+      for (let j = 1; j <= N; j++) {
+        const half = rx * .95 * z * k * j / N, m = hr * .5 * j / N,
             hx = half * (ux * out + (ux < 0 ? -1 : 1) * flat), hy = half * uy * out;
         b.beginPath();
         b.moveTo(lx - ux * m, ly - uy * m);

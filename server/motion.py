@@ -36,7 +36,8 @@ PUSH = 500.0  # top acceleration (degrees/s2)
 WIDE = 1.1
 FIT = {"park": ("park",),
        "calm": ("tide", "mirror", "fan", "drift", "lean", "weave", "search", "breathe", "seek", "rest"),
-       "warm": ("mirror", "drift", "wave", "lean", "weave", "eight", "roam", "search", "breathe", "seek", "rest"),
+       "warm": ("mirror", "drift", "wave", "lean", "weave", "eight", "roam", "search", "breathe", "seek",
+           "step", "duel", "point", "lift", "run", "rest"),
        "groove": ("rest", "wave", "mirror", "cancan", "circle", "cross", "bump", "peel", "scissor", "eight", "weave",
            "roam", "free", "sweep", "step", "point", "duel", "cone", "lift", "run"),
        "build": ("gather",), "rise": ("bloom",),
@@ -44,9 +45,11 @@ FIT = {"park": ("park",),
            "sweep", "step", "point", "duel", "cone", "lift", "run")}
 # what a figure looks like from the hall. Two in a row are never of the same kind, or it all seems one movement
 KIND = {f: k for k, names in dict(
-        sway="tide mirror wave drift lean weave eight roam", turn="circle bally cone",
-        snap="scissor cross bump split whip free duel", travel="sweep search", lift="cancan peel run lift breathe",
-        aim="point seek", fan="fan step", rest="rest").items() for f in names.split()}
+        wave="tide wave roam", together="drift cone sweep whip step", braid="weave lean scissor circle",
+        wings="mirror fan breathe eight bally lift cross search", turns="peel run cancan duel split bump",
+        own="free", aim="point seek", rest="rest").items() for f in names.split()}
+# How wide the beam is, chosen with the figure
+LENS = {"narrow": 0.7, "beam": 1.0, "wide": 1.3}
 # beats per figure
 PHRASE = {"park": 32, "calm": 32, "warm": 16, "groove": 16, "drop": 16, "build": 4096, "rise": 4096}
 # they leave this many beats before the new phrase, so they arrive on beat one
@@ -97,6 +100,7 @@ class Motion:
         self.lap, self.big = 32, 12.0  # beats per wave and how wide it is, see pace
         # width of the beam, how much everything aims at the dj, how far the build-up is
         self.zoom, self.meet, self.near = 1.0, 0.0, 0.0
+        self.lens = "beam"
         self.t = None
         self.x = 0.0
         self.key = None
@@ -148,7 +152,7 @@ class Motion:
         self.lap, self.big = {"calm": 32, "warm": 16}.get(part, 8), 12.0
         if cue.heat < 0.5 and part in ("calm", "warm"):
             soft = self.loud < 0.35
-            want = (6.5 - 2.5 * min(1.0, cue.power)) * (1.8 if soft else 1) * cue.bpm / 60
+            want = (6.5 - 2.5 * min(1.0, cue.power)) * (1.8 if soft or part == "calm" else 1.2) * cue.bpm / 60
             self.lap, self.big = min((4, 8, 16, 32, 64),
                     key=lambda b: abs(math.log(b / want))), 12.0 if soft else 18.0
 
@@ -179,8 +183,12 @@ class Motion:
         if "rest" in menu and r.random() < 0.15:
             return "rest"  # regularly just still: then the next movement stands out
         menu = [f for f in menu if f != "rest"] or menu
-        return min(menu,
-                key=lambda f: self.used.get(f, 0) + 1.3 * r.random() - (1.2 * want if f in ("roam", "free") else 0))
+        # every kind gets its turn, also the kinds with only a few figures
+        turns = {}
+        for f, n in self.used.items():
+            turns[KIND.get(f)] = turns.get(KIND.get(f), 0) + n
+        return min(menu, key=lambda f: self.used.get(f, 0) + 0.6 * turns.get(KIND.get(f), 0) + 1.3 * r.random()
+                - (0.6 * want if f in ("roam", "free") else 0))
 
     def apart(self, cue):
         """How much each spot may go its own way now, 0..1: energy pulls them apart, long floating sounds keep them
@@ -196,7 +204,7 @@ class Motion:
         d, bps = np.abs(self.pose(x + beats) - self.start), cue.bpm / 60
         self.dur = max(beats, float(max((1.7 * d / TOP).max(), np.sqrt(5.4 * d / PUSH).max())) * bps)
         if self.key and self.key[0] in ("calm", "warm"):  # in calm music a change of figure is calm too
-            self.dur = max(self.dur, 1.7 * float(d.max()) / 38 * bps)
+            self.dur = max(self.dur, 1.7 * float(d.max()) / (16 if self.key[0] == "calm" else 38) * bps)
         self.r = self.start.copy()
 
     # --- one frame further --------------------------------------------------------
@@ -222,7 +230,8 @@ class Motion:
         if self.name_of("build") and part not in ("drop", "build") and (cue.held is not None or cue.dark):
             part = "build"  # after a false peak everything stays where it was
         at = (cue.since_drop * cue.bpm / 60 if part == "drop" else x - 4 * first) + (LEAD.get(part, 0))
-        nr = max(0, int(at // PHRASE[part]))
+        # the first picture of a drop stands for eight beats
+        nr = max(0, int((at + 8 * (part == "drop")) // PHRASE[part]))
         fresh = self.key is None or self.key[0] != part
                 # no new figure just before another section
         if self.key is None or jump or fresh and (part in ("build", "rise", "drop")
@@ -235,6 +244,7 @@ class Motion:
             if fresh or name != self.name or name != "park":
                 self.name = name
                 self.pace(cue, part)
+                self.lens = ("narrow", "beam", "wide")[int(3 * self.lots[5, 0])]
                 self.last, self.used[name] = (self.last + [name])[-4:], self.used.get(name, 0) + 1
                 # on a drop the middle leaves first; on a change it goes pair by pair or together
                 wait = (0.25 * self.pair if name == "open"
@@ -264,7 +274,8 @@ class Motion:
         self.drive(want, dt)
         meet = float(ease((self.near - 0.3) / 0.55)) if self.name == "gather" else 0.0
         self.meet += clamp(meet - self.meet, -1.6 * dt, 1.6 * dt)
-        zoom = 1 - 0.5 * self.near if part == "build" else 1.12 if part == "drop" else 1.0
+        wide = LENS[self.lens]
+        zoom = 1 - 0.5 * self.near if part == "build" else 1.12 * wide if part == "drop" else wide
         self.zoom += clamp((zoom - self.zoom) * (1 - math.exp(-dt / 0.3)), -1.2 * dt, 1.2 * dt)
         self.feel(dt)
 
@@ -310,7 +321,7 @@ class Motion:
             return out
         # only a touch of its own: more would turn every figure into the same swaying
         return (out
-                + (0.0 if KIND[self.name] in ("aim", "fan", "lift", "travel") else 0.15) * self.alone * self.own(x)
+                + (0.0 if KIND[self.name] in ("aim", "turns", "together") else 0.1) * self.alone * self.own(x)
                 * np.array([[1.0], [0.6]]))
 
     def own(self, x):
@@ -328,6 +339,30 @@ class Motion:
     def wave(self, x, beats, a, phase):
         return a * np.sin(TAU * (x / beats_for(a, beats, self.k) * self.dir - phase))
 
+    # They are drawn as you see them from the hall: `side` is how far a beam leans to the left (-) or the right (+) in
+    # the picture, `deep` how far it comes towards the audience.
+    @staticmethod
+    def seen(side, deep):
+        """The pan and tilt that give this picture (degrees)."""
+        a, b = np.tan(np.radians(side)), np.tan(np.radians(deep))
+        return np.degrees(np.arctan2(a, b)), np.degrees(np.arctan(np.hypot(a, b)))
+
+    def mild(self):
+        """In a breakdown the widest swings are a little smaller, so the motors never look hurried."""
+        return 0.65 if self.key[0] == "calm" else 1.0
+
+    def round(self, beats):
+        """The beats of one swing: at least so many, more if the motors need it, and outside dance music also more
+        if it would look hurried."""
+        beats = beats_for(62, beats, self.k)
+        while self.key[0] in ("calm", "warm") and beats * 60 / self.k < (12 if self.key[0] == "calm" else 5.5):
+            beats *= 2
+        return beats
+
+    def lap_of(self, beats):
+        """The beats of one swing: from the clock in calm music, from the beat in dance music."""
+        return self.round(self.lap if self.key[0] in ("calm", "warm") else beats)
+
     @staticmethod
     def hop(x, every, beats):
         """0, 1, 0, 1: change position, each time arriving in time on a multiple of `every` beats."""
@@ -339,121 +374,119 @@ class Motion:
         s = max(1.7 * a / TOP[1, 0], math.sqrt(5.6 * a / PUSH))
         return next(b for b in (beats, 1.5 * beats, 2 * beats, 4 * beats, 8 * beats) if b * 60 / self.k >= s)
 
+    def swap(self, x, every, a, late=0.0):
+        """Like hop, but never so often that there is no time left to hold still."""
+        beats = self.quick(a, 1)
+        while beats > 0.6 * every:
+            every *= 2
+        return self.hop(x - late, every, beats)
+
     def f_park(self, x):
         return 12 * self.u, 16.0
 
     def f_rest(self, x):
-        """A fixed pose: a fan, low or over the audience, or alternating."""
-        if self.alt < 0.35:
-            return 40 * self.u * self.size, 46 + self.base
-        if self.alt < 0.7:
-            return 24 * self.u * self.size, 30 + self.base
-        return 26 * self.u, np.where(self.odd > 0, 22, 48) + self.base
+        """A fixed picture: a wide fan, all beams crossed, all of them parallel, or a zigzag."""
+        kind = int(4 * self.alt)
+        side = (52 * self.u, -42 * self.u, 32.0 * self.dir * np.ones(self.n), 30.0 * self.odd)[kind]
+        return self.seen(side * self.size, 40)
 
     def f_tide(self, x):
-        """A slow wave running from spot to spot: each beam draws an oval on the floor."""
-        b, a, z = self.lap if self.key[0] in ("calm", "warm") else 16, self.big * self.size, self.i / self.n
-        return 20 * self.u + self.wave(x, b, 1.3 * a, z + 0.25), 34 + self.base + self.wave(x, b, 0.8 * a, z)
-
-    def f_mirror(self, x):
-        """Left and right mirrored: the two halves come towards each other and part again."""
-        a, z = self.big * self.size, 0.25 * self.mid
-        return 20 * self.u + np.sign(self.u) * self.wave(x, self.lap, 1.5 * a, z), 36 + self.base + self.wave(x,
-                self.lap, 0.7 * a, z + 0.25)
-
-    def f_fan(self, x):
-        """A fan that slowly opens and closes."""
-        z = 0.5 - 0.5 * math.cos(TAU * x / self.lap)
-        return self.u * (12 + 30 * z * self.size), 28 + self.base + 14 * z
-
-    def f_drift(self, x):
-        """Parallel beams that slide slowly over the hall together."""
-        z = TAU * x / min(32, 2 * self.lap) * self.dir - 0.4 * self.u
-        return 8 * self.u + 20 * self.size * np.sin(z), 36 + self.base + 7 * np.cos(z)
+        """A slow wave through the row: the beams bend one after the other, like grass in the wind."""
+        z = TAU * (x / self.lap_of(16) * self.dir - self.i / self.n)
+        return self.seen(6 * self.u + 34 * self.mild() * self.size * np.sin(z), 38 + 5 * np.cos(z))
 
     def f_wave(self, x):
-        b, z = 8 if self.name_of("groove") else min(16, self.lap), self.i / self.n
-        return 22 * self.u + self.wave(x, b, 16 * self.size, z + 0.25), 36 + self.base + self.wave(x, b,
-                12 * self.size, z)
+        """Faster and shorter: two waves at the same time in the row, so the beams bunch up and spread again."""
+        z = TAU * (x / self.lap_of(8) * self.dir - 2 * self.i / self.n)
+        return self.seen(8 * self.u + 30 * self.size * np.sin(z), 44.0)
+
+    def f_mirror(self, x):
+        """Two wings: each half stays parallel, and together they fold open and shut."""
+        z = 0.5 - 0.5 * np.cos(TAU * x / self.lap_of(8))
+        return self.seen(np.sign(self.u) * (-16 + 66 * z * min(1, self.size)), 44.0)
+
+    def f_fan(self, x):
+        """All beams straight up next to each other, and slowly open to a fan as wide as it goes."""
+        z = 0.5 - 0.5 * math.cos(TAU * x / self.lap_of(16))
+        return self.seen(self.u * (4 + 56 * z), 34 + 8 * z)
+
+    def f_breathe(self, x):
+        """From crossed over the middle to wide open, very slowly."""
+        z = 0.5 - 0.5 * np.cos(TAU * x / self.slow())
+        return self.seen(self.u * (-46 + 98 * z), 40.0)
+
+    def f_drift(self, x):
+        """Parallel beams that lean over together, slowly, from one side to the other."""
+        z = TAU * x / min(64, 2 * self.lap_of(8)) * self.dir
+        return self.seen(5 * self.u + 40 * self.size * np.sin(z), 40.0)
 
     def f_lean(self, x):
-        """Neighbours seek each other out: two by two they bend towards each other until the beams touch, and away
-        again."""
-        b, z = self.lap, 0.5 * (self.i // 2 % 2)
-        return 22 * self.u + self.odd * self.wave(x, b, 1.4 * self.big * self.size, z), 36 + self.base + self.wave(x,
-                b, 0.5 * self.big, z + 0.25)
+        """Two by two: the beams of a pair bend towards each other until they touch, while the pair beside it opens."""
+        z = TAU * (x / self.lap_of(8) + 0.5 * (self.i // 2 % 2))
+        return self.seen(self.odd * 34 * self.size * np.sin(z), 42.0)
 
     def f_weave(self, x):
-        """Braiding: the even spots slide to one side, the odd ones to the other, so the beams keep crossing each
-        other."""
-        b = self.lap if self.key[0] in ("calm", "warm") else 8
-        return 10 * self.u + self.odd * self.wave(x, b, 26 * self.size, 0.12 * self.mid), 38 + self.base + self.wave(
-                x,
-                b, 6, self.i / self.n)
+        """Braiding: the even beams go to one side while the odd ones go to the other, through each other."""
+        z = TAU * x / self.lap_of(8)
+        return self.seen(self.odd * 40 * self.mild() * self.size * np.sin(z), 44.0)
 
     def f_eight(self, x):
-        """A lying figure eight, the halves mirrored."""
-        a, b = 24 * self.size, 8 if self.name_of("groove") or self.name_of("drop") else 2 * self.lap
-        b = max(beats_for(a, b, self.k), 2 * beats_for(9, b / 2, self.k))
-        z = TAU * (x / b * self.dir - 0.4 * self.mid)
-        return 16 * self.u + a * np.sin(z) * np.sign(self.u), 40 + self.base + 9 * np.sin(2 * z)
+        """A lying figure eight, the halves mirrored: out, over the audience, in and back up."""
+        z = TAU * (x / (2 * self.lap_of(8)) * self.dir)
+        return self.seen(np.sign(self.u) * (14 + 32 * np.sin(z)), 40 + 14 * np.sin(2 * z))
 
     def f_roam(self, x):
-        """Each spot wanders its own way over the hall."""
-        d = (1.15 if self.key[0] in ("groove", "drop") else 1.05) * self.own(x)
-        return 18 * self.u + d[0], 38 + self.base + 0.9 * d[1]
+        """Each spot wanders its own way."""
+        d = self.own(x)
+        return self.seen(10 * self.u + (1.5 if self.key[0] in ("groove", "drop") else 1.25) * d[0], 42 + 0.8 * d[1])
 
     def f_free(self, x):
         """Each spot jumps on its own beat to a new place and stays there a while: never the same picture twice."""
-        pan, tilt = np.zeros(self.n), np.zeros(self.n)
+        side, deep = np.zeros(self.n), np.zeros(self.n)
         for i in range(self.n):
             every = (4, 4, 8)[int(3 * self.lots[0, i])]
-            beats = min(self.quick(46, 2), every)
+            beats = min(self.quick(70, 2), every)
             z = x - int(4 * self.lots[1, i]) + beats
             k, u = int(z // every), float(ease((z % every) / beats))
             # spread out, without repeats
             spot = lambda j: ((self.lots[2, i] + 0.618034 * j) % 1, (self.lots[3, i] + 0.754878 * j) % 1)
             (p0, t0), (p1, t1) = spot(k - 1), spot(k)
-            pan[i], tilt[i] = 46 * (p0 + (p1 - p0) * u) - 23, 24 + 26 * (t0 + (t1 - t0) * u)
-        return 14 * self.u + pan, tilt + self.base
+            side[i], deep[i] = 96 * (p0 + (p1 - p0) * u) - 48, 38 + 14 * (t0 + (t1 - t0) * u)
+        return self.seen(side, deep)
 
     def f_scissor(self, x):
-        """Scissors: on beat one the neighbours snap through each other and hold for a moment, the outer pairs just
-        after the middle ones."""
-        a, beats = 20 * self.size, 4 if self.name_of("drop") else 8
-        k = self.hop(x - 0.25 * self.pair, beats, self.quick(2 * a, 1.5))
-        return 16 * self.u + self.odd * a * (1 - 2 * k), 38 + self.base + 8 * k
+        """Scissors: a zigzag that snaps over to its mirror image, and holds."""
+        k = self.swap(x, 4 if self.name_of("drop") else 8, 70)
+        return self.seen(self.odd * 34 * self.size * (1 - 2 * k), 48.0)
 
     def f_cancan(self, x):
-        """The even and odd spots go up and down in turns, while the fan opens and closes over twice as many beats."""
-        big = 18 if self.name_of("drop") else 14
-        return self.u * (22 + 10 * self.alt + self.wave(x, 16, 16, 0)), 36 + self.base + self.wave(x, 4,
-                big * self.size, 0.5 * (self.odd > 0))
+        """Legs in the air: the even and the odd beams kick outwards in turns, and stand straight in between."""
+        k = self.swap(x, 2, 40)
+        kick = np.where(self.odd > 0, k, 1 - k)
+        return self.seen(np.sign(self.u) * 44 * kick, 46.0)
 
     def f_circle(self, x):
-        """Circles, one spot just after the other."""
-        a = 13 * self.size
-        z = TAU * (x / beats_for(1.4 * a, 8, self.k) * self.dir - self.i / self.n)
-        return 14 * self.u + 1.4 * a * np.sin(z), 43 + a * np.cos(z)
+        """Circles: every beam draws its own, one half round behind its neighbour."""
+        z = TAU * (x / self.round(8) * self.dir + 0.5 * (self.odd > 0))
+        return self.seen(10 * self.u + 30 * self.size * np.sin(z), 42 + 14 * np.cos(z))
 
     def f_cross(self, x):
-        """Every eight beats the beams cross, or just no longer."""
-        a = 28 * self.size
-        k = self.hop(x - 0.25 * self.pair, 8, self.quick(2 * a, 2))
-        return a * self.u * (1 - 2 * k), 34 + self.base + 8 * k
+        """From a wide fan to crossed over the middle, in one snap."""
+        k = self.swap(x, 8, 90)
+        return self.seen(self.u * (52 - 98 * k), 48.0)
 
     def f_bump(self, x):
-        """A short flick towards the audience and hold again: left on one half bar, right on the other."""
-        side = np.where((self.u < 0) == (self.dir > 0), 0, 2) if self.alt < 0.6 else np.where(self.odd > 0, 0, 2)
-        k = self.hop(x - side, 4, self.quick(18, 1))
-        return self.u * (34 * self.size - 18 * k), 28 + self.base + 14 * k
+        """A flick on the bar: one half jabs outwards and springs back, then the other half."""
+        mine = np.where((self.u < 0) == (self.dir > 0), 0, 4)
+        def place(k):
+            return np.sign(self.u) * (8 + 34 * (k % 8 == 1)), 46
+        return self.places(x, 1, 32, place, mine)
 
     def f_peel(self, x):
-        """One spot leaves half a beat after the other, over the audience and back again in the next two bars."""
-        late = ((self.i if self.dir > 0 else self.n - 1 - self.i) * 4 / self.n if self.alt < 0.6
-                else self.pair * 4 / (self.far + 1))
-        k = self.hop(x - late, 8, self.quick(30, 2))
-        return 8 * self.u + 26 * (self.u if self.alt < 0.6 else -self.u) * self.size * k, 18 + self.base + 30 * k
+        """Dominoes: all beams lean to the left, and one after the other they fall over to the right. Then back."""
+        order = self.i if self.alt < 0.5 else self.n - 1 - self.i
+        k = self.swap(x, 8, 80, 4 * order / self.n)
+        return self.seen(self.dir * 42 * (2 * k - 1), 48.0)
 
     def f_open(self, x):
         """From the dj over the audience: the middle first, and then stay there."""
@@ -464,30 +497,33 @@ class Motion:
         return self.u * (-26 if self.alt < 0.5 else 44) * self.size, 26.0
 
     def f_split(self, x):
-        """One half on the stage, the other over the audience; every eight beats they swap."""
-        k = self.hop(x - 4 * (self.odd > 0), 8, self.quick(32, 2))
-        return self.u * (32 + 8 * self.alt - 30 * k), 17 + self.base + 32 * k
+        """The left half and the right half do something else: one points up, the other lies wide open. They swap."""
+        k = self.swap(x, 4, 60)
+        flat = np.where(self.u < 0, k, 1 - k)
+        return self.seen(np.sign(self.u) * (4 + 50 * flat), 46.0)
 
     def f_whip(self, x):
-        """All beams parallel sideways, every other bar, one just after the other."""
-        a = 22 * self.size
-        k = self.hop(x - 0.5 * (self.i if self.dir > 0 else self.n - 1 - self.i) / self.n, 4, self.quick(2 * a, 1.5))
-        return 10 * self.u + a * (1 - 2 * k), 46.0
+        """All beams parallel, and in one crack over to the other side."""
+        k = self.swap(x, 4, 80, 0.5 * (self.i if self.dir > 0 else self.n - 1 - self.i) / self.n)
+        return self.seen(42 * self.size * (1 - 2 * k), 50.0)
 
     def f_bally(self, x):
-        """The big mill: one half turns counterclockwise, the other clockwise."""
-        z = TAU * (x / beats_for(26, 8, self.k) - self.pair / self.n)
-        return 22 * self.u + 26 * np.sin(z) * np.sign(self.u), 42 + 13 * np.cos(z)
+        """The big mill: the halves turn against each other, the inner spots ahead of the outer ones."""
+        z = TAU * (x / self.round(8) - 0.5 * self.pair / self.n)
+        return self.seen(np.sign(self.u) * (8 + 46 * np.sin(z)), 42 + 12 * np.cos(z))
 
-    def places(self, x, every, a, place, late=0.0):
+    def places(self, x, every, a, place, late=0.0, raw=False):
         """From one place to the next, on time on every so many beats, and then hold. `a`: the biggest jump in
-        degrees, `place(k)`: the pan and tilt of place k."""
-        beats = self.quick(a, 1)
-        while beats > every:
+        degrees, `place(k)`: the picture of place k (see `seen`), or with `raw` the pan and tilt themselves."""
+        beats, first = self.quick(a, 1), every
+        if self.key[0] in ("calm", "warm"):  # outside dance music they turn calmly, and still hold between two moves
+            beats = max(beats, 1.7 * a / 40 * self.k / 60)
+        while beats > (every if self.key[0] in ("groove", "drop") else 0.75 * every):
             every *= 2
-        z = x - late + beats * np.ones(self.n)
+        z = x - late * every / first + beats * np.ones(self.n)
         k, u = np.floor(z / every).astype(int), ease((z % every) / beats)
-        spots = {q: np.stack([v * np.ones(self.n) for v in place(q)]) for q in range(k.min() - 1, k.max() + 1)}
+        to = (lambda *q: q) if raw else self.seen
+        spots = {q: np.stack([v * np.ones(self.n) for v in to(*place(q))]) for q in range(k.min() - 1, k.max() + 1)}
         i = self.i
         return np.array([spots[q - 1][:, j] * (1 - w) + spots[q][:, j] * w for q, w, j in zip(k, u, i)]).T
 
@@ -500,20 +536,19 @@ class Motion:
 
     def f_sweep(self, x):
         """Searchlights: all beams side by side in one great sweep from wall to wall."""
-        a = 48 * self.size
-        return self.wave(x, 8, a, 0.02 * self.i), 50 + 5 * math.cos(TAU * x / 16)
+        z = TAU * (x / self.round(8) * self.dir - 0.02 * self.i)
+        return self.seen(54 * np.sin(z), 50.0)
 
     def f_search(self, x):
-        """The same for calm music: two lighthouses, the even spots against the odd ones, very slowly."""
+        """Two lighthouses for calm music: the left half and the right half turn slowly past each other."""
         z = TAU * x / self.slow() * self.dir
-        return self.odd * 40 * self.size * np.sin(z), 44 + self.base - 8 * np.cos(2 * z)
+        return self.seen(np.sign(self.u) * 48 * self.mild() * np.sin(z), 42 - 6 * np.cos(2 * z))
 
     def f_step(self, x):
-        """The fan opens in notches, one on every beat, and claps shut again on beat one."""
+        """Like the hand of a clock: all beams tick from left to right in four notches, and swing back at once."""
         def place(k):
-            w = (k % 4) / 3
-            return self.u * (8 + 44 * w), 26 + self.base + 24 * w
-        return self.places(x, 1 if self.k < 100 else 2, 44, place)
+            return self.dir * (30 * (k % 4) - 45), 50
+        return self.places(x, 1 if self.k < 100 else 2, 70, place)
 
     def aimed(self, side, front):
         """The pan and tilt with which every beam lands on one point, in multiples of the height."""
@@ -523,45 +558,39 @@ class Motion:
     def f_point(self, x):
         """All beams meet in one point over the audience, and that point jumps through the hall."""
         first = int(6 * self.lots[0, 0])
-        spots = ((-0.7, 1.1), (0.7, 1.1), (0.0, 1.5), (0.7, 0.8), (-0.7, 0.8), (0.0, 0.7))
-        return self.places(x, 4, 60, lambda k: self.aimed(*spots[(k * self.dir + first) % 6]))
+        spots = ((-0.9, 1.1), (0.9, 1.1), (0.0, 1.5), (0.9, 0.8), (-0.9, 0.8), (0.0, 0.7))
+        jump = 110 if self.key[0] == "warm" else 60
+        return self.places(x, 4, jump, lambda k: self.aimed(*spots[(k * self.dir + first) % 6]), raw=True)
 
     def f_seek(self, x):
         """The same, but the point wanders calmly."""
         z = TAU * x / self.slow() * self.dir
-        return self.aimed(0.6 * math.sin(z), 1.2 + 0.3 * math.cos(2 * z))
+        return self.aimed(0.8 * math.sin(z), 1.2 + 0.3 * math.cos(2 * z))
 
     def f_duel(self, x):
-        """Question and answer: one half swings out and back while the other half waits."""
+        """Question and answer: one half swings all the way across and back while the other half waits."""
         mine = np.where((self.u < 0) == (self.dir > 0), 0, 4)
         def place(k):
-            on = k % 4 == 1
-            return self.u * (14 + 40 * on), 24 + self.base + 30 * on
-        return self.places(x, 2, 40, place, mine)
+            return np.sign(self.u) * (40 - 76 * (k % 4 == 1)), 48
+        return self.places(x, 2, 70, place, mine)
 
     def f_cone(self, x):
         """All beams draw the same big circle together, as if one hand holds them."""
-        z = TAU * x / beats_for(30, 8, self.k) * self.dir
-        return 6 * self.u + 34 * self.size * np.sin(z), 42 + 14 * np.cos(z)
+        z = TAU * x / self.round(8) * self.dir
+        return self.seen(38 * self.size * np.sin(z), 38 + 18 * np.cos(z))
 
     def f_lift(self, x):
-        """A curtain: together low on the stage, then all at once up over the audience."""
+        """A curtain: all beams straight next to each other, then at once wide open, and shut again."""
         def place(k):
-            return self.u * (10 + 28 * (k % 2)), 15 + 45 * (k % 2)
-        return self.places(x, 4, 45, place)
-
-    def f_breathe(self, x):
-        """The curtain for calm music: it rises and sinks slowly while it opens and closes."""
-        z = 0.5 - 0.5 * np.cos(TAU * (x / self.slow() - 0.06 * self.mid))
-        return self.u * (6 + 34 * z), 20 + 32 * z
+            return self.u * (2 + 56 * (k % 2)), 36 + 12 * (k % 2)
+        return self.places(x, 4, 60, place)
 
     def f_run(self, x):
-        """A run along the row: every spot throws its beam up for a moment, one after the other."""
+        """A run along the row: every beam swings aside for a moment, one after the other."""
         order = self.i if self.dir > 0 else self.n - 1 - self.i
         def place(k):
-            on = k % 4 == 1
-            return self.u * 26, 18 + 40 * on
-        return self.places(x, 2, 40, place, 8 * order / self.n)
+            return self.dir * (48 * (k % 4 == 1) - 14), 46
+        return self.places(x, 2, 48, place, 8 * order / self.n)
 
     def f_gather(self, x):
         """The build-up: an open fan that slides slowly towards the dj, with a wave that gets smaller."""
