@@ -136,7 +136,7 @@ function Remove-App {
     foreach ($link in (Join-Path $desktop 'Licht Show.lnk'), (Join-Path $startup 'Licht Show.lnk')) { if (Test-Path -LiteralPath $link) { Remove-Item -LiteralPath $link } }
     Remove-Folder $menu
     # only what belongs to the app, by name: whatever else you put in this folder stays
-    $names = 'server', 'agent', 'docs', 'spicetify', 'tests', '.dockerignore', '.gitattributes', '.gitignore', 'docker-compose.yml', 'Dockerfile', 'LICENSE', 'README.md',
+    $names = 'server', 'agent', 'docs', 'spicetify', 'tests', '.dockerignore', '.gitattributes', '.gitignore', 'docker-compose.yml', 'Dockerfile', 'LICENSE', 'README.md', 'PRIVACY.md', 'TERMS.md',
         'start-windows.bat', 'start-windows.ps1', 'install-lichtshow.bat', 'install-lichtshow.ps1', 'new', 'swap', 'trash', 'log'
     if ($all) { $names += 'data' }
     if ($all -or -not (Test-Path -LiteralPath $data)) { $names += Split-Path $mark -Leaf }
