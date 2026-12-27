@@ -108,6 +108,7 @@ class Motion:
         self.sec = None
         self.start, self.from_, self.dur, self.wait = self.p.copy(), 0.0, 1.0, np.zeros(n)
         self.last = []
+        self.renew = False  # the music changed: a new figure, also in the middle of a phrase
         self.used = {}
         self.loud = 0.5
         self.level = 0.5
@@ -236,8 +237,9 @@ class Motion:
                 # no new figure just before another section
         if self.key is None or jump or fresh and (part in ("build", "rise", "drop")
                 or self.key[0] in ("build", "rise") or cue.section == "break" != self.sec or x - self.from_ > 8) \
-                or not fresh and nr != self.key[1] and x - self.from_ > 8 and (cue.left is None
-                    or cue.left > 4 + LEAD.get(part, 0)):
+                or not fresh and (nr != self.key[1] and x - self.from_ > 8 and (cue.left is None
+                    or cue.left > 4 + LEAD.get(part, 0)) or self.renew and part not in ("build", "rise")):
+            self.renew = False
             if part == "build" and fresh:
                 self.near = 0.0
             self.key, self.sec, name = (part, nr), cue.section, self.pick(cue, part, nr)

@@ -12,6 +12,7 @@ import bounce
 import credits
 import features
 import genre
+import marks
 import meters
 import surge
 from config import LOOK, PALETTES, SIM, VERSION, clean, palettes
@@ -81,6 +82,7 @@ class Page:
                 and (not self.known or self.lock and self.lock[0].meta["source"] == "gehoord")
                 else None,
             to_drop=c.to_drop and round(c.to_drop, 1), genre=self.genre_text(),
+            own=marks.words(self.lock[0].own) if self.lock and self.known else [],
             hue=dict(status="simulatie" if SIM else self.hue.status, ip=self.cfg["hue"].get("ip"),
                 paired=bool(self.cfg["hue"].get("user")),
                      areas=[{k: a[k] for k in ("id", "name", "n")} for a in self.hue.areas],

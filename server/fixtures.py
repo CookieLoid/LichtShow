@@ -17,6 +17,7 @@ import random
 
 
 from maths import clamp
+from tuning import SMALL
 
 FIGURES = {"calm": ("tide", "breath"), "build": ("rise",), "groove": ("run", "swap", "wave", "meter"),
         "drop": ("fan", "split", "run", "swap")}
@@ -81,22 +82,22 @@ class Fixtures:
         # --- the strobes: how many flashes per beat, and who -------------------
         rate, power, who = 0, 0.0, 0
         if hard and s["strobe"] and force > 0 and not dark:
-            if sec == "build" and cue.flash and prog > 0.5:
-                rate, power = 1 if prog < 0.7 else 2 if prog < 0.86 else 4, 0.35 + 0.6 * (prog - 0.5) * 2
-            elif sec == "drop" and since < 4:
+            if sec == "build" and cue.flash and prog > 0.35:
+                rate, power = 1 if prog < 0.55 else 2 if prog < 0.75 else 4, 0.5 + 0.5 * (prog - 0.35) / 0.65
+            elif sec == "drop" and since < (8 if cue.weight > 0.65 else 4) and cue.weight >= SMALL:
                 rate, power, who = 4, 1.0, 1
             elif sec == "drop" and x % 16 >= 14:
-                rate, power, who = 4, 0.75, 1
-            elif sec == "groove" and cue.heat * cue.drive > 0.7 and x % 32 >= 31:
-                rate, power, who = 2, 0.5, 1
+                rate, power, who = 4, 0.85, 1
+            elif sec == "groove" and s.get("hard", 1) * cue.drive > 0.5 and x % 32 >= 31:
+                rate, power, who = 4, 0.7, 1
             while rate > 1 and rate / beat > FASTEST:
                 rate //= 2
-            power *= (0.4 + 0.6 * force) * (1 - 0.7 * lead)
+            power *= (0.5 + 0.5 * force) * (1 - 0.15 * lead)  # the lasers never take over their job
         self.flash = (rate, power, who)
         # --- the blinders ----------------------------------------------------------
         quick = hard and s["strobe"]
         if sec == "drop" and entered and cue.heat >= HARD:
-            self.open(cue.t, 1.0 if cue.big else 0.6, not quick)
+            self.open(cue.t, 1.0 if cue.big and cue.weight >= SMALL else 0.5, not quick)
         elif sec == "drop" and hard and 31 <= x % 32 < 31.5:
             self.open(cue.t, 0.8, not quick, 6.0)
         elif 0.25 <= cue.heat < HARD and self.part in ("break", "build") and sec in ("groove", "drop") and entered:

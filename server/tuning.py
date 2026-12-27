@@ -97,6 +97,10 @@ class Cue:
     fell: float = 99.0
     doubt: bool = False  # it is not certain yet that this really is the first drop
     falls: float | None = None  # and seconds until the next one, if the song is known
+    # what makes this song special now: (when, kind, age, strength, how special 0..1, how long); see marks.py
+    mark: tuple | None = None
+    due: float = 0.0  # how special the moment is that comes within two beats, 0..1
+    weight: float = 1.0  # how much of the full power of the song this drop brings, 0..1
     song: str = ""  # which song: the story of the lamps starts again for each song
     part: str = ""              # intro, calm, build, drop, groove, outro
     look: int | None = None  # parts with the same number sound the same and get the same look
@@ -141,6 +145,7 @@ def voice_or_bass(P):
 CHOOSE_W = np.array([1.67, 0.9, 1.21, 0.87, 0.23, 0.75, 1.03, 0.71, 0.98, -2.63, 2.94])
 CHOOSE_C = -5.04
 BAND = np.array([0.25, 0.2, 0.4, 0.15])
+SMALL = 0.5  # a drop below this weight brings the beat back, but is no reason for strobes
 GENTLE = 0.5  # below this energy nothing flashes any more: pop, rock, calm music
 CALM_LAG = 0.4  # calm genres: how smoothly each lamp moves (s); short spikes disappear completely this way
 HARDER = 1.8  # hard parts may go all out, calm ones stay calm

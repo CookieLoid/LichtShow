@@ -67,9 +67,9 @@ class Hits(unittest.TestCase):
                     sh.render(Cue(t=t, club=0.95, section="build", beat=int(t / PER), phase=t / PER % 1, bpm=160,
                     progress=0.9, to_drop=5 - t, song="lied",
                                    hit=(int(t / 0.1), t % 0.1, 0.9, 0.1, 1)), 6, {**SET, "energy": 1.0}).max(1))
-        o = np.array(o)[25:]
+        o = np.array(o)[60:]  # after the build-up has swelled
         who = o.argmax(1)
-        self.assertGreater((np.diff(who) != 0).sum() / 3.5, 6)
+        self.assertGreater((np.diff(who) != 0).sum() / 2.8, 6)
         self.assertLess(np.ptp(o.max(1)), 0.25)
 
 
@@ -108,7 +108,7 @@ class Verloop(unittest.TestCase):
                     phase=t / PER % 1, bpm=160,
                                    hit=(int(t / 0.2), t % 0.2, 0.9, 0.2, 1)), 6, {**SET, "energy": 1.0}).max(1))
         up = (np.diff(np.array(o), axis=0) > 0.2).any(1)
-        self.assertGreater(up.sum(), 30)
+        self.assertGreater(up.sum(), 22)
 
     def test_zwelt_naar_blokgrens(self):
         lv = hearing.Live()

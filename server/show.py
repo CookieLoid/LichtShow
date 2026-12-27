@@ -12,6 +12,7 @@ from dataclasses import replace
 
 import numpy as np
 
+from accents import Accents
 from bounce import Bounce, LAMP_RATE
 from builds import Builds
 from festival import Festival
@@ -22,10 +23,11 @@ from lamps import Brake, FlashLimiter, LAMP_HZ, auto_palette, beat_sub, brightes
 from laser import Lasers
 from maths import clamp
 from motion import Motion, of
+from picture import SAY, Picture
 from tuning import CALM_LAG, GENTLE, MODES, TUNE, allowed
 
 
-class Show(Glow, Flashes, Builds, Bounce):
+class Show(Glow, Flashes, Builds, Bounce, Accents, Picture):
 
     def __init__(self, seed=None, rig=True):
         self.rng = random.Random(seed)
@@ -83,6 +85,7 @@ class Show(Glow, Flashes, Builds, Bounce):
         self.build_quality, self.build_quality_t, self.faint = 0.0, -9.0, False
         # how powerful the moment is within the song
         self.strength = 0.7
+        self.line = 1.0  # how bright the whole part burns, see shape
         self.duo = None  # with two lamps: which one waits for a moment
         self.pulse_at, self.pulse_power, self.pulse_colour, self.spot_of, self.pulse_times = np.full(n,
                 -99.0), np.zeros(n), np.zeros((n, 3)), of(n), []
@@ -99,6 +102,8 @@ class Show(Glow, Flashes, Builds, Bounce):
         self.note_id = None
         self.note_level = 0.0
         self.bounce_reset(n)
+        self.accents_reset(n)
+        self.picture_reset(n)
         self.rouse_at, self.rouse_colour = np.full(n, -99.0), np.ones((n, 3))
         self.rouse_was = np.zeros(n)  # the glow just before, to see which lamps are coming up
         self.rouse_t, self.rouse_level, self.rouse_beat, self.rouse_last = 0.0, 0.0, None, []
@@ -216,6 +221,8 @@ class Show(Glow, Flashes, Builds, Bounce):
             s.update(beat=min(2.0, s["beat"] + 0.6 * wild), flow=min(2.0, s["flow"] + 0.2 * wild),
                     drops=min(2.0, s["drops"] + 0.3 * wild),
                      builds=min(2.0, s["builds"] + 0.2 * wild), energy=min(1.0, s["energy"] + 0.3 * wild))
+        # how hard the music itself is, whatever the mode: house stays house, also at High
+        self.hard = s["hard"] = clamp((allowed(cue.heat, 1.0, s["genre"]) - 0.7) / 0.25, 0, 1)
         cue = replace(cue, heat=allowed(cue.heat, s["intensity"], s["genre"]))
         if s["builds"] != 1 and (cue.section == "build" or cue.run or cue.climb):
             cue = self.tuned_build(cue, s["builds"])
@@ -225,6 +232,9 @@ class Show(Glow, Flashes, Builds, Bounce):
         # by ear a weak run-up stays a soft swell, also in dance music
         if (cue.section == "build" or cue.run) and self.grade(cue) and cue.flash and cue.to_drop is None:
             cue = replace(cue, flash=False)
+        # strobes belong to the last stretch before the drop: until then a build-up only swells
+        if cue.section == "build" and cue.flash and cue.step < 2 and self.pushing(cue) < 0.6 - 0.25 * self.hard:
+            cue = replace(cue, flash=False, run=min(cue.run, 0.48))
         self.heat, gentle = cue.heat, cue.heat < GENTLE
         dt = clamp(cue.t - self.mood_t, 0, 0.1)
         if gentle:
@@ -301,9 +311,9 @@ class Show(Glow, Flashes, Builds, Bounce):
                     n), 1.0
         else:
             # in the white window the strobes lead on the beat
-            strikes, white = None, self.white(cue, s) if sec == "drop" and strobe else 0.0
+            strikes, white, painted = None, self.white(cue, s) if sec == "drop" and strobe else 0.0, False
             quiet = sec == "break" or cue.drive < 0.3 and sec != "build"
-            if (cue.hit and strobe and cue.club > 0.3
+            if (cue.hit and strobe and cue.club > 0.3 and self.worth(cue)
                     and (cue.flash and cue.step < 2 if sec == "build"
                     else not quiet or cue.pace > 0.6 and sec != "break")
                     and not (sec == "drop" and (cue.since_drop * cue.bpm < 240 or white))):
@@ -341,6 +351,10 @@ class Show(Glow, Flashes, Builds, Bounce):
                     pass
                 elif self.glow_share > 0.5 and sec != "drop":
                     glow = brightest(glow, self.accent(cue, n, pal))
+                painted = not fest and not gentle and cue.club > 0.3 and (cue.pulse or not quiet)
+                if painted:
+                    room = 0.0 if white else 0.35 if strikes is not None else max(0.4, self.glow_share)
+                    glow = brightest(0.25 * glow, self.image(cue, n, pal, room))
                 if not fest:
                     glow = self.stream(cue, n, glow)
                     glow = (self.drift(cue, n, pal, self.sway(cue, n, pal, glow)) if gentle
@@ -359,6 +373,9 @@ class Show(Glow, Flashes, Builds, Bounce):
             if strobe and not hold and not fest and (cue.bounce or self.bounce_level):
                 out = self.rebound(cue, n, pal, out, max_hz, white if sec == "drop" else 0.0)
                 black = black or self.bounce_level > 0.5
+            out = self.shape(cue, np.clip(out, 0, 1), gentle, dt)
+            if s["intensity"] >= 0.25 and not cue.dark and cue.held is None:
+                out = self.special(cue, n, pal, out, gentle, dt)
             if (strobe and s.get("lasers", True) and cue.held is None
                     and (wild > 0.5 or s.get("lasers_default") and s["intensity"] > 0.85)):
                 self.beam = self.laser.step(cue, pal, self.first)
@@ -370,6 +387,9 @@ class Show(Glow, Flashes, Builds, Bounce):
             if (wild and strobe and cue.held is None and not cue.dark
                     and not (sec == "build" and cue.to_drop is not None and cue.to_drop * cue.bpm < 66)):
                 out = self.moved(cue, n, pal, out, gentle, max_hz)
+            if strobe and not gentle and cue.held is None:
+                out = self.blackout(cue, n, out, white, dt)
+                black = black or self.peak_dark > 0 or painted
         out = np.clip(out, 0, 1)
         if black:
             out = out * hi if not hold else out
@@ -403,6 +423,27 @@ class Show(Glow, Flashes, Builds, Bounce):
         self.prev = out
         return self.bow(cue, self.veil(cue, n, out, gentle, dt), gentle, dt) if not hold else out
 
+    def shape(self, cue, out, gentle, dt):
+        """The big line of the song: a quiet part burns lower and a full part fuller. So you also see how much energy
+        the music gives without following the rhythm, and a drop has something to rise above. A build-up climbs from
+        the one to the other."""
+        c, p = self.s["contrast"], self.strength
+        want = (1 - min(0.7, 0.35 * c) * clamp((0.5 - p) / 0.35, 0, 1) if gentle
+                else 1 - min(0.8, 0.65 * c) * clamp((0.62 - p) / 0.4, 0, 1))
+        if cue.section == "drop":
+            want = 1.0
+        elif cue.section == "build" or cue.run:
+            want += (1 - want) * clamp(1.4 * max(cue.progress, cue.run), 0, 1)
+        up = 1.2 if gentle else 0.12 if cue.section == "drop" else 0.5
+        self.line += (want - self.line) * (1 - math.exp(-dt / (up if want > self.line else 1.5)))
+        # fuller only where something really drives: right after a hard song a calm intro still counts as full
+        push = clamp(2.5 * max(cue.drive, cue.wall), 0, 1) * (1 - min(1.0, self.bounce_level))
+        full = 0.0 if gentle else 0.35 * clamp((p - 0.58) / 0.3, 0, 1) * push
+        # only for the lamps that really strike: the glow in between stays low. White keeps to its own brightness
+        top = out.max(1)
+        more = np.where(out.min(1) > 0.85 * top, 0.0, full * np.clip((top - 0.3) / 0.3, 0, 1))
+        return np.minimum(out * (self.line + more)[:, None], 1.0)
+
     def bow(self, cue, out, gentle, dt):
         """Calm music with a heavy, long tone that keeps coming back: every time it sounds, the light bends down with
         it, and when it dies away the light comes back slowly. So you see the tone come and go."""
@@ -433,6 +474,8 @@ class Show(Glow, Flashes, Builds, Bounce):
                 c = pal[h[i] % len(pal)]
                 self.pulse_at[i], self.pulse_power[i], self.pulse_colour[i] = t, 0.8, c / max(float(np.max(c)), 1e-6)
         # a pulse always falls on the beat or the half beat, and never in a build-up: that has its own flashes
+        # the softer the music, the fewer: there the lamps mostly wave along
+        room, most = room * (0.15 + 0.85 * self.hard), max(1, round((0.2 + 0.3 * self.hard) * n))
         tick, late = int(2 * (cue.beat + cue.phase)), cue.phase * 2 % 1 < 0.16
         self.pulse_times = [q for q in self.pulse_times if 0 <= t - q < 1]
         if ((tick != self.pulse_tick or late) and cue.pulse and cue.section in ("groove", "drop")
@@ -447,7 +490,7 @@ class Show(Glow, Flashes, Builds, Bounce):
                     and not busy[i] and now[i] < 0.6]
             free = sorted(free,
                     key=lambda i: (-self.pulse_due[i], (i * 5 + cue.beat) % n))[:max(0,
-                        (n // 2 or 1) - int(busy.sum()))]
+                        most - int(busy.sum()))]
             # together with a flash that is already there
             same = t - self.last_t < 0.09 or self.pulse_times and t - self.pulse_times[-1] < 0.09
             if (free
@@ -509,7 +552,7 @@ class Show(Glow, Flashes, Builds, Bounce):
             self.mild = np.array(was)[np.round(np.linspace(0, len(was) - 1, n)).astype(int)]
             self.brake.last = self.mild.copy()
         cue = replace(cue, dark=False, held=None, hit=None, boom=None, drum=None, to_drop=None, run=0.0, climb=None,
-                flash=False)
+                flash=False, mark=None, due=0.0)
         out = self.render(cue, n,
                 {**s, "focus": False, "lighting": "own", "strobe": False, "lasers": False,
                 "bright": [0.0, 1.0], **TUNE, "white": 0.0,
@@ -571,8 +614,15 @@ class Show(Glow, Flashes, Builds, Bounce):
                 return ("Colours rolling towards the drop" if cue.to_drop is not None
                         else "Colours rolling, the tension rises")
             return "Waking up, a colour on every beat" if self.rouse_level > 0.5 else "Quiet part, soft glow"
+        if self.rare(cue, "fill") and cue.t - self.hit_at < 0.6:
+            return "A drum fill that stands out"
+        if self.burst and cue.t - self.burst[1] < 2 and self.burst[2] > 0.5:
+            return dict(entry="Everything comes in, the room opens up", gap="And the music is back").get(self.burst[0],
+                    "The rhythm changes, so does the light")
         if cue.t - self.hit_at < 0.6:
             return "Following every fast hit"
+        if self.image_name and cue.t - self.image_t < 0.5 and cue.t - self.last_t > 0.5:
+            return SAY[self.image_name]
         return ("Following the voice" if self.vocal[1]
                 else "Flashing on the strongest hits" if cue.t - self.last_t < 2 else "Waiting for the next hit")
 
@@ -609,7 +659,7 @@ class Show(Glow, Flashes, Builds, Bounce):
         goes."""
         peak = 3 + 3 * energy * (0.6 + 0.4 * cue.arc)  # the hottest drop of the song gets the most
         if cue.section == "drop":
-            return peak * min(1.25, 0.55 + 0.45 * drops)
+            return peak * min(1.25, 0.55 + 0.45 * drops) * (0.7 + 0.3 * cue.weight)
         if cue.section == "build":
             return 2.5 + (peak - 2.5) * cue.progress
         return 3 + 2.5 * energy * (0.5 + 0.5 * cue.arc)

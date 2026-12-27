@@ -86,7 +86,7 @@ class Lampen(unittest.TestCase):
     def test_dansmuziek_wordt_donker_in_het_gat(self):
         o = self.lamps(1.0, section="build", progress=0.9, flash=True, run=1.0)
         self.assertLess(o[520:640].mean(), 0.15 * o[300:490].mean())
-        self.assertGreater(o[660:].mean(), 0.6 * o[300:490].mean())
+        self.assertGreater(o[660:].max(1).mean(), 0.6 * o[300:490].max(1).mean())
 
 
 if __name__ == "__main__":

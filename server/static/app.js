@@ -279,6 +279,8 @@ function draw(st) {
       : "New to me, I learn it while it plays"
       : st.source ? "Following it by ear" : ""].filter(Boolean)
       .map(q => t(q))
+      .concat(silent || !(st.own || []).length ? []
+      : t("What stands out") + ": " + st.own.map(q => t(q)).join(", "))
       .join(". "),
       3000));
   lamps(st.hue.lamps);

@@ -36,7 +36,14 @@ sound (PC program or phone) ──> features.py   21 numbers, 50 times a second
 | how energetic a genre is, or which names belong to it | `server/genre.py` |
 | when something counts as calm, build-up or drop in a known song | `server/structure.py` |
 | the same for a song nobody knows yet | `server/hearing.py`, `server/klap.py` (is this really the drop?) |
-| the forecast on the play bar | `server/ahead.py`, `server/turns.py` |
+| the forecast: roughly when something big comes, and on which beat | `server/ahead.py` and `server/turns.py`, `server/coming.py` |
+| what counts as special in a song, and how special | `server/marks.py` |
+| the moving picture under the hits, and the dark around a strobe | `server/picture.py` |
+| music that speeds up or slows down | `server/drift.py` (whole song), `_sliding` in `server/hearing.py` (by ear) |
+| how many flashes a part gets | `sparse` in `server/flashes.py` |
+| from which weight a drop is a big one | `SMALL` in `server/tuning.py`, `weights` in `server/marks.py` |
+| what the lights do with such a special moment | `server/accents.py` |
+| how much darker a quiet part burns than a full one | `shape` in `server/show.py` |
 | how dubstep bounces | `server/bounce.py` |
 | how a song nobody can name is recognised as dubstep | `Sniff` in `server/bounce.py` |
 | calm, full and dropping parts of dubstep | `server/surge.py` |

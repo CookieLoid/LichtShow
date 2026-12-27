@@ -110,7 +110,7 @@ class Bekend(unittest.TestCase):
         S, L = play(self.e, self.top - 40 * PER, self.drop + 8 * PER)
         at = lambda b: int((b + 40) * PER * 50)  # beats relative to the fake peak
         self.assertTrue(all(c.section == "build" for c in S[at(-24):at(-1)]))
-        vroeg, laat = flashes(L[at(-20):at(-10)]), flashes(L[at(-10):at(0)])
+        vroeg, laat = flashes(L[at(-30):at(-20)]), flashes(L[at(-10):at(0)])
         self.assertGreater(laat, vroeg)  # faster and faster
         self.assertGreater(laat, 8)
         stil = L[at(4):at(18)]

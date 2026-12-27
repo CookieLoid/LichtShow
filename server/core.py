@@ -18,6 +18,7 @@ import features
 import genre
 import hearing
 import meters
+import marks
 import moments
 import stages
 import surge
@@ -92,6 +93,7 @@ class Core(Following, Page):
         self.gone_key, self.gone = None, (0.0, 0.0)     # what just dropped away in the music, and for which sound
         self.frames = []  # the last frames, for the stage on the page
         self.drawn = self.shipped = 0  # how many frames there have been, and how many the page has
+        self.special = None, marks.Ear()  # by ear: what makes this song special
         self.shown_t = 0.0  # up to which moment the page has the lasers
         # and what else happens on that stage, delayed just like the lamps
         self.scenes = collections.deque(maxlen=100)
@@ -364,20 +366,36 @@ class Core(Following, Page):
         if key != self.gone_key:
             self.gone_key, self.gone = key, moments.gone(lv.F, len(lv.F), key[2]) if len(lv.F) else (0.0, 0.0)
         kaal, gat = self.gone
+        if self.special[0] != (id(lv), lv.born):  # another song: other habits
+            self.special = (id(lv), lv.born), marks.Ear()
+        roll = lv.ear.hits[-1][1] if lv.ear.follow and lv.ear.hits else 0.0
+        mark, due = self.special[1].hear(now, beat + ph, 60 / max(bpm, 40), lv.section, lv.drive, lv.level(), kaal, gat,
+                roll)
+        # how much of its power the song really gives after this drop; the first second nobody can tell yet
+        fresh = now - lv.last_drop
+        weight = clamp((lv.ahead.power() - 0.3) / 0.35, 0.2, 1) if 1.2 < fresh < 12 else 1.0
+        # the big moment that is on its way: hold back just before it, and let a build-up end exactly there
+        left, sure = lv.expects(t)
+        omen, climbing = lv.ahead.omen(), max(min(1.0, 0.85 * lv.brain.near + 0.2 * lv.tension * lv.swell(t)),
+                0.75 * climb.run if climb else 0.0)
+        if left is not None:
+            due = max(due, (0.65 + 0.35 * sure) * clamp(2 - left * bpm / 60, 0, 1))
+            climbing = max(climbing, sure * clamp(1 - left / 6, 0, 1))
+            omen = max(omen, 0.45 + 0.4 * sure) if omen is not None and left < 14 else omen
         note, tune = lv.tones.at((t - lv.time_of(0)) * features.FPS)
         wub = bounce.wub(lv.F, len(lv.F) - 1) if len(lv.F) else 0.0
-        return Cue(t=now, course=lv.surge.part, fell=lv.surge.since(), doubt=lv.surge.doubt(),
+        return Cue(t=now, mark=mark, due=due, weight=weight, course=lv.surge.part,
+                fell=lv.surge.since(), doubt=lv.surge.doubt(),
                 step=lv.step, wub=wub, note=note, tune=tune, air=mo.air, toll=mo.toll, bare=kaal, gap=gat,
                 lean=lv.ahead.lean(), power=lv.ahead.power(),
                 good=lv.ahead.feel.good if lv.section == "build" or climb and climb.run else 0.5,
-                omen=lv.ahead.omen(), mid=lv.mid, swell=lv.swell(t), wall=mo.wall, bloom=mo.voice, drum=drum,
+                omen=omen, mid=lv.mid, swell=lv.swell(t), wall=mo.wall, bloom=mo.voice, drum=drum,
                 lift=ear.lift if ear else 0.0, force=ear.past[-1] if ear and ear.past else 0.0,
                 zest=ear.nature[0] if ear else 0.0, busy=ear.nature[1] if ear else 0.4,
                 vim=ear.nature[2] if ear else 0.0, riff=ear.riff if ear else 0.0, club=lv.style, drive=lv.drive,
                 section=lv.section, held=held, run=climb.run if climb else 0.0, beat=beat, phase=ph, bpm=bpm,
                    level=lv.level(), since_kick=now - lv.last_kick, since_drop=now - lv.last_drop,
-                   progress=max(min(1.0, 0.85 * lv.brain.near + 0.2 * lv.tension * lv.swell(t)), 0.75 * climb.run)
-                       if lv.section == "build" and held is None else 0,
+                   progress=climbing if lv.section == "build" and held is None else 0,
                        tension=lv.tension if lv.section in ("break", "build") else 0,
                    **lv.trail.at(), dark=lv.section == "build" and lv.level() < 0.12, flash=lv.flash,
                        pace=lv.pace * (1 if lv.seen > 40 else 0.3), high=clamp(f, 0, 1), pulse=lv.pulse,

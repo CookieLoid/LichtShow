@@ -108,7 +108,7 @@ The stage is a picture of your show. Its spots and LED wall take their colour an
 The other lights on the stage each have a job of their own, just like on a real one. They are only in the picture, and with *Flashing lights* off none of them flashes:
 
 - **LED bars**, whose heads shine and tilt one by one, make curtains, waves and running lights.
-- **Strobes** only join at the end of a build-up, in the first beats of a drop and for a short burst at the end of a phrase.
+- **Strobes** work hardest at the peaks: in the last stretch of a build-up, the first one or two bars of a big drop, and a short burst at the end of a long phrase. A small drop gets none.
 - **Blinders** open for a moment when a drop lands, or slowly and warmly when a chorus starts.
 - **LED bulbs** glow when the music is quiet and sparkle along in a drop.
 
@@ -199,7 +199,8 @@ A song inside a DJ set that is also in your music folder is recognised by its so
 
 - **A song it knows** is mapped beforehand: intro, calm part, build-up, drop, groove and ending, each with its own energy. Music that returns gets its colours back.
 - **A song it hears for the first time** starts calm. A small neural network listens to the last sixteen seconds, ten times per second, and estimates how hard the music is and whether a drop is coming. A drop is judged on the spot and again after 0.3 and 0.6 seconds, and taken back if it was a single hit.
-- **Looking ahead:** other small networks estimate the next thirty seconds, from what they hear and from what this song did before. Build-ups and lasers use that to start in time. The play bar shows it in grey: how loud it will get, fainter where the app is less sure, and an open mark that counts down to the next drop or chorus. It is an estimate. In songs it had never heard, it was right about four times in five whether the music would get louder or quieter, and about half of the marks came true to within three seconds.
+- **Looking ahead:** other small networks estimate the next thirty seconds, from what they hear and from what this song did before. Build-ups and lasers use that to start in time. The play bar shows it in grey: how loud it will get, fainter where the app is less sure, and an open mark that counts down to the next drop or chorus. It is an estimate. It also looks for the exact beat: big moments like to fall 8, 16 or 32 beats after an earlier one. In 206 songs it had never heard, a bit more than half of the marks came true to within three seconds, and about four in ten to within one second.
+- **What makes a song special:** a sudden gap, a fill that comes only once, everything coming in at the same time, a voice on its own, a rhythm that switches. The app looks for those moments and gives each one a chance: the rarer it is for this song and the stronger it is, the higher. What a song does all the time gets nothing extra. The page shows what stands out in a song it knows.
 - **Genre and energy:** the sound itself decides how energetic a song is. A name (your folder, or *Look up genres online*) only corrects it a little. Looking up sends only the song, album and artist name to iTunes and [MusicBrainz](https://musicbrainz.org).
 
 **What the lights do**
@@ -211,7 +212,11 @@ A song inside a DJ set that is also in your music folder is recognised by its so
 - **Dance music** flashes on the hits that matter. For every sixteenth note the app weighs kick, bass, snare, voice and hi-hat, and only what stands out counts. Fast rolls jump from light to light.
 - **A riff or melody without a beat** in dance music plays the lights: each note gets its own light, and when the riff returns, so does the pattern.
 - **Build-ups** start in colour, about once per beat, get faster and whiter, and use two lights at a time more and more often. Just before a known drop the room goes dark.
-- **Drops** start with one or two bright lights, then white strobes on the beat for a few seconds, then colour.
+- **A moving picture** carries every part with a beat: a wave that sweeps along your lights, a runner with a tail, ripples from the middle, left and right answering each other, or the whole room pumping with the kick. It changes every eight bars and follows the mood. Flashes come on top of it, for the hits that matter. House gets far fewer of them than hardstyle, also in High.
+- **Tempo changes** are followed: when a song gradually speeds up or slows down, the lights do too.
+- **Drops** start with one or two bright lights, then strobes on the beat for one or two bars, then colour. During those strobes only one or two lights hit and the rest of the room is dark, so you really get light, dark, light, dark. How much a drop gets depends on how full it becomes: a drop where the music stays small only brings the beat back. After a strobe peak the room rests for at least 25 seconds.
+- **Special moments** get a gesture of their own in colour: the room opens up, holds its breath just before, or leaves one light to carry a voice. The more special the moment, the bigger the gesture.
+- **Quiet parts burn lower** than full parts, so you see how much power the music has.
 - **Never everything at once:** a flash uses about a third of the lights, and never more than half.
 
 - **Dubstep bounces:** there the light does not flash on the beat but hangs on a spring. Every stroke of the growling bass throws it across the room, it shoots past, bounces back and swings out, while the brightness follows the growl itself.

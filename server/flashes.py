@@ -41,9 +41,9 @@ class Flashes:
         if cue.heat < 0.55:
             return None  # in calm genres a fast series of hits is no reason to flash
         # by ear every hard rhythm seems like a roll: then the ordinary flashes lead
-        limit = quiet or cue.song[:4] in ("", "live") and cue.section != "build"
-        if limit and t - self.fill_t > 960 / cue.bpm:
-            self.fill_t = t  # at most four beats of fill per sixteen beats
+        limit = quiet or (cue.song[:4] in ("", "live") and cue.section != "build" and not self.rare(cue, "fill"))
+        if limit and t - self.fill_t > (2880 - 1920 * self.hard) / cue.bpm:
+            self.fill_t = t  # at most four beats of fill per sixteen beats, in softer music per 48
         if limit and t - self.fill_t > 240 / cue.bpm:
             return None  # a fill is fun, but a rhythm that keeps going makes the light too busy
         lit = t < self.hit_end + 0.03
@@ -67,8 +67,9 @@ class Flashes:
                 # new flash; within a chain the count, colour and brightness stay the same
                 if not (early and lit):
                     near = self.pushing(cue) if cue.section == "build" else 0.0
-                    self.hit_count = many(n,
-                            2 if n > 3 and (near > 0.6 and r.random() < 0.6 or w > 0.8 and r.random() < 0.3) else 1)
+                    rare = self.rare(cue, "fill")  # a fill this song has only once gets more lamps
+                    self.hit_count = many(n, 2 if n > 3 and (near > 0.6 and r.random() < 0.6
+                            or w > 0.8 and r.random() < 0.3 or r.random() < rare - 0.2) else 1)
                     white = self.whiter(near) * s["white"] if cue.section == "build" else 0.0
                     c = pal[0] if cue.section == "build" else pal[(self.run_count // 4) % min(2, len(pal))]
                     self.hit_colour = ((c * (1 - white) + white) * (0.6 + 0.4 * max(w, near))
@@ -93,6 +94,11 @@ class Flashes:
         if x < 0.2:
             out[[i for i in self.hit_lamps if i < n]] = self.hit_colour * (np.exp(-x / 0.03) if x else 1.0)
         return out
+
+    def worth(self, cue):
+        """Is a fast hit worth lighting up for here? In a part that holds back only a hit that stands out is."""
+        return (cue.section == "build" or self.rare(cue, "fill")
+                or cue.hit[2] > 0.95 - 0.9 * self.strength + 0.4 * (1 - self.hard))
 
     def boom(self, cue, n, pal, out):
         """A heavy hit in the middle of a calm part: a few lamps hit brightly and fade out like the sound itself. The
@@ -236,13 +242,18 @@ class Flashes:
         """Calmer genres flash on fewer hits: per bar only the strongest remain, preferably on the beat. How many
         depends on the genre and the time, not on the tempo: a ballad counted twice as fast must not get twice as
         busy."""
-        if cue.heat > 0.95:
-            return z
         out, step = np.full(48, -9.0), np.arange(16)
         # you follow a lick note by note
         side = np.where(step % 4 == 0, 0.0, np.where(step % 2 == 0, 1.2, 2.4)) * (1 - 0.8 * cue.riff)
         room = (1.2 * cue.riff * 240 / cue.bpm if cue.heat < GENTLE
                 else (0.55 * min(1.0, cue.heat / 0.1) + 2.6 * cue.heat ** 2.2) * 240 / cue.bpm)
+        # hard music hits often, but every hit is chosen: more at full power, and hardly any where the song holds back
+        if cue.heat > 0.7:
+            full = clamp((self.strength - 0.4) / 0.35, 0, 1)
+            most = 0.3 + full * (0.4 + 1.9 * self.hard * cue.drive + (0.4 + 0.6 * self.hard) * (cue.section == "drop"))
+            most += 1.5 * self.hard * any(self.vocal)  # a voice that stutters is what everyone hears then
+            room = min(room, most * (0.5 + 0.5 * self.s["energy"] / 0.5 if self.s["energy"] < 0.5 else 1)
+                    * 240 / cue.bpm / 1.7)
         for b in range(3):
             q = z[16 * b:16 * b + 16]
             keep = np.argsort(side - q)[:int(room + self.luck[b])]
@@ -282,7 +293,9 @@ class Flashes:
                     gap = min(gap, beat / 2)
                 flash_white = white > 0 and (not on[q] or r.random() < 0.85)
                 # the setting `white`: which part of these strobes is white, the others take a colour of the scene
-                pure = flash_white and (s["white"] >= 1 or r.random() < s["white"])
+                # and toward the end of the window more and more of them, so the white flows over into the show
+                share = s["white"] * clamp(1.7 - 1.3 * white, 0.4, 1)
+                pure = flash_white and (share >= 1 or r.random() < share)
                 hold, tail = ((0.12, 0.04) if flash_white
                         else (0.13, 0.09) if gap < 0.42 else (0.18, 0.17) if gap < 0.9 else (0.25, 0.32))
                 hold = min(hold, 0.6 * gap)

@@ -54,6 +54,15 @@ class Zuinig(unittest.TestCase):
             self.assertIsNone(e.drive)
             self.assertTrue(same(self.cues(e), want))
 
+    def test_bestanden_blijven_niet_hangen(self):
+        """A mapped file keeps counting as memory of the app on Linux, so a song is simply read."""
+        e = library.Library(self.tmp.name).items["file:t:1:1"]
+        self.assertNotIsInstance(e.F, np.memmap)
+        self.assertTrue((e.F == np.load(e.path)).all())
+        e.ready()
+        self.assertIsNone(e._F)  # calculated, but the sound itself is not kept
+        self.assertIsNotNone(e.keep(True)._F)
+
     def test_wat_speelt_blijft(self):
         """A song that plays, or was just needed, keeps everything."""
         e = library.Library(self.tmp.name).items["file:t:1:1"].keep(True)

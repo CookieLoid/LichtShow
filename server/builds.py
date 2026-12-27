@@ -6,10 +6,14 @@ import numpy as np
 
 from lamps import brightest, fade, ladder, many
 from maths import clamp
+from tuning import SMALL
+
+REST = 25.0  # seconds between two strobe peaks
 
 
 class Builds:
     """Build-ups and drops: from the first rise to the hit."""
+    strobe_t = -99.0  # when the last strobe peak started
 
     @staticmethod
     def tuned_build(cue, k):
@@ -29,12 +33,12 @@ class Builds:
         self.scene.move = self.drop_move or self.scene.move
         # the first drop still holds something back
         a = self.pick(n, many(n, 1 if self.drops % 2 and s["drops"] < 1.5 or n < 4 else 2), "random")
-        white = s["white"] > 0.05 and cue.big and cue.heat >= 0.7
+        white = s["white"] > 0.05 and cue.big and cue.heat >= 0.7 and cue.weight >= SMALL
         self.fire(a, np.ones(3) * self.power(s, 1) if white else self.scene.pal[0], cue.t, 0.16, 0.05)
         self.times.append(cue.t)
         self.after = (cue.t,
                 np.array([self.scene.pal[i % len(self.scene.pal)] * (i not in a) for i in range(n)])
-                * min(0.8, 0.3 * s["drops"]))
+                * min(0.8, 0.3 * s["drops"]) * (0.5 + 0.5 * cue.weight))
         self.bar, self.done = None, int(cue.beat * 4 + int(cue.phase * 4))
 
     def falling(self, cue, n):
@@ -42,18 +46,32 @@ class Builds:
             return np.zeros((n, 3))
         return self.after[1] * (1 - (cue.t - self.after[0]) * cue.bpm / 240) ** 2
 
+    @staticmethod
+    def window(cue, s):
+        """How many beats the strobes at a drop last: one bar, or two for a drop at full power with much energy.
+        Only with the drops turned up very far three. Longer, and it is no longer a hit."""
+        bars = round((1.1 + 1.4 * s["energy"]) * s["drops"] * (0.6 + 0.4 * cue.weight) * cue.bpm / 240)
+        most = 3 if s["drops"] > 1.6 else 2
+        return 4 * min(max(1, bars), most if s.get("hard", 1) > 0.5 and cue.weight > 0.7 else 1)
+
     def white(self, cue, s):
-        """How far the strobe window at the drop has progressed (0..1], or 0 outside it. Lasts about four seconds.
-        The setting `white` only decides the colour of these strobes: with white off, a drop is still a drop."""
+        """How far the strobe window at the drop has progressed (0..1], or 0 outside it. The setting `white` only
+        decides the colour of these strobes: with white off, a drop is still a drop."""
         # a drop that does not stay hard was not one
         if not cue.big or cue.heat < 0.7 or cue.drive < 0.3 and cue.since_drop > 0.6:
             return 0.0
         # three beats without kick: the drop is over, so the white is too
         if cue.since_drop > 0.6 and cue.since_kick * cue.bpm > 180:
             return 0.0
-        beats = max(4 if s["drops"] < 0.6 else 8,
-                round((2.2 + 2.3 * s["energy"]) * s["drops"] * cue.bpm / 60 / 4) * 4)
-        x = cue.since_drop * cue.bpm / 60 / beats
+        if cue.weight < SMALL:  # the music holds back most of its power here, so the light does too
+            return 0.0
+        # a strobe that keeps coming back is no peak any more: after one the room first gets a rest
+        start = cue.t - cue.since_drop
+        if abs(start - self.strobe_t) > 1:
+            if 0 < start - self.strobe_t < REST:
+                return 0.0
+            self.strobe_t = start
+        x = cue.since_drop * cue.bpm / 60 / self.window(cue, s)
         return max(0.02, x) if x < 1 else 0.0
 
     # --- build-up and drop ----------------------------------------------------

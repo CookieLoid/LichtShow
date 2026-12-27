@@ -510,6 +510,7 @@ dd {
 }
 #times {
   display: flex;
+  gap: 10px;
   justify-content: space-between;
   font-size: .84rem;
   color: #ced2dc;

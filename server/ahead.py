@@ -9,6 +9,7 @@ import os
 
 import numpy as np
 
+import coming
 import turns
 import vibe
 from maths import clamp, percentile
@@ -22,15 +23,14 @@ WEIGH = {4: 0.2, 8: 0.3, 16: 0.3, 30: 0.2}  # how much each distance weighs in w
 LONGEST = 1200  # at most ten minutes of memory
 _f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ahead.npz")
 NET = {k: v.astype(np.float32) for k, v in np.load(_f).items()} if os.path.exists(_f) else None
-_c = os.path.join(os.path.dirname(os.path.abspath(__file__)), "course.npz")
-COURSE = {k: v.astype(np.float32) for k, v in np.load(_c).items()} if os.path.exists(_c) else None
+_c = os.path.join(os.path.dirname(os.path.abspath(__file__)), "coming.npz")
+COMING = {k: v.astype(np.float32) for k, v in np.load(_c).items()} if os.path.exists(_c) else None
 SPAN = 2  # the expected course comes in pieces of this many seconds
-_m = os.path.join(os.path.dirname(os.path.abspath(__file__)), "turns.npz")
-MOMENT = {k: v.astype(np.float32) for k, v in np.load(_m).items()} if os.path.exists(_m) else None
 # show a moment from this chance, remove it again below this one, and how much the earlier belief counts
-SHOW_IT, DROP_IT, HOLD = 0.35, 0.05, 0.5
-SLOT = (np.arange(60) + 0.5) / 2  # per half second, half a minute ahead
+SHOW_IT, DROP_IT, HOLD = 0.4, 0.08, 0.5
 PIECES = 15  # thirty seconds in total
+# rows of a tenth of a second: a moment counts as expected in this window, and is pinned down with this one
+WIDE, SHARP = np.ones(31), np.hanning(11)[1:-1]
 
 
 def course(F, force, n, wall=None):
@@ -75,7 +75,8 @@ class Ahead:
     def __init__(self):
         self.reset()
 
-    def reset(self):
+    def reset(self, beat=0):
+        """`beat`: the number of the beat on which the new song starts."""
         # how full it sounds and how good the build-up is, over the last two seconds
         self.feel, self.tail = vibe.Feel(), np.zeros((0, 21), np.float32)
         # 9 bands, how hard according to the rule, and according to the brain
@@ -88,11 +89,14 @@ class Ahead:
         self.since = 0
         self.out = None
         self.old = 0
-        # the loudest so far over two seconds, and the expected course
-        self.loud, self.line = 1e-3, None
-        self.turns, self.odds, self.S, self.per = turns.Turns(), np.zeros(len(SLOT)), None, 0.0
-        # when the next drop is expected (in half seconds since the start), and how sure
+        # the loudest so far over two seconds, the expected course, and how full it sounds now
+        self.loud, self.line, self.full = 1e-3, None, 0.0
+        self.turns, self.S = turns.Turns(), None
+        # the chance per tenth of a second that something big happens, half a minute ahead
+        self.grid, self.odds = coming.Coming(), np.zeros(coming.AHEAD)
+        # when the next big moment is expected (in half seconds since the start), and how sure
         self.goal, self.sure = None, 0.0
+        self.first = beat
 
     def add(self, rows, raw, hard):
         """`rows`: the last half second of features."""
@@ -203,58 +207,70 @@ class Ahead:
             o.append(np.r_[v[0], v[1], np.exp(-d.min() / 0.2)])
         return np.concatenate(o).astype(np.float32)
 
-    def step(self, rows, per, seen, say, raw, hard):
+    def step(self, rows, per, seen, say, raw, hard, beat=(0.0, 0)):
+        """`beat`: how many frames ago the last beat was, and its number."""
         self.add(rows, raw, hard)
+        self.grid.add(rows)
         self.tail = np.concatenate([self.tail, rows])[-vibe.SPAN:]
         self.feel.step(self.tail, per)
         if NET is None or self.n < 12:
             return None
         x = self.look(per, seen, say)
         y = think(NET, x)
-        if COURSE is not None:
-            z = np.concatenate([x, self.past()])
-            self.line = think(COURSE, z).mean(0)
-            if MOMENT is not None:
-                self.per = per / 50  # from steps to seconds per beat
-                self.aim(z)
+        if COMING is not None:
+            since, count = beat[0] / max(per, 1), beat[1] - self.first
+            place = [f(2 * np.pi * (since + count) / k) for k in (4, 8, 16, 32) for f in (np.sin, np.cos)]
+            z = np.concatenate([x, self.past()])  # this also fills S, which the turns need
+            z = think(COMING, np.concatenate([z, self.turns.feats(self.S, per / FPS), rows.mean(0),
+                    rows[:, 5:9].max(0), [self.feel.good, self.feel.wall[-1]], place])).astype(float)
+            self.aim(z, beat[0] / FPS, per / FPS, count)
         self.out = dict(zip(OUT, (1 / (1 + np.exp(-np.clip(y, -30, 30)))).mean(0).astype(float)))
         return self.out
 
-    def aim(self, x):
-        """When does the next big turn (the chorus, the drop) come? The net gives a chance per two seconds. Those
-        chances shift along with time and are adjusted with every new estimate. Once a moment is fixed, it just
-        counts down; it only disappears when its chance is really gone. On 206 songs the net did not know, about
-        half of what was announced here really came, within 3 s."""
-        y = np.concatenate([think({k[6:]: v for k, v in MOMENT.items() if k.startswith(g)}, q)
-                for g, q in (("alles", np.concatenate([x, self.turns.feats(self.S, self.per)])), ("basis", x))])
-        p = np.exp(y - y.max(1, keepdims=True))
+    def aim(self, z, since, per, count):
+        """When does the next big moment (the chorus, the drop) come? The net gives a chance per two seconds, and
+        coming.py finds the beat it falls on. Those chances shift along with time and are adjusted with every new
+        estimate. Once a moment is fixed, it just counts down; it only moves if another beat is clearly more likely,
+        and disappears when its chance is really gone. On 206 songs the net did not know, 56 of 100 moments that were
+        announced here really came within 3 s of the time given, and 41 within one second."""
+        p = z[:, :PIECES + 1]
+        p = np.exp(p - p.max(1, keepdims=True))
         p = (p / p.sum(1, keepdims=True)).mean(0)
-        self.odds = (HOLD * np.append(self.odds[1:], self.odds[-1])
-                + (1 - HOLD) * np.interp(SLOT, 2 * np.arange(PIECES) + 1.0, p[:PIECES]) / 4)
-        # the chance that it falls within two seconds of that moment
-        near = np.convolve(self.odds, np.ones(9), "same")
-        k = int(near.argmax())
+        self.odds = (HOLD * np.append(self.odds[coming.STEP:], np.zeros(coming.STEP))
+                + (1 - HOLD) * self.grid.odds(p, since, per, count))
+        self.full = self.grid.now()
+        self.line = self.full + z[:, -PIECES:].mean(0)
+        near, sharp = np.convolve(self.odds, WIDE, "same"), np.convolve(self.odds, SHARP, "same")
+        k = int(sharp.argmax())
         if self.goal is not None:
-            left = self.goal - self.old
-            self.sure = float(near[int(np.clip(left, 0, len(near) - 1))])
-            if left <= 0 or self.sure < DROP_IT and left > 4:
+            left = 5 * (self.goal - self.old)
+            i = int(np.clip(round(left), 0, len(near) - 1))
+            self.sure = float(near[i])
+            if left <= 0 or self.sure < DROP_IT and left > 15:
                 self.goal = None
-            elif abs(k - left) <= 8 and near[k] > 0.5 * SHOW_IT:
-                self.goal += 0.1 * (self.old + 2 * SLOT[k] - self.goal)
-        elif near[k] > SHOW_IT and SLOT[k] > 2:
-            self.goal, self.sure = self.old + 2 * SLOT[k], float(near[k])
+                return
+            a, b = max(0, i - 40), i + 41
+            k = a + int(sharp[a:b].argmax())
+            if sharp[k] > 1.15 * sharp[max(0, i - 2):i + 3].max():
+                self.goal = self.old + k / 5
+        elif near[k] > SHOW_IT and k > 10:
+            self.goal, self.sure = self.old + k / 5, float(near[k])
+
+    def left(self):
+        """(in how many seconds the next big moment is expected, how sure 0..1), or None."""
+        return ((self.goal - self.old) / 2, self.sure) if self.goal is not None else None
 
     def sketch(self):
         """What to expect in the next 30 s, for the playback bar: per two seconds how loud it gets (100 = the loudest
         so far) and how far off that usually is, and in how many seconds the drop comes. On 206 listened songs the
-        net did not know, the direction was right for 8 out of 10 forecast turns; beyond ten seconds the height
-        itself quickly becomes uncertain, and the bar shows that too."""
+        net did not know, the direction was right for 9 out of 10 clear turns; beyond ten seconds the height itself
+        quickly becomes uncertain, and the bar shows that too."""
         if not self.out or self.line is None:
             return None
         pc = lambda v, top: int(round(100 * min(top, max(0.0, float(v)))))
-        return dict(level=[pc(v, 1.3) for v in self.line[:PIECES]],
-                doubt=[pc(1.4 * v, 1.0) for v in self.line[PIECES:]],
-                    drop=round((self.goal - self.old) / 2, 1) if self.goal else None, sure=round(self.sure, 2))
+        soon = self.left()
+        return dict(level=[pc(v, 1.3) for v in self.line], doubt=[pc(1.4 * v, 1.0) for v in COMING["doubt"]],
+                drop=round(soon[0], 1) if soon else None, sure=round(self.sure, 2))
 
     def lean(self):
         """A guess automatically counts less: the less sure the net, the closer the expected change is to zero."""

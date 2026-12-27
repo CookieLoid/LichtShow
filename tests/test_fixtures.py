@@ -56,12 +56,12 @@ class Taak(unittest.TestCase):
     def test_stroboscoop_hoort_bij_spanning(self):
         uit = speel()
         self.assertEqual(max(deel(uit, "break", FLITS)), 0)
-        self.assertEqual(max(deel(uit, "build", FLITS, 0, 15)), 0)
-        tempo = deel(uit, "build", PER_TEL, 16.5)
+        self.assertEqual(max(deel(uit, "build", FLITS, 0, 11)), 0)
+        tempo = deel(uit, "build", PER_TEL, 11.5)
         self.assertEqual(sorted(set(tempo)), [1, 2, 4])
         self.assertEqual(tempo, sorted(tempo))  # the build-up only speeds up
-        self.assertGreater(min(deel(uit, "drop", FLITS, 0, 3.9)), 60)
-        self.assertEqual(max(deel(uit, "drop", FLITS, 5, 13.9)), 0)
+        self.assertGreater(min(deel(uit, "drop", FLITS, 0, 7.9)), 60)
+        self.assertEqual(max(deel(uit, "drop", FLITS, 8.1, 13.9)), 0)
         self.assertLess(sum(r[FLITS] > 0 for _, _, r in uit) / len(uit), 0.2)
 
     def test_nooit_te_snel(self):

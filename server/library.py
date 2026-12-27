@@ -25,6 +25,7 @@ import bounce
 import genre
 import hits
 import journey
+import marks
 import memory
 import moments
 import toll
@@ -32,6 +33,7 @@ import tease
 import tones
 import vibe
 from maths import clamp
+from tuning import SMALL
 
 RECENT = 600  # seconds that a song stays ready to play after it was last needed
 IDLE = 60  # seconds without work after which the separate process stops
@@ -43,7 +45,7 @@ HEARD = 2  # only songs that certainly came from Spotify itself
 # calculated at every use anyway. Which version of the analysis made the stored songs. Raise it whenever a change in
 # analysis.py, genre.py or genre.npz should reach songs that were analysed before: the server then analyses them all
 # again.
-REV = "45afc8c962ad"
+REV = "779c5930ae18"
 # The name of the genre folder helps choose the style: (minimum, maximum) of the club score
 GENRES = {("techno", "house", "hardstyle", "hardcore", "drum", "dnb", "dubstep", "industrial", "trance",
         "rave"): (0.85, 1.0),
@@ -190,6 +192,8 @@ def climbs(drive, drops, per):
 
 
 class Entry:
+    _read = None  # the sound of the song, only while something is being calculated from it
+
     def __init__(self, meta, path):
         self.meta = meta
         self.path = path
@@ -221,6 +225,7 @@ class Entry:
         self.vibe, self.good = None, []  # the sound per half second (see vibe.py), and how good each build-up is
         self.teases = []  # fake peaks: the light builds up along, but saves everything for the real drop
         self.climbs = []
+        self.marks, self.mark_t, self.own, self.weights = None, None, [], None  # what makes this song special
         self.lift = None
         self.force = None
         self.nature = (0.0, 0.4, 0.0)
@@ -242,7 +247,10 @@ class Entry:
 
     @property
     def F(self):
-        return np.load(self.path, mmap_mode="r") if self._F is None else self._F
+        """What is heard in the song. Read as a whole and never mapped: on Linux every file that was mapped once goes on
+        counting as memory of the app, and with a large collection that adds up to hundreds of megabytes."""
+        F = self._F if self._F is not None else self._read
+        return np.load(self.path) if F is None else F
 
     def keep(self, on):
         """Keeps the features in memory as long as the song plays."""
@@ -258,6 +266,14 @@ class Entry:
 
     def _ready(self):
         """Calculates how loud and how tense the song is at every moment."""
+        if self._F is None and self.drive is None:
+            self._read = np.load(self.path)  # once for all these sums; apart from _F, which belongs to a playing song
+        try:
+            return self._work_out()
+        finally:
+            self._read = None
+
+    def _work_out(self):
         if self.drive is None:
             self.drive = structure.settle(self.F, self.a, structure.drive_curve(self.F))
         if self.force is None:
@@ -343,7 +359,11 @@ class Entry:
         else:
             x = (pos - b[-1]) / per
             beat, ph = i + int(x), x % 1
-        bpm = a["bpm"]
+        if len(b) > 40:  # music that speeds up or slows down: count with the tempo of this moment
+            j = min(max(i, 0), len(b) - 17)
+            now = (b[j + 16] - b[j]) / 16
+            per = now if 0.01 < abs(now / per - 1) < 0.5 else per
+        bpm = 60 / per
         self.ready()
         # very fast music: the lamps count every kick, the analysis grid stays at half
         if self.fast:
@@ -351,18 +371,23 @@ class Entry:
         k = bisect.bisect_right(a["kicks"], pos) - 1
         d = bisect.bisect_right(a["drops"], pos) - 1
         since = pos - a["drops"][d] if d >= 0 else 99.0
+        if self.weights is None:
+            self.weights = marks.weights(self.F, a) if self.meta["source"] != "plan" else []
+        heavy = lambda k: self.weights[k] if 0 <= k < len(self.weights) else 1.0
         ten, builds, stops, arc, rest = self.ready().flow
         tension = float(np.interp(pos * 10, np.arange(len(ten)), ten))
         sec, to, prog = "groove", None, 0.0
         for s, e in rest:
             if s <= pos < e:
                 sec = "break"
-        if since < 16 * per:
+        if since < 16 * per and heavy(d) >= SMALL:
             sec = "drop"
-        flash = sec != "break"
+        flash, small = sec != "break", False
         for (s, e), first in zip(builds, a["flash"]):
             if s <= pos < e:
                 sec, to, prog, flash = "build", e - pos, clamp((tension - 0.2) / 0.8, 0, 1), pos >= first
+                if heavy(d + 1) < SMALL:  # it does build up, but not to anything big: swell along, promise nothing
+                    to, flash, prog, small = None, False, prog * (0.3 + 0.6 * heavy(d + 1)), True
         run, good = 0.0, 0.5
         for (s, e), r, first, q in zip(builds, a["run"], a["flash"], self.good):
             if s <= pos < e:
@@ -405,7 +430,13 @@ class Entry:
             num = np.asarray(getattr(self, "num", np.arange(len(b))))
             on1 = np.flatnonzero(num % 4 == 0)
             self.trip = journey.Journey(F, np.asarray(b, float)[on1], num[on1] // 4, a["drops"], builds, rest)
+        if self.marks is None:
+            self.marks = (marks.song(F, a, builds, self.hits, self.trip.parts, self.good, self.bare[0])
+                    if self.meta["source"] != "plan" else [])
+            self.mark_t = np.array([m.t for m in self.marks])
+            self.own = marks.nature(self.marks, a["dur"])
         story = self.trip.at(pos, per)
+        mark, due = marks.at(self.marks, self.mark_t, pos, per)
         drive = float(self.drive[min(max(int(pos * 10), 0), len(self.drive) - 1)])
         mid = float(self.mid[min(max(int(pos * 10), 0), len(self.mid) - 1)]) if len(self.mid) else 0.0
         # the run-up to the drop: the light grows, flashes only come in the build-up itself
@@ -427,7 +458,9 @@ class Entry:
         wall = float(self.wall[min(max(int(pos * features.FPS), 0), len(self.wall) - 1)]) if len(self.wall) else 0.0
         kaal, gat = (float(q) for q in self.bare[:, min(max(int(pos * 10), 0), self.bare.shape[1] - 1)])
         note, tune = tones.at(self.notes, self.tune, pos)
-        return dict(course=int(parts[min(max(int(pos * 10), 0), len(parts) - 1)]) if len(parts) else None,
+        weight = heavy(d)
+        return dict(mark=mark, due=due, weight=weight,
+                course=int(parts[min(max(int(pos * 10), 0), len(parts) - 1)]) if len(parts) else None,
                 fell=min(pos - falls[past - 1], surge.NEVER - 1) if past else surge.NEVER,
                 falls=falls[past] - pos if past < len(falls) else None,
                 step=step if held is None and sec == "build" else 0, note=note, tune=tune,
@@ -443,7 +476,7 @@ class Entry:
                     since_kick=pos - a["kicks"][k] if k >= 0 else 9.0, since_drop=since, to_drop=to, tension=tension,
                         **{"arc": float(np.interp(pos * 10, np.arange(len(arc)), arc)),
                         "song": self.meta["id"], **story},
-                        dark=any(s <= pos < e for s, e in stops),
+                        dark=not small and any(s <= pos < e for s, e in stops),
                     progress=prog, run=run, flash=flash, pace=pace, hit=hit, boom=boom,
                         riff=float(self.riff[min(max(int(pos * 10), 0), len(self.riff) - 1)]),
                         high=clamp(hi, 0, 1), pattern=self.pattern,

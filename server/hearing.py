@@ -66,6 +66,7 @@ class Live:
         self.top_n = 0
         self.top = FIRM  # strongest onsets of this song
         self.period = 24.0
+        self.slides = []  # how far the last seconds differ from the tempo, see _sliding
         self.clar = 0.0
         self.beat0 = 0.0
         self.beat_no = 0
@@ -172,7 +173,7 @@ class Live:
             if self.fast:
                 self.extra += self.count_at(self.time_of(self.count))[0] // 16 * 16 // 2
             self.fast, self.fast_n, self.proof = False, 0, 0
-            self.ahead.reset()
+            self.ahead.reset(self.beat_no)
         self.brain.reset()
         self.climb.reset()
         self.roll.reset()
@@ -211,7 +212,7 @@ class Live:
             self._retempo(k, idx)
         if idx % 25 == 24 and self.brain.x is not None:
             self.ahead.step(F[k - 24:k + 1], self.period, self.brain.x, (self.drive, self.club, self.heavy),
-                    self.raw, self.brain.out["hard"])
+                    self.raw, self.brain.out["hard"], (idx + 1 - self.beat0, self.beat_no))
         if idx % 5 == 0:
             self._pace(k)
             was = self.section
@@ -223,6 +224,14 @@ class Live:
                 self.hard0 = self.beat(t)[0]
             self.trail.step(F[:k + 1], self.beat(t)[0] // 4, self.period,
                     self.trial["was"]["section"] if self.trial else self.section)
+
+    def expects(self, t):
+        """(in how many seconds the next big moment is expected, how sure 0..1), or (None, 0.0)."""
+        soon = self.ahead.left()
+        if soon is None:
+            return None, 0.0
+        left = self.time_of(self.count // 25 * 25) + soon[0] - t
+        return (left, clamp((soon[1] - 0.35) / 0.4, 0, 1)) if left > 0 else (None, 0.0)
 
     def _pace(self, k):
         w, ref = self.F[max(0, k - 2 * FPS):k + 1], self.F[max(0, k - 30 * FPS):k + 1:3]
@@ -275,15 +284,18 @@ class Live:
         else:
             self.pending = 0
         s0 = idx - (len(S) - 1)
-        firm = PHASE is not None and self.clar > 0.2 and abs(p / self.period - 1) < 0.025
+        slide = self._sliding(p, c)
+        firm = PHASE is not None and self.clar > 0.2 and abs(p / self.period - 1) < 0.025 and not slide
         if firm:  # the tempo is fixed: only fine-tune from now, with everything there has been to hear
             p = self._fine(k, p)
             last = self._aim(S, self.beat0 - s0, p)
         else:
             self.where[:], self.near[:] = 0, 0
+            if slide:  # eight seconds back it was still another tempo: only listen to what sounds now
+                S, s0 = S[-5 * FPS:], idx - min(len(S), 5 * FPS) + 1
             p, last = lock(S, p, self.beat0 - s0 if self.clar > 0.2 else None)
         last += s0
-        p = self.period + 0.4 * (p - self.period) if abs(p / self.period - 1) < 0.02 else p
+        p = self.period + 0.4 * (p - self.period) if abs(p / self.period - 1) < 0.02 and not slide else p
         self.period, self.clar = p, 0.7 * self.clar + 0.3 * c
         self._double(S, p, c)
         now = self.time_of(idx)
@@ -313,6 +325,14 @@ class Live:
                 self.beat_t = now
             self.club += 0.2 * (s - self.club)
             self.style = max(self.club, 0.985 * self.style)
+
+    def _sliding(self, p, c):
+        """Does the music speed up or slow down? Then the last seconds keep pointing the same way, time after time, and
+        what was heard longer ago no longer says anything about the tempo."""
+        x = p / self.period - 1
+        self.slides = (self.slides + [x])[-5:] if c > 0.25 and abs(x) < 0.05 else []
+        same = len(self.slides) > 3 and abs(sum(np.sign(self.slides))) >= len(self.slides) - 1
+        return same and abs(float(np.median(self.slides))) > 0.004
 
     def _aim(self, S, b0, p):
         """Adds up where the beat most often seems to lie. Only when that is clearly somewhere else does the grid

@@ -12,6 +12,9 @@ import sys
 import time
 from urllib.parse import urlparse
 
+# numpy sets aside memory for every processor thread; the sums here are far too small to need more than one
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
 import aiohttp
 import numpy as np
 from aiohttp import WSMsgType, web

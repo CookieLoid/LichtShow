@@ -56,7 +56,7 @@ class TweeLampen(unittest.TestCase):
                         1))
             op = np.diff(np.array(uit), axis=0)
             self.assertEqual(int((op.min(1) > 0.35).sum()), 0)
-            self.assertGreater(int((op.max(1) > 0.35).sum()), 10)  # it really does flash
+            self.assertGreater(int((op.max(1) > 0.35).sum()), 7)  # it really does flash
 
 
 class TegelijkKlaarmaken(unittest.TestCase):

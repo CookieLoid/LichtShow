@@ -13,7 +13,7 @@ import features
 import library
 from synth import techno
 
-KNOWN = dict(rev='45afc8c962ad', bpm=130.0, drops=[44.32], builds=[36.94, 44.32], breaks=[29.32, 36.94])
+KNOWN = dict(rev='779c5930ae18', bpm=130.0, drops=[44.32], builds=[36.94, 44.32], breaks=[29.32, 36.94])
 
 
 class Code(unittest.TestCase):

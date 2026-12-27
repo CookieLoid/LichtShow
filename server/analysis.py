@@ -1,6 +1,7 @@
 """Analyses a whole song in one go, and finds where in it a piece of live sound belongs."""
 import numpy as np
 
+import drift
 from features import FPS, NF, smooth
 from rhythm import LAG, click, club_score, fast, halved, steady, tempo, track_beats
 from structure import drive_curve, hard_starts, just_begins, roll_drops
@@ -18,6 +19,9 @@ def analyse_track(F):
         beats = beats[beats >= 0] if beats[0] < -LAG else np.maximum(beats, 0)
     else:
         beats = track_beats(click(F), p) - LAG
+    moving = drift.beats(F, p, beats, bool(vast))  # does the music speed up or slow down?
+    if moving is not None:
+        beats, p = moving[(moving >= 0) & (moving < n)], float(np.median(np.diff(moving)))
     # club score per block of 8 s
     blocks = []
     for a in range(0, n, 8 * FPS):
