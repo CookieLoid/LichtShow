@@ -7,7 +7,7 @@ import math
 
 import numpy as np
 
-from lamps import fade
+from lamps import brightest, fade
 from maths import clamp
 
 FIGURES = {"soft": ("breath", "tide", "cross", "open"), "warm": ("sweep", "answer", "pump", "cross", "open"),
@@ -26,6 +26,20 @@ class Picture:
         self.image_name, self.image_was, self.image_block, self.image_t = None, None, None, -9.0
         self.image_last, self.image_energy, self.image_way = [], 0.5, 1
         self.peak_dark, self.image_light = 0.0, None
+        self.image_on, self.image_room, self.share_t = 0.0, 1.0, -9.0
+        self.calm_v, self.calm_at, self.calm_up = None, np.full(n, -9.0), np.zeros(n, bool)
+
+    def paint(self, cue, n, pal, glow, wanted, room):
+        """Lays the picture over the glow. It comes and goes gradually, and gives way to the hits without a jerk: music
+        that hovers around the limit must never make the lamps flicker."""
+        dt, self.share_t = clamp(cue.t - self.share_t, 0, 0.1), cue.t
+        self.image_on = clamp(self.image_on + (dt / 0.8 if wanted else -dt / 1.2), 0, 1)
+        if self.image_on <= 0:
+            self.image_room = room
+            return glow
+        self.image_room += (room - self.image_room) * (1 - math.exp(-dt / (0.12 if room < self.image_room else 0.35)))
+        k = self.image_on * self.image_on * (3 - 2 * self.image_on)
+        return brightest((1 - 0.75 * k) * glow, self.image(cue, n, pal, self.image_room * k))
 
     def figure(self, name, n, x, force):
         """How bright every lamp is, 0..1. x: beats; force: how hard the beat comes through."""
@@ -96,10 +110,31 @@ class Picture:
         # it flows: also on the beat a lamp swells up, and leaves the jumping to the real hits
         light = np.clip(light, 0, 1)
         if self.image_light is not None and len(self.image_light) == n:
-            light = np.minimum(light, self.image_light + dt / (0.3 - 0.12 * e))
+            light = np.clip(light, self.image_light - dt / 0.3, self.image_light + dt / (0.3 - 0.12 * e))
         self.image_light = light
         size = (0.3 + 0.65 * e) * room
         return out * light[:, None] * size
+
+    def steady(self, out, t, dt, free):
+        """Many layers together make a lamp tremble: up, down and up again within a blink. A lamp that just rose must
+        first rest before it jumps up again; a real hit may come back sooner than a ripple. `free`, per lamp: at a
+        strobe peak, in a roll or a sudden black everything passes."""
+        n, x = len(out), out.max(1)
+        if self.calm_v is None or len(self.calm_v) != n:
+            self.calm_v, self.calm_at, self.calm_up = out.copy(), np.full(n, -9.0), np.zeros(n, bool)
+            return out
+        v = self.calm_v.max(1)
+        since, rise = t - self.calm_at, x - v
+        rested = free | (since < 0) | (since >= np.where(rise > 0.3, 0.2, 0.34))
+        start = (rise > 0.02) & ~self.calm_up & rested
+        self.calm_at[start] = t
+        self.calm_up = (rise >= -0.005) & (self.calm_up | start)
+        want = np.where((rise > 0) & ~self.calm_up, np.minimum(x, v + 0.5 * dt), np.maximum(x, v - dt / 0.14))
+        want = np.where(free, x, want)
+        colour = np.where(x[:, None] > 0.01, out / np.maximum(x, 0.01)[:, None],
+                self.calm_v / np.maximum(v, 0.01)[:, None])
+        self.calm_v = np.clip(colour * want[:, None], 0, 1)
+        return self.calm_v.copy()
 
     def blackout(self, cue, n, out, white, dt):
         """At the peak only the strobe counts: a few lamps hit, and everything else is really dark. Light, dark, light,

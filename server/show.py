@@ -352,9 +352,8 @@ class Show(Glow, Flashes, Builds, Bounce, Accents, Picture):
                 elif self.glow_share > 0.5 and sec != "drop":
                     glow = brightest(glow, self.accent(cue, n, pal))
                 painted = not fest and not gentle and cue.club > 0.3 and (cue.pulse or not quiet)
-                if painted:
-                    room = 0.0 if white else 0.35 if strikes is not None else max(0.4, self.glow_share)
-                    glow = brightest(0.25 * glow, self.image(cue, n, pal, room))
+                glow = self.paint(cue, n, pal, glow, painted,
+                        0.0 if white else 0.35 if strikes is not None else max(0.4, self.glow_share))
                 if not fest:
                     glow = self.stream(cue, n, glow)
                     glow = (self.drift(cue, n, pal, self.sway(cue, n, pal, glow)) if gentle
@@ -389,14 +388,15 @@ class Show(Glow, Flashes, Builds, Bounce, Accents, Picture):
                 out = self.moved(cue, n, pal, out, gentle, max_hz)
             if strobe and not gentle and cue.held is None:
                 out = self.blackout(cue, n, out, white, dt)
-                black = black or self.peak_dark > 0 or painted
+                black = black or self.peak_dark > 0
         out = np.clip(out, 0, 1)
         if black:
             out = out * hi if not hold else out
         else:
             lum = out.max(1, keepdims=True)
             hue = np.where(lum < 1e-3, pal[0], out / np.maximum(lum, 1e-3))
-            out = hue * (lo + (hi - lo) * lum)
+            low = lo * (1 - self.image_on)  # under the moving picture a lamp may really go out
+            out = hue * (low + (hi - low) * lum)
         if not fast and self.prev is not None and len(self.prev) == n:
             out = self.prev + 0.12 * (out - self.prev)
         dt, self.prev_t = clamp(cue.t - self.prev_t, 0, 0.1), cue.t
@@ -420,6 +420,9 @@ class Show(Glow, Flashes, Builds, Bounce, Accents, Picture):
             out = self.bounce_limit.apply(out, cue.t, LAMP_RATE)
         if n == 2 and not gentle and (sec == "build" or wild):
             out = self.apart(out, cue.t)
+        if not gentle and not hold:
+            out = self.steady(out, cue.t, dt, (0 <= cue.t - self.hit_used) & (cue.t - self.hit_used < 0.14)
+                    | bool(cue.dark or self.peak_dark > 0.3))
         self.prev = out
         return self.bow(cue, self.veil(cue, n, out, gentle, dt), gentle, dt) if not hold else out
 

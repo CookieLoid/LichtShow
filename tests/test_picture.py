@@ -56,5 +56,41 @@ class Beeld(unittest.TestCase):
         self.assertGreater(show.extra.step(c, S, 0, 1.0)[4], 70)
 
 
+class GeenGetril(unittest.TestCase):
+
+    def run_steady(self, levels, free=False):
+        sh = Show(1)
+        sh.picture_reset(1)
+        return np.array([sh.steady(np.full((1, 3), v), 5 + i / 50, 0.02, np.array([free])).max()
+                for i, v in enumerate(levels)])
+
+    def test_getril_verdwijnt(self):
+        """Eight times per second up and down is no picture, but a fault you see."""
+        out = self.run_steady([0.5 + 0.12 * (i // 3 % 2) for i in range(100)])
+        self.assertLess(np.abs(np.diff(out[25:])).sum(), 0.5 * 0.12 * 25)
+
+    def test_de_beat_blijft(self):
+        """A hit on every beat at 150 bpm comes through in full, and at once."""
+        out = self.run_steady([0.95 * np.exp(-(i % 20) / 6) for i in range(200)])
+        self.assertTrue((out[20::20] > 0.9).all())
+
+    def test_strobe_blijft_strobe(self):
+        x = [0.95 * (i // 3 % 2) for i in range(60)]
+        np.testing.assert_allclose(self.run_steady(x, True), x)
+
+    def test_laag_komt_en_gaat_geleidelijk(self):
+        """Music that hovers around the limit switches the picture on and off: the glow may not jump with it."""
+        sh = Show(1)
+        sh.picture_reset(4)
+        sh.image = lambda cue, n, pal, room: np.full((n, 3), 0.9 * room)
+        cue, was = type("C", (), {})(), None
+        for i in range(300):
+            cue.t = 5 + i / 50
+            now = sh.paint(cue, 4, None, np.full((4, 3), 0.4), i // 15 % 2 == 0, 1.0 if i // 7 % 2 else 0.35).max()
+            if was is not None:
+                self.assertLess(abs(now - was), 0.1)
+            was = now
+
+
 if __name__ == "__main__":
     unittest.main()
