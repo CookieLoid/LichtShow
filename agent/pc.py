@@ -19,6 +19,9 @@ import time
 import warnings
 from ctypes import wintypes
 
+# numpy sets aside memory for every processor thread, up to 800 MB; one thread is plenty for this
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
 import aiohttp
 from aiohttp import web
 import numpy as np
